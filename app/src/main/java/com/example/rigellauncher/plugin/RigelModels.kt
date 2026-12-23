@@ -114,6 +114,8 @@ data class RigelDesign(
     val wallpaperStrength: Float = 0.75f,
     val iconShape: String = IconShapes.ROUND,
     val effectPreset: String = EffectPresets.DEFAULT,
+    /** Keeps the chosen preset even when battery saver or heat asks for PERFORMANCE. */
+    val effectForce: Boolean = false,
     val promptFamily: String = ControllerPromptFamilies.AUTO,
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
     val appIndexLayout: String = AppIndexLayouts.GRID,

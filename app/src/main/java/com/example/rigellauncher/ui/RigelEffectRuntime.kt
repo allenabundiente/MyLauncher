@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.RigelEffects
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -41,10 +43,13 @@ import kotlin.math.min
 /**
  * Resolves the active effect preset.
  * Battery saver or a warm device forces PERFORMANCE and restores the saved choice when clear.
+ * The system state is read on listeners, on resume and every 15 seconds, so a missed thermal
+ * callback cannot lock the launcher in PERFORMANCE.
+ * [forceOverride] skips the battery saver and heat limits and runs [chosen] anyway.
  * Listeners and sensors run only while the launcher is visible.
  */
 @Composable
-fun rememberEffectRuntime(chosen: String): RigelEffects {
+fun rememberEffectRuntime(chosen: String, forceOverride: Boolean = false): RigelEffects {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var visible by remember {
@@ -63,17 +68,11 @@ fun rememberEffectRuntime(chosen: String): RigelEffects {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var forced by remember { mutableStateOf(false) }
-    var forcedReason by remember { mutableStateOf<String?>(null) }
-
-    DisposableEffect(visible, context) {
-        if (!visible) {
-            forced = false
-            forcedReason = null
-            return@DisposableEffect onDispose {}
-        }
-        val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
-        fun refresh() {
+    val power = remember(context) {
+        runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
+    }
+    val readAutoReason: () -> String? = remember(power) {
+        {
             val saver = runCatching { power?.isPowerSaveMode == true }.getOrDefault(false)
             val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 runCatching { power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE }
@@ -83,18 +82,25 @@ fun rememberEffectRuntime(chosen: String): RigelEffects {
             }
             val hot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 thermal >= PowerManager.THERMAL_STATUS_MODERATE
-            forced = saver || hot
-            forcedReason = when {
+            when {
                 saver -> "BATTERY SAVER"
                 hot -> "DEVICE HOT"
                 else -> null
             }
         }
-        refresh()
+    }
+    var autoReason by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(visible, context) {
+        if (!visible) {
+            autoReason = null
+            return@DisposableEffect onDispose {}
+        }
+        autoReason = readAutoReason()
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                refresh()
+                autoReason = readAutoReason()
             }
         }
         runCatching {
@@ -107,7 +113,7 @@ fun rememberEffectRuntime(chosen: String): RigelEffects {
         }
         val thermalListener: PowerManager.OnThermalStatusChangedListener? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && power != null) {
-                PowerManager.OnThermalStatusChangedListener { refresh() }.also { listener ->
+                PowerManager.OnThermalStatusChangedListener { autoReason = readAutoReason() }.also { listener ->
                     runCatching {
                         power.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
                     }
@@ -124,12 +130,24 @@ fun rememberEffectRuntime(chosen: String): RigelEffects {
         }
     }
 
+    // Re-check on a timer while visible. Some devices do not send a thermal callback when they cool.
+    LaunchedEffect(visible, readAutoReason) {
+        if (!visible) return@LaunchedEffect
+        while (true) {
+            delay(15_000L)
+            autoReason = readAutoReason()
+        }
+    }
+
     val clean = EffectPresets.clean(chosen)
-    val effective = if (forced) EffectPresets.PERFORMANCE else clean
+    val auto = autoReason
+    val forced = auto != null && !forceOverride
     return RigelEffects(
         chosen = clean,
-        effective = effective,
-        forcedReason = if (forced) forcedReason else null,
+        effective = if (forced) EffectPresets.PERFORMANCE else clean,
+        forcedReason = if (forced) auto else null,
+        autoReason = auto,
+        forceOverride = forceOverride,
         visible = visible,
     )
 }

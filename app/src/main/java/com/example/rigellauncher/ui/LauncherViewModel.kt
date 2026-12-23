@@ -382,6 +382,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    /** Saves the force flag. When on, the chosen preset runs even with battery saver or heat. */
+    fun setEffectForce(on: Boolean) {
+        prefs.edit().putBoolean(KEY_EFFECT_FORCE, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(effectForce = on),
+            message = if (on) "FORCE EFFECTS: ON" else "FORCE EFFECTS: OFF",
+        )
+    }
+
     fun setPromptFamily(id: String) {
         val clean = ControllerPromptFamilies.clean(id)
         prefs.edit().putString(KEY_PROMPT_FAMILY, clean).apply()
@@ -570,6 +580,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_WALL_STRENGTH)
                 .remove(KEY_ICON_SHAPE)
                 .remove(KEY_EFFECTS)
+                .remove(KEY_EFFECT_FORCE)
                 .remove(KEY_PROMPT_FAMILY)
                 .remove(KEY_PROMPT_STYLE)
                 .remove(KEY_APP_INDEX_LAYOUT)
@@ -836,6 +847,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("wallpaperStrength", design.wallpaperStrength.toDouble())
                             .put("iconShape", design.iconShape)
                             .put("effectPreset", design.effectPreset)
+                            .put("effectForce", design.effectForce)
                             .put("promptFamily", design.promptFamily)
                             .put("promptStyle", design.promptStyle)
                             .put("appIndexLayout", design.appIndexLayout)
@@ -947,6 +959,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?.let { ValueClamp.wallpaperStrength(it.toFloat()) } ?: current.design.wallpaperStrength,
             iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
             effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
+            effectForce = designObj?.optBoolean("effectForce", current.design.effectForce) ?: current.design.effectForce,
             promptFamily = designObj?.optString("promptFamily")?.let { ControllerPromptFamilies.clean(it) } ?: current.design.promptFamily,
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
             appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
@@ -962,6 +975,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putFloat(KEY_WALL_STRENGTH, design.wallpaperStrength)
         prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
         prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
+        prefsEdit.putBoolean(KEY_EFFECT_FORCE, design.effectForce)
         prefsEdit.putString(KEY_PROMPT_FAMILY, design.promptFamily)
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
         prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
@@ -1046,6 +1060,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .let { if (it.isFinite()) ValueClamp.wallpaperStrength(it) else defaults.wallpaperStrength },
             iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
             effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
+            effectForce = prefs.getBoolean(KEY_EFFECT_FORCE, false),
             promptFamily = ControllerPromptFamilies.clean(prefs.getString(KEY_PROMPT_FAMILY, null) ?: defaults.promptFamily),
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
             appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
@@ -1107,6 +1122,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_GEO_BORDER)
             .remove(KEY_GEO_SHADOW)
             .remove(KEY_GEO_DOCK)
+            .remove(KEY_EFFECT_FORCE)
             .apply()
     }
 
@@ -1153,6 +1169,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
         const val KEY_ICON_SHAPE = "design_icon_shape"
         const val KEY_EFFECTS = "design_effect_preset"
+        const val KEY_EFFECT_FORCE = "design_effect_force"
         const val KEY_PROMPT_FAMILY = "controller_prompt_family"
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_APP_INDEX_LAYOUT = "app_index_layout"

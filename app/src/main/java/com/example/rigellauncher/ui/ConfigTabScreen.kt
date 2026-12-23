@@ -1099,6 +1099,8 @@ private fun EffectsSection(
 ) {
     val palette = LocalRigelPalette.current
     val effects = LocalRigelEffects.current
+    val chosenLabel = EffectPresets.label(state.design.effectPreset)
+    var confirmForce by remember { mutableStateOf(false) }
 
     SectionLabel("EFFECTS // PRESET")
     ConfigCard {
@@ -1132,6 +1134,35 @@ private fun EffectsSection(
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
+            if (state.design.effectPreset != EffectPresets.PERFORMANCE) {
+                Spacer(Modifier.height(8.dp))
+                PillButton(
+                    label = "FORCE $chosenLabel",
+                    bg = palette.accentCoral,
+                    fg = palette.bg,
+                ) { confirmForce = true }
+            }
+        }
+        if (effects.forceOverride) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (effects.autoReason != null) {
+                    "FORCE ON: $chosenLabel IGNORES ${effects.autoReason}."
+                } else {
+                    "FORCE ON: $chosenLabel RUNS EVEN WITH BATTERY SAVER OR DEVICE HEAT."
+                },
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            PillButton(
+                label = "STOP FORCING",
+                bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                fg = palette.textOnDark,
+            ) { viewModel.setEffectForce(false) }
         }
         if (!effects.visible) {
             Spacer(Modifier.height(6.dp))
@@ -1143,6 +1174,22 @@ private fun EffectsSection(
                 lineHeight = 14.sp,
             )
         }
+    }
+
+    if (confirmForce) {
+        val reason = effects.autoReason ?: "SYSTEM LIMIT"
+        ConfirmDialog(
+            title = "FORCE EFFECTS?",
+            body = "THE SYSTEM REPORTS $reason. PERFORMANCE MODE IS ON TO KEEP THE DEVICE COOL " +
+                "AND SAVE BATTERY. IF YOU FORCE $chosenLabel, THE LAUNCHER IGNORES $reason. " +
+                "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER.",
+            confirmLabel = "FORCE $chosenLabel",
+            onDismiss = { confirmForce = false },
+            onConfirm = {
+                confirmForce = false
+                viewModel.setEffectForce(true)
+            },
+        )
     }
 }
 

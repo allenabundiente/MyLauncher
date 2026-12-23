@@ -26,6 +26,9 @@ object EffectPresets {
 /**
  * Active effect flags after presets, battery saver, heat and visibility are applied.
  * [chosen] is the saved user choice. [effective] is what runs now.
+ * [forcedReason] is set only when the system limit wins. [autoReason] is always the current
+ * system limit (battery saver or heat), even when the user forces [chosen].
+ * [forceOverride] is true when the user forces [chosen] against the system limit.
  * [visible] is false while the launcher is paused, so effects and sensors stop.
  */
 @Immutable
@@ -33,6 +36,8 @@ data class RigelEffects(
     val chosen: String = EffectPresets.DEFAULT,
     val effective: String = EffectPresets.DEFAULT,
     val forcedReason: String? = null,
+    val autoReason: String? = null,
+    val forceOverride: Boolean = false,
     val visible: Boolean = true,
 ) {
     val performance: Boolean get() = effective == EffectPresets.PERFORMANCE
@@ -57,6 +62,8 @@ data class RigelEffects(
     val richAnimations: Boolean get() = idgaf && visible
 
     val softShadows: Boolean get() = !performance
+    /** Saved force mode, independent of the current system limit. */
+    val forceSaved: Boolean get() = forceOverride
     val shortFades: Boolean get() = performance
     val staticCarouselTilt: Boolean get() = performance
 }

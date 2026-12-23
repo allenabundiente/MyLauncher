@@ -56,7 +56,10 @@ private fun RigelTerminal(
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
     val feedback = launcherViewModel.feedback
     // Saved preset, battery saver/heat fallback and visibility are resolved here.
-    val effects = rememberEffectRuntime(launcherState.design.effectPreset)
+    val effects = rememberEffectRuntime(
+        chosen = launcherState.design.effectPreset,
+        forceOverride = launcherState.design.effectForce,
+    )
     val gyroTilt = rememberGyroTilt(effects.gyroShine)
     // Follow-system palettes resolve against the live system dark mode.
     val systemDark = isSystemInDarkTheme()

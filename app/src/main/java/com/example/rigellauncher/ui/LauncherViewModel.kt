@@ -16,6 +16,8 @@ import com.example.rigellauncher.plugin.BentoCard
 import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.CardOverride
+import com.example.rigellauncher.plugin.ControllerPromptFamilies
+import com.example.rigellauncher.plugin.ControllerPromptStyles
 import com.example.rigellauncher.plugin.CustomTheme
 import com.example.rigellauncher.plugin.DockPin
 import com.example.rigellauncher.plugin.EffectPresets
@@ -339,6 +341,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun setPromptFamily(id: String) {
+        val clean = ControllerPromptFamilies.clean(id)
+        prefs.edit().putString(KEY_PROMPT_FAMILY, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(promptFamily = clean),
+            message = "PROMPT FAMILY: ${ControllerPromptFamilies.label(clean)}",
+        )
+    }
+
+    fun setPromptStyle(id: String) {
+        val clean = ControllerPromptStyles.clean(id)
+        prefs.edit().putString(KEY_PROMPT_STYLE, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(promptStyle = clean),
+            message = "PROMPT STYLE: ${ControllerPromptStyles.label(clean)}",
+        )
+    }
+
     fun setCardRadius(value: Float) {
         val clean = ValueClamp.cardRadius(value)
         prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
@@ -458,6 +480,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_WALL_STRENGTH)
                 .remove(KEY_ICON_SHAPE)
                 .remove(KEY_EFFECTS)
+                .remove(KEY_PROMPT_FAMILY)
+                .remove(KEY_PROMPT_STYLE)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -661,7 +685,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("wallpaperStyle", design.wallpaperStyle)
                             .put("wallpaperStrength", design.wallpaperStrength.toDouble())
                             .put("iconShape", design.iconShape)
-                            .put("effectPreset", design.effectPreset),
+                            .put("effectPreset", design.effectPreset)
+                            .put("promptFamily", design.promptFamily)
+                            .put("promptStyle", design.promptStyle),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -763,12 +789,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?.let { ValueClamp.wallpaperStrength(it.toFloat()) } ?: current.design.wallpaperStrength,
             iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
             effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
+            promptFamily = designObj?.optString("promptFamily")?.let { ControllerPromptFamilies.clean(it) } ?: current.design.promptFamily,
+            promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
         prefsEdit.putFloat(KEY_WALL_STRENGTH, design.wallpaperStrength)
         prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
         prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
+        prefsEdit.putString(KEY_PROMPT_FAMILY, design.promptFamily)
+        prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -832,6 +862,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .let { if (it.isFinite()) ValueClamp.wallpaperStrength(it) else defaults.wallpaperStrength },
             iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
             effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
+            promptFamily = ControllerPromptFamilies.clean(prefs.getString(KEY_PROMPT_FAMILY, null) ?: defaults.promptFamily),
+            promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
         )
     }
 
@@ -867,6 +899,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_WALL_STRENGTH)
             .remove(KEY_ICON_SHAPE)
             .remove(KEY_EFFECTS)
+            .remove(KEY_PROMPT_FAMILY)
+            .remove(KEY_PROMPT_STYLE)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -920,6 +954,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
         const val KEY_ICON_SHAPE = "design_icon_shape"
         const val KEY_EFFECTS = "design_effect_preset"
+        const val KEY_PROMPT_FAMILY = "controller_prompt_family"
+        const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

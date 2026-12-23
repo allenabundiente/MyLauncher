@@ -84,6 +84,8 @@ data class RigelDesign(
     val wallpaperStrength: Float = 0.75f,
     val iconShape: String = IconShapes.ROUND,
     val effectPreset: String = EffectPresets.DEFAULT,
+    val promptFamily: String = ControllerPromptFamilies.AUTO,
+    val promptStyle: String = ControllerPromptStyles.DEFAULT,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

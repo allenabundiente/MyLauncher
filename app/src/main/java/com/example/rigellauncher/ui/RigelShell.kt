@@ -81,6 +81,10 @@ fun RigelShell(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val promptTracker = rememberControllerPromptTracker(
+        overrideFamily = launcherState.design.promptFamily,
+        style = launcherState.design.promptStyle,
+    )
 
     // Hidden apps leave every list; renamed apps show their custom label everywhere.
     val displayApps = remember(apps, launcherState.appOverrides) {
@@ -138,6 +142,7 @@ fun RigelShell(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .then(promptTracker.modifier)
             .background(palette.bg),
     ) {
         // Wallpaper layer. Only IDGAF panels blur this layer live with Haze.
@@ -193,6 +198,7 @@ fun RigelShell(
         CompositionLocalProvider(
             LocalRigelHaze provides hazeState,
             LocalRigelWallpaperColors provides wallpaperSwatches,
+            LocalControllerPrompts provides promptTracker.state,
         ) {
             Column(
                 modifier = Modifier

@@ -90,6 +90,7 @@ fun GameTabScreen(
     val iconShape = rememberIconShape()
     val feedback = LocalRigelFeedback.current
     val context = LocalContext.current
+    val prompts = LocalControllerPrompts.current
 
     var showAll by rememberSaveable { mutableStateOf(false) }
     val listed = remember(apps, showAll) { if (showAll) apps else apps.filter { it.isGame } }
@@ -405,32 +406,19 @@ fun GameTabScreen(
                 }
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
-                    text = "D-PAD / STICK  MOVE   ·   A  LAUNCH   ·   B  HOME",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.5.sp,
-                    textAlign = TextAlign.Center,
+                PromptHintBar(
+                    hints = promptHints(prompts),
+                    family = prompts.resolvedFamily,
+                    style = prompts.style,
                     modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "L1 / R1  TABS   ·   X  GAMES / ALL",
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.5.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    background = false,
                 )
             }
         }
@@ -548,20 +536,44 @@ private fun GameTile(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
+        val prompts = LocalControllerPrompts.current
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(if (selected) palette.accentCoral else accent.copy(alpha = 0.18f))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = if (selected) "PRESS A" else "PLAY",
-                color = if (selected) palette.bg else accent,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 8.sp,
-                letterSpacing = 0.8.sp,
-            )
+            if (selected && prompts.lastInput != com.example.rigellauncher.plugin.ControllerPromptInput.TOUCH) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PromptGlyph(
+                        family = prompts.resolvedFamily,
+                        style = prompts.style,
+                        action = "confirm",
+                        size = 13.dp,
+                    )
+                    Text(
+                        text = "LAUNCH",
+                        color = palette.bg,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+            } else {
+                Text(
+                    text = if (selected) "TAP TO OPEN" else "PLAY",
+                    color = if (selected) palette.bg else accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.8.sp,
+                )
+            }
         }
         Spacer(Modifier.height(2.dp))
     }

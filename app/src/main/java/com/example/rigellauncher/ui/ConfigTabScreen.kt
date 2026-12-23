@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.plugin.AppOverrides
+import com.example.rigellauncher.plugin.ControllerPromptFamilies
+import com.example.rigellauncher.plugin.ControllerPromptInput
+import com.example.rigellauncher.plugin.ControllerPromptStyles
 import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.CustomTheme
@@ -281,6 +284,10 @@ fun ConfigTabScreen(
                     onClick = onPickWallpaper,
                 )
             }
+
+            SectionLabel("CONTROLLER PROMPTS")
+
+            ControllerPromptsSection(state = state, viewModel = viewModel)
 
             SectionLabel("ARTIFACT IMAGE")
 
@@ -1064,6 +1071,96 @@ private fun rememberEffectPulse(enabled: Boolean): State<Float> {
         ),
         label = "effectPulseValue",
     )
+}
+
+// ---- controller prompts ----
+
+@Composable
+private fun ControllerPromptsSection(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalRigelPalette.current
+    val prompts = LocalControllerPrompts.current
+    val previewFamily = prompts.previewFamily
+    val connected = prompts.connectedName ?: "NONE"
+
+    ConfigCard {
+        FieldLabel("PROMPT FAMILY")
+        ChipRow {
+            ControllerPromptFamilies.ALL.forEach { family ->
+                PillChip(
+                    label = ControllerPromptFamilies.label(family),
+                    selected = state.design.promptFamily == family,
+                ) { viewModel.setPromptFamily(family) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("PROMPT STYLE")
+        ChipRow {
+            ControllerPromptStyles.ALL.forEach { style ->
+                PillChip(
+                    label = ControllerPromptStyles.label(style),
+                    selected = state.design.promptStyle == style,
+                ) { viewModel.setPromptStyle(style) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("LIVE STATE")
+        Text(
+            text = "LAST INPUT: ${ControllerPromptInput.label(prompts.lastInput)} · " +
+                "PROMPTS: ${ControllerPromptFamilies.label(prompts.resolvedFamily)} · " +
+                "${ControllerPromptStyles.label(prompts.style)}\n" +
+                "CONNECTED PAD: $connected",
+            color = palette.surfaceSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("PROMPT PREVIEW")
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.bg)
+                .padding(vertical = 10.dp),
+        ) {
+            PromptHintBar(
+                hints = controllerPromptHints(previewFamily),
+                family = previewFamily,
+                style = prompts.style,
+                modifier = Modifier.fillMaxWidth(),
+                background = false,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        FieldLabel("LIVE HINTS")
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.bg)
+                .padding(vertical = 10.dp),
+        ) {
+            PromptHintBar(
+                hints = promptHints(prompts),
+                family = prompts.resolvedFamily,
+                style = prompts.style,
+                modifier = Modifier.fillMaxWidth(),
+                background = false,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "HINTS SWITCH BETWEEN TOUCH AND CONTROLLER BY LAST INPUT. " +
+                "AUTO MATCHES THE CONNECTED PAD. GLYPHS RECOLOR WITH THE THEME. " +
+                "SOURCE PACK: DEFAULT, LIGHT, RETRO, ALT, ALT 2, STYLIZED.",
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+    }
 }
 
 // ---- dialogs ----

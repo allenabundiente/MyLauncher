@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,8 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,13 +69,14 @@ fun BentoHomeScreen(
     folders: List<FolderSpec>,
     artPath: String?,
     artVersion: Int,
+    heroArts: Map<String, String>,
     bentoLayouts: Map<String, List<BentoCard>>,
     variant: String,
     viewModel: LauncherViewModel,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
-    onPickArt: () -> Unit,
+    onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     showWallpaperPrompt: Boolean,
@@ -81,12 +85,13 @@ fun BentoHomeScreen(
 ) {
     val palette = LocalRigelPalette.current
     val feedback = LocalRigelFeedback.current
-    val art = rememberArtBitmap(artPath, artVersion)
 
     var editMode by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAddCard by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<FolderSpec?>(null) }
+    var styleCard by remember { mutableStateOf<BentoCard?>(null) }
+    var noteCard by remember { mutableStateOf<BentoCard?>(null) }
 
     // Back leaves edit mode before the shell's HOME handler runs.
     BackHandler(enabled = editMode) {
@@ -158,6 +163,16 @@ fun BentoHomeScreen(
                     selectedId = null
                 },
                 modifier = Modifier.fillMaxWidth(),
+                optionsLabel = { card ->
+                    when {
+                        card.type == BentoCardTypes.NOTES -> "TEXT"
+                        BentoCardTypes.hasVariants(card.type) -> "STYLE"
+                        else -> null
+                    }
+                },
+                onOptions = { card ->
+                    if (card.type == BentoCardTypes.NOTES) noteCard = card else styleCard = card
+                },
             ) { card ->
                 when (card.type) {
                     BentoCardTypes.MUSIC -> BentoMusicCard(
@@ -170,15 +185,20 @@ fun BentoHomeScreen(
                         onNext = onNext,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    BentoCardTypes.HERO -> BentoHeroCard(
-                        image = art,
-                        card = card,
-                        editMode = editMode,
-                        selected = selectedId == card.id,
-                        onLongPress = { enterEdit(card.id) },
-                        onPickArt = onPickArt,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    BentoCardTypes.HERO -> {
+                        val heroKey = "$variant:${card.id}"
+                        val heroPath = heroArts[heroKey] ?: artPath
+                        val heroImage = rememberArtBitmap(heroPath, artVersion)
+                        BentoHeroCard(
+                            image = heroImage,
+                            card = card,
+                            editMode = editMode,
+                            selected = selectedId == card.id,
+                            onLongPress = { enterEdit(card.id) },
+                            onPickArt = { onPickArt(heroKey) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     BentoCardTypes.CLOCK -> BentoClockCard(
                         card = card,
                         editMode = editMode,
@@ -212,6 +232,31 @@ fun BentoHomeScreen(
                         editMode = editMode,
                         onLongPress = { enterEdit(card.id) },
                         onLaunch = onLaunchApp,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.CALENDAR -> BentoCalendarCard(
+                        card = card,
+                        editMode = editMode,
+                        onLongPress = { enterEdit(card.id) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.NOTES -> BentoNotesCard(
+                        card = card,
+                        editMode = editMode,
+                        onLongPress = { enterEdit(card.id) },
+                        onOpen = { noteCard = card },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.MEMORY -> BentoMemoryCard(
+                        card = card,
+                        editMode = editMode,
+                        onLongPress = { enterEdit(card.id) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.UPTIME -> BentoUptimeCard(
+                        card = card,
+                        editMode = editMode,
+                        onLongPress = { enterEdit(card.id) },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -249,8 +294,8 @@ fun BentoHomeScreen(
                 folders = folders,
                 apps = apps,
                 onDismiss = { showAddCard = false },
-                onAddType = { type ->
-                    viewModel.addBentoCard(variant, type)
+                onAddType = { type, cardVariant ->
+                    viewModel.addBentoCard(variant, type, cardVariant = cardVariant)
                     showAddCard = false
                 },
                 onAddFolder = { folder ->
@@ -265,6 +310,28 @@ fun BentoHomeScreen(
                         activityName = app.activityName,
                     )
                     showAddCard = false
+                },
+            )
+        }
+
+        styleCard?.let { card ->
+            StyleDialog(
+                card = card,
+                onDismiss = { styleCard = null },
+                onPick = { chosen ->
+                    viewModel.setBentoCardVariant(variant, card.id, chosen)
+                    styleCard = null
+                },
+            )
+        }
+
+        noteCard?.let { card ->
+            NoteDialog(
+                card = card,
+                onDismiss = { noteCard = null },
+                onSave = { text ->
+                    viewModel.setBentoCardText(variant, card.id, text)
+                    noteCard = null
                 },
             )
         }
@@ -437,13 +504,14 @@ private fun AddCardDialog(
     folders: List<FolderSpec>,
     apps: List<AppEntry>,
     onDismiss: () -> Unit,
-    onAddType: (String) -> Unit,
+    onAddType: (String, String?) -> Unit,
     onAddFolder: (FolderSpec) -> Unit,
     onAddApp: (AppEntry) -> Unit,
 ) {
     val palette = LocalRigelPalette.current
     val radius = LocalRigelGeometry.current.cardRadiusDp.dp
     var pick by remember { mutableStateOf("types") }
+    var styleType by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -457,9 +525,10 @@ private fun AddCardDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = when (pick) {
-                        "folder" -> "PICK FOLDER"
-                        "app" -> "PICK APP"
+                    text = when {
+                        pick == "folder" -> "PICK FOLDER"
+                        pick == "app" -> "PICK APP"
+                        styleType != null -> BentoCardTypes.label(styleType ?: "")
                         else -> "ADD CARD"
                     },
                     color = palette.textOnDark,
@@ -468,7 +537,15 @@ private fun AddCardDialog(
                     fontSize = 12.sp,
                     letterSpacing = 1.1.sp,
                 )
-                CloseButton(onClick = { if (pick == "types") onDismiss() else pick = "types" })
+                CloseButton(
+                    onClick = {
+                        when {
+                            styleType != null -> styleType = null
+                            pick != "types" -> pick = "types"
+                            else -> onDismiss()
+                        }
+                    },
+                )
             }
             Spacer(Modifier.height(8.dp))
             when (pick) {
@@ -513,16 +590,42 @@ private fun AddCardDialog(
                     }
                 }
                 else -> {
-                    BentoCardTypes.ALL.forEach { type ->
-                        DialogRow(
-                            title = BentoCardTypes.label(type),
-                            subtitle = cardTypeHint(type, columns),
-                            accent = palette.accentAmber,
+                    val chosenType = styleType
+                    if (chosenType != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScroll(rememberScrollState()),
                         ) {
-                            when (type) {
-                                BentoCardTypes.FOLDER -> pick = "folder"
-                                BentoCardTypes.APP -> pick = "app"
-                                else -> onAddType(type)
+                            BentoCardTypes.variants(chosenType).forEach { style ->
+                                DialogRow(
+                                    title = BentoCardTypes.variantLabel(chosenType, style),
+                                    subtitle = BentoCardTypes.variantHint(chosenType, style),
+                                    accent = palette.accentCoral,
+                                ) { onAddType(chosenType, style) }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            BentoCardTypes.ALL.forEach { type ->
+                                DialogRow(
+                                    title = BentoCardTypes.label(type),
+                                    subtitle = cardTypeHint(type, columns),
+                                    accent = palette.accentAmber,
+                                ) {
+                                    when {
+                                        type == BentoCardTypes.FOLDER -> pick = "folder"
+                                        type == BentoCardTypes.APP -> pick = "app"
+                                        BentoCardTypes.hasVariants(type) -> styleType = type
+                                        else -> onAddType(type, null)
+                                    }
+                                }
                             }
                         }
                     }
@@ -533,13 +636,17 @@ private fun AddCardDialog(
 }
 
 private fun cardTypeHint(type: String, columns: Int): String = when (type) {
-    BentoCardTypes.MUSIC -> "NOW PLAYING WITH ICON CONTROLS"
-    BentoCardTypes.HERO -> "PICKED ARTIFACT IMAGE"
-    BentoCardTypes.CLOCK -> "LOCAL TIME AND DATE"
+    BentoCardTypes.MUSIC -> "NOW PLAYING · CLASSIC, RECORD OR WAVES"
+    BentoCardTypes.HERO -> "OWN IMAGE PER HERO CARD"
+    BentoCardTypes.CLOCK -> "DIGITAL OR ANALOG DIAL"
     BentoCardTypes.BATTERY -> "LEVEL AND CHARGING STATE"
     BentoCardTypes.STORAGE -> "USED AND FREE SPACE"
     BentoCardTypes.FOLDER -> "APPS FROM A HOME FOLDER"
     BentoCardTypes.APP -> "ONE TAPPABLE APP ICON"
+    BentoCardTypes.CALENDAR -> "MONTH GRID WITH TODAY MARKED"
+    BentoCardTypes.NOTES -> "EXPANDABLE TEXT BOX. TAP TO EDIT."
+    BentoCardTypes.MEMORY -> "RAM USED AND FREE SPACE"
+    BentoCardTypes.UPTIME -> "TIME SINCE BOOT, WEEK AND DAY OF YEAR"
     else -> "$columns COLUMN GRID"
 }
 
@@ -607,6 +714,152 @@ private fun DialogRow(
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
         )
+    }
+}
+
+@Composable
+private fun StyleDialog(
+    card: BentoCard,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val palette = LocalRigelPalette.current
+    val radius = LocalRigelGeometry.current.cardRadiusDp.dp
+    val current = BentoCardTypes.cleanVariant(card.type, card.variant)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "STYLE · ${BentoCardTypes.label(card.type)}",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                CloseButton(onClick = onDismiss)
+            }
+            Spacer(Modifier.height(8.dp))
+            BentoCardTypes.variants(card.type).forEach { style ->
+                val active = style == current
+                val label = BentoCardTypes.variantLabel(card.type, style)
+                DialogRow(
+                    title = if (active) "$label · ACTIVE" else label,
+                    subtitle = BentoCardTypes.variantHint(card.type, style),
+                    accent = if (active) palette.accentCoral else palette.accentAmber,
+                ) { onPick(style) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteDialog(
+    card: BentoCard,
+    onDismiss: () -> Unit,
+    onSave: (String?) -> Unit,
+) {
+    val palette = LocalRigelPalette.current
+    val radius = LocalRigelGeometry.current.cardRadiusDp.dp
+    var draft by remember(card.id) { mutableStateOf(card.text.orEmpty()) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "NOTE",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                CloseButton(onClick = onDismiss)
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 110.dp, max = 220.dp)
+                    .clip(RoundedCornerShape(radius * 0.6f))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.16f))
+                    .padding(12.dp),
+            ) {
+                if (draft.isEmpty()) {
+                    Text(
+                        text = "WRITE YOUR NOTE HERE",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { raw ->
+                        draft = raw.filterNot { it.isISOControl() && it != '\n' }
+                            .take(BentoCardTypes.MAX_NOTE_CHARS)
+                    },
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .semantics { contentDescription = "Note text" },
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${draft.length} / ${BentoCardTypes.MAX_NOTE_CHARS}",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                lineHeight = 12.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                EditChip(
+                    label = "CLEAR",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                    fg = palette.textOnDark,
+                ) { draft = "" }
+                EditChip(
+                    label = "CANCEL",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                    fg = palette.textOnDark,
+                    onClick = onDismiss,
+                )
+                EditChip(
+                    label = "SAVE",
+                    bg = palette.accentCoral,
+                    fg = palette.bg,
+                ) { onSave(draft) }
+            }
+        }
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +35,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.rigellauncher.plugin.BentoCard
 import com.example.rigellauncher.plugin.BentoCardTypes
@@ -62,6 +66,8 @@ fun BentoGrid(
     onResize: (String, Int, Int) -> Unit,
     onRemove: (String) -> Unit,
     modifier: Modifier = Modifier,
+    optionsLabel: (BentoCard) -> String? = { null },
+    onOptions: ((BentoCard) -> Unit)? = null,
     content: @Composable (BentoCard) -> Unit,
 ) {
     val palette = LocalRigelPalette.current
@@ -74,6 +80,7 @@ fun BentoGrid(
     val currentOnMove by rememberUpdatedState(onMove)
     val currentOnResize by rememberUpdatedState(onResize)
     val currentOnRemove by rememberUpdatedState(onRemove)
+    val currentOnOptions by rememberUpdatedState(onOptions)
 
     var dragCardId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -215,6 +222,30 @@ fun BentoGrid(
                                 .matchParentSize()
                                 .border(2.dp, palette.accentCoral, shape),
                         )
+                        val optionLabel = optionsLabel(card)
+                        if (optionLabel != null && currentOnOptions != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.accentAmber)
+                                    .semantics { contentDescription = optionLabel }
+                                    .clickable(onClickLabel = optionLabel) { currentOnOptions?.invoke(card) }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = optionLabel,
+                                    color = palette.bg,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.6.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)

@@ -1,9 +1,17 @@
 package com.example.rigellauncher.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
 import android.text.format.Formatter
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -29,17 +37,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,14 +73,23 @@ import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.plugin.BentoCard
 import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.FolderSpec
+import com.example.rigellauncher.plugin.RigelPalette
 import com.example.rigellauncher.theme.LocalRigelCardOverrides
+import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** What the music card shows. Filled from the active media session. */
 @Immutable
@@ -125,6 +151,26 @@ fun Modifier.bentoCardClicks(
 
 // ---- MUSIC ----
 
+/**
+ * Looping phase for card animations such as the spinning record and sound waves.
+ * Returns a steady 0 when [active] is false, so effects stop when paused or in PERFORMANCE.
+ */
+@Composable
+internal fun rememberWidgetPhase(active: Boolean, periodMs: Int = 2000): Float {
+    if (!active) return 0f
+    val transition = rememberInfiniteTransition(label = "bentoWidgetPhase")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * PI.toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = periodMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "bentoWidgetPhaseValue",
+    )
+    return phase
+}
+
 @Composable
 fun BentoMusicCard(
     state: NowPlayingState,
@@ -137,10 +183,21 @@ fun BentoMusicCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val effects = LocalRigelEffects.current
     val override = LocalRigelCardOverrides.current["music_widget"]
     val accent = override?.accent ?: palette.accentAmber
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
+    val variant = BentoCardTypes.cleanVariant(card.type, card.variant)
+    val vinyl = variant == BentoCardTypes.MUSIC_VINYL
+    val waveStyle = when (variant) {
+        BentoCardTypes.MUSIC_BLOCKY -> 1
+        BentoCardTypes.MUSIC_WAVY -> 2
+        else -> 0
+    }
+    val animate = state.isPlaying && !effects.performance && effects.visible
+    val spinPhase = rememberWidgetPhase(animate && vinyl, periodMs = 6000)
+    val wavePhase = rememberWidgetPhase(animate && waveStyle != 0, periodMs = 1800)
 
     BoxWithConstraints(
         modifier = modifier.bentoCardClicks(editMode, onLongClick = onLongPress),
@@ -149,7 +206,11 @@ fun BentoMusicCard(
         val maxH = maxHeight
         val compact = maxW < 190.dp || maxH < 120.dp
         val pad = if (compact) 10.dp else 14.dp
-        val artSize = if (compact) 32.dp else 46.dp
+        val artSize = if (vinyl) {
+            if (compact) 40.dp else 56.dp
+        } else {
+            if (compact) 32.dp else 46.dp
+        }
         val titleSize = when {
             maxW >= 280.dp -> 20.sp
             compact -> 14.sp
@@ -215,7 +276,67 @@ fun BentoMusicCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.hasSession) {
+                val art = state.artwork
+                if (state.hasSession && vinyl) {
+                    // SPINNING RECORD: album cover on a round disc that turns while playing.
+                    Box(
+                        modifier = Modifier
+                            .size(artSize)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0E0C0B))
+                            .semantics { contentDescription = "Record: $title" }
+                            .clickable(enabled = !editMode, onClickLabel = if (state.isPlaying) "Pause" else "Play") {
+                                onTogglePlay()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            drawCircle(color = Color(0xFF17130F), radius = r)
+                            for (i in 1..4) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    radius = r * (0.62f + i * 0.09f),
+                                    style = Stroke(1.dp.toPx()),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationZ = Math.toDegrees(spinPhase.toDouble()).toFloat() }
+                                .padding(artSize * 0.22f)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.35f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (art != null) {
+                                Image(
+                                    bitmap = art,
+                                    contentDescription = "Album art for $title",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(accent),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(if (compact) 5.dp else 7.dp)
+                                .clip(CircleShape)
+                                .background(palette.bg.copy(alpha = 0.85f)),
+                        )
+                    }
+                    Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
+                } else if (state.hasSession) {
                     Box(
                         modifier = Modifier
                             .size(artSize)
@@ -223,7 +344,6 @@ fun BentoMusicCard(
                             .background(accent.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val art = state.artwork
                         if (art != null) {
                             Image(
                                 bitmap = art,
@@ -263,6 +383,18 @@ fun BentoMusicCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                if (waveStyle != 0 && maxW >= 120.dp) {
+                    Spacer(Modifier.width(6.dp))
+                    MusicWave(
+                        blocky = waveStyle == 1,
+                        phase = wavePhase,
+                        active = animate,
+                        accent = if (waveStyle == 2) palette.accentAmber else accent,
+                        modifier = Modifier
+                            .width(if (compact) 32.dp else 52.dp)
+                            .height(if (compact) 20.dp else 28.dp),
+                    )
                 }
             }
 
@@ -305,6 +437,60 @@ fun BentoMusicCard(
                     modifier = Modifier.weight(1f),
                 ) { NextGlyph(tint = text, iconSize = if (compact) 13.dp else 16.dp) }
             }
+        }
+    }
+}
+
+/** Blocky bars or a smooth wave drawn from the playing state. */
+@Composable
+private fun MusicWave(
+    blocky: Boolean,
+    phase: Float,
+    active: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.semantics { contentDescription = if (blocky) "Blocky sound wave" else "Wavy sound wave" }) {
+        val w = size.width
+        val h = size.height
+        val mid = h / 2f
+        if (blocky) {
+            val bars = 7
+            val gap = w / bars * 0.32f
+            val barW = ((w - gap * (bars - 1)) / bars).coerceAtLeast(1f)
+            for (i in 0 until bars) {
+                val base = if (active) {
+                    val s = 0.5f + 0.5f * sin(phase * 2f + i * 0.9f)
+                    0.18f + 0.82f * s * s
+                } else {
+                    0.20f + 0.12f * ((i * 3) % 4)
+                }
+                val bh = (h * base.coerceIn(0.12f, 1f))
+                val x = i * (barW + gap)
+                drawRoundRect(
+                    color = if (i % 2 == 0) accent else accent.copy(alpha = 0.62f),
+                    topLeft = Offset(x, mid - bh / 2f),
+                    size = Size(barW, bh),
+                    cornerRadius = CornerRadius(barW * 0.28f, barW * 0.28f),
+                )
+            }
+        } else {
+            val steps = 26
+            val path = Path()
+            val amp = if (active) h * 0.38f else h * 0.12f
+            for (i in 0..steps) {
+                val t = i.toFloat() / steps
+                val x = w * t
+                val envelope = 0.5f + 0.5f * sin(t * PI.toFloat())
+                val wave = sin(t * 2f * PI.toFloat() * 1.6f + phase * 2f)
+                val y = mid + wave * amp * envelope
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                color = accent,
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
         }
     }
 }
@@ -501,10 +687,12 @@ fun BentoClockCard(
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
 
+    val analog = BentoCardTypes.cleanVariant(card.type, card.variant) == BentoCardTypes.CLOCK_ANALOG
+
     BoxWithConstraints(modifier = modifier.bentoCardClicks(editMode, onLongClick = onLongPress)) {
         val maxW = maxWidth
         val maxH = maxHeight
-        val showSeconds = maxW >= 170.dp && maxH >= 120.dp
+        val showSeconds = analog || (maxW >= 170.dp && maxH >= 120.dp)
         val showLabel = maxH >= 105.dp
         val timeSize = minOf(maxW.value * 0.24f, maxH.value * 0.40f).coerceIn(20f, 54f).sp
         var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -526,52 +714,139 @@ fun BentoClockCard(
         val dateText = now.format(DateTimeFormatter.ofPattern(datePattern, Locale.getDefault())).uppercase(Locale.getDefault())
         val pad = if (maxW < 150.dp) 10.dp else 14.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(pad),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            if (showLabel) {
-                Text(
-                    text = "LOCAL TIME",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.9.sp,
-                )
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = timeText,
-                    color = text,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = timeSize,
-                    lineHeight = timeSize * 1.05f,
-                    maxLines = 1,
-                )
-                if (showSeconds) {
-                    Spacer(Modifier.width(4.dp))
+        if (analog) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (showLabel) {
                     Text(
-                        text = secText,
+                        text = "LOCAL TIME",
                         color = palette.surfaceSecondary,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                        modifier = Modifier.align(Alignment.Start),
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnalogDial(
+                        now = now,
+                        palette = palette,
+                        text = text,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Text(
+                    text = dateText,
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (maxW < 150.dp) 9.sp else 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                text = dateText,
-                color = palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = if (maxW < 150.dp) 9.sp else 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (showLabel) {
+                    Text(
+                        text = "LOCAL TIME",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                    )
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = timeText,
+                        color = text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = timeSize,
+                        lineHeight = timeSize * 1.05f,
+                        maxLines = 1,
+                    )
+                    if (showSeconds) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = secText,
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = dateText,
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (maxW < 150.dp) 9.sp else 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Classic round clock face used by the ANALOG DIAL clock style. */
+@Composable
+private fun AnalogDial(
+    now: LocalDateTime,
+    palette: RigelPalette,
+    text: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.semantics { contentDescription = "Analog clock" }) {
+        val radius = size.minDimension * 0.46f
+        if (radius <= 0f) return@Canvas
+        val c = Offset(center.x, center.y)
+        val stroke = 1.dp.toPx()
+        drawCircle(color = text.copy(alpha = 0.10f), radius = radius, center = c)
+        drawCircle(color = text.copy(alpha = 0.32f), radius = radius, center = c, style = Stroke(stroke))
+        for (i in 0 until 12) {
+            val a = Math.toRadians((i * 30 - 90).toDouble())
+            val major = i % 3 == 0
+            val inner = radius * if (major) 0.78f else 0.86f
+            val start = Offset(c.x + cos(a).toFloat() * inner, c.y + sin(a).toFloat() * inner)
+            val end = Offset(c.x + cos(a).toFloat() * radius * 0.94f, c.y + sin(a).toFloat() * radius * 0.94f)
+            drawLine(
+                color = text.copy(alpha = if (major) 0.72f else 0.32f),
+                start = start,
+                end = end,
+                strokeWidth = stroke * if (major) 1.8f else 1f,
+                cap = StrokeCap.Round,
             )
         }
+        fun hand(angleDeg: Float, length: Float, color: Color, width: Float) {
+            val a = Math.toRadians(angleDeg.toDouble())
+            val end = Offset(c.x + cos(a).toFloat() * radius * length, c.y + sin(a).toFloat() * radius * length)
+            drawLine(color = color, start = c, end = end, strokeWidth = width, cap = StrokeCap.Round)
+        }
+        val hourAngle = ((now.hour % 12) + now.minute / 60f) * 30f - 90f
+        val minuteAngle = (now.minute + now.second / 60f) * 6f - 90f
+        val secondAngle = now.second * 6f - 90f
+        hand(hourAngle, 0.48f, text, stroke * 2.6f)
+        hand(minuteAngle, 0.70f, text, stroke * 1.8f)
+        hand(secondAngle, 0.80f, palette.accentCoral, stroke * 1.1f)
+        drawCircle(color = palette.accentCoral, radius = radius * 0.06f, center = c)
     }
 }
 
@@ -1085,6 +1360,421 @@ fun BentoAppCard(
                     )
                 }
             }
+        }
+    }
+}
+
+// ---- CALENDAR ----
+
+@Composable
+fun BentoCalendarCard(
+    card: BentoCard,
+    editMode: Boolean,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val fill = bentoCardFill(card)
+    val text = bentoCardText(card, fill)
+    val accent = LocalRigelCardOverrides.current["calendar_widget"]?.accent ?: palette.accentCoral
+    val today = LocalDate.now()
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    val month = YearMonth.from(today).plusMonths(monthOffset.toLong())
+    val locale = Locale.getDefault()
+    val weekFields = remember(locale) { WeekFields.of(locale) }
+    val firstDayOfWeek = weekFields.firstDayOfWeek
+    val leading = ((month.atDay(1).dayOfWeek.value - firstDayOfWeek.value) + 7) % 7
+    val daysInMonth = month.lengthOfMonth()
+    val rowCount = (leading + daysInMonth + 6) / 7
+    val monthLabel = month.format(DateTimeFormatter.ofPattern("MMM yyyy", locale)).uppercase(locale)
+    val weekdays = remember(locale) {
+        (0 until 7).map { i -> firstDayOfWeek.plus(i.toLong()).getDisplayName(TextStyle.NARROW, locale).uppercase(locale) }
+    }
+
+    BoxWithConstraints(modifier = modifier.bentoCardClicks(editMode, onLongClick = onLongPress)) {
+        val maxW = maxWidth
+        val maxH = maxHeight
+        val compact = maxW < 150.dp || maxH < 110.dp
+        val pad = if (compact) 8.dp else 12.dp
+        val cellH = ((maxH - pad * 2 - 34.dp) / rowCount).coerceIn(12.dp, 22.dp)
+        val dayFont = if (compact) 8.sp else 9.sp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = monthLabel,
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!editMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MonthArrow("<", "Previous month") { monthOffset -= 1 }
+                        MonthArrow(">", "Next month") { monthOffset += 1 }
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                weekdays.forEach { label ->
+                    Text(
+                        text = label,
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 7.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                for (r in 0 until rowCount) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        for (c in 0 until 7) {
+                            val dayNum = r * 7 + c - leading + 1
+                            val inMonth = dayNum in 1..daysInMonth
+                            val isToday = inMonth && monthOffset == 0 && dayNum == today.dayOfMonth
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(cellH),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (inMonth) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellH)
+                                            .clip(CircleShape)
+                                            .background(if (isToday) accent else Color.Transparent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            color = if (isToday) palette.bg else text.copy(alpha = 0.86f),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = dayFont,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthArrow(glyph: String, label: String, onClick: () -> Unit) {
+    val palette = LocalRigelPalette.current
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.20f))
+            .semantics { contentDescription = label }
+            .clickable(onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = glyph,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+// ---- TEXT NOTE (expandable text box) ----
+
+@Composable
+fun BentoNotesCard(
+    card: BentoCard,
+    editMode: Boolean,
+    onLongPress: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val fill = bentoCardFill(card)
+    val text = bentoCardText(card, fill)
+    val accent = LocalRigelCardOverrides.current["notes_widget"]?.accent ?: palette.accentAmber
+    val note = card.text
+
+    BoxWithConstraints(
+        modifier = modifier.bentoCardClicks(editMode, onClick = onOpen, onLongClick = onLongPress),
+    ) {
+        val maxW = maxWidth
+        val maxH = maxHeight
+        val compact = maxW < 150.dp || maxH < 100.dp
+        val pad = if (compact) 10.dp else 14.dp
+        val lineCount = ((maxH - pad * 2 - 18.dp).value / 15f).toInt().coerceIn(1, 24)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accent),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "NOTE",
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.9.sp,
+                    maxLines = 1,
+                )
+            }
+            if (note.isNullOrBlank()) {
+                Text(
+                    text = "TAP TO WRITE A NOTE",
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                    maxLines = lineCount,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = note,
+                    color = text,
+                    fontSize = if (maxW >= 200.dp) 12.sp else 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = lineCount,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+// ---- MEMORY ----
+
+private data class MemoryReading(
+    val usedPercent: Int = 0,
+    val usedText: String = "--",
+    val totalText: String = "--",
+)
+
+private fun readMemoryReading(context: Context): MemoryReading = runCatching {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        ?: return@runCatching MemoryReading()
+    val info = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(info)
+    val total = info.totalMem.coerceAtLeast(1L)
+    val avail = info.availMem.coerceAtLeast(0L)
+    val used = (total - avail).coerceAtLeast(0L)
+    val percent = ((used * 100) / total).toInt().coerceIn(0, 100)
+    MemoryReading(
+        usedPercent = percent,
+        usedText = Formatter.formatShortFileSize(context, used).uppercase(Locale.getDefault()),
+        totalText = Formatter.formatShortFileSize(context, total).uppercase(Locale.getDefault()),
+    )
+}.getOrDefault(MemoryReading())
+
+@Composable
+fun BentoMemoryCard(
+    card: BentoCard,
+    editMode: Boolean,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val fill = bentoCardFill(card)
+    val text = bentoCardText(card, fill)
+    val accent = LocalRigelCardOverrides.current["memory_widget"]?.accent ?: palette.accentAmber
+    val context = LocalContext.current
+    var reading by remember { mutableStateOf(readMemoryReading(context)) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            reading = readMemoryReading(context)
+            delay(30_000L)
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.bentoCardClicks(editMode, onLongClick = onLongPress)) {
+        val maxW = maxWidth
+        val maxH = maxHeight
+        val compact = maxH < 100.dp || maxW < 170.dp
+        val pad = if (compact) 10.dp else 14.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "MEMORY",
+                        color = accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "${reading.usedPercent}%",
+                        color = text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    text = "MEMORY",
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.9.sp,
+                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = "${reading.usedPercent}%",
+                        color = text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (maxH.value * 0.30f).coerceIn(24f, 42f).sp,
+                        lineHeight = (maxH.value * 0.30f).coerceIn(24f, 42f).sp * 1.05f,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${reading.usedText} / ${reading.totalText} USED",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+            }
+            Column {
+                Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
+                LevelBar(
+                    fraction = reading.usedPercent / 100f,
+                    track = text.copy(alpha = 0.14f),
+                    fill = accent,
+                )
+            }
+        }
+    }
+}
+
+// ---- UPTIME ----
+
+private fun formatUptime(ms: Long): String {
+    val totalSec = ms.coerceAtLeast(0L) / 1000L
+    val days = totalSec / 86400
+    val hours = (totalSec % 86400) / 3600
+    val minutes = (totalSec % 3600) / 60
+    return if (days > 0) {
+        "${days}D ${hours.toString().padStart(2, '0')}H ${minutes.toString().padStart(2, '0')}M"
+    } else {
+        "${hours.toString().padStart(2, '0')}H ${minutes.toString().padStart(2, '0')}M"
+    }
+}
+
+@Composable
+fun BentoUptimeCard(
+    card: BentoCard,
+    editMode: Boolean,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val fill = bentoCardFill(card)
+    val text = bentoCardText(card, fill)
+    val accent = LocalRigelCardOverrides.current["uptime_widget"]?.accent ?: palette.accentCoral
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            tick = System.currentTimeMillis()
+            delay(30_000L)
+        }
+    }
+    val uptime = remember(tick) { formatUptime(SystemClock.elapsedRealtime()) }
+    val today = remember(tick) { LocalDate.now() }
+    val locale = Locale.getDefault()
+    val week = remember(tick) { today.get(WeekFields.of(locale).weekOfWeekBasedYear()) }
+    val detail = remember(tick) {
+        "WEEK ${week.toString().padStart(2, '0')} · DAY ${today.dayOfYear.toString().padStart(3, '0')}"
+    }
+
+    BoxWithConstraints(modifier = modifier.bentoCardClicks(editMode, onLongClick = onLongPress)) {
+        val maxW = maxWidth
+        val maxH = maxHeight
+        val compact = maxH < 90.dp || maxW < 150.dp
+        val pad = if (compact) 10.dp else 14.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "UPTIME",
+                color = accent,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.9.sp,
+                maxLines = 1,
+            )
+            Text(
+                text = uptime,
+                color = text,
+                fontWeight = FontWeight.Bold,
+                fontSize = (maxH.value * 0.27f).coerceIn(15f, 34f).sp,
+                lineHeight = (maxH.value * 0.27f).coerceIn(15f, 34f).sp * 1.06f,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = detail,
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = if (compact) 8.sp else 9.sp,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

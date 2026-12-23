@@ -367,8 +367,8 @@ fun ConfigTabScreen(
             SectionLabel("ARTIFACT IMAGE")
 
             ConfigRow(
-                title = "IMAGE PICKER",
-                description = "Pick the image for the ARTIFACT_04 card. The launcher saves a copy.",
+                title = "DEFAULT HERO IMAGE",
+                description = "Pick a default image for HERO cards without their own image. Tap a HERO card on HOME to pick its own image. The launcher saves a copy.",
                 actionLabel = "PICK",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onPickArt,

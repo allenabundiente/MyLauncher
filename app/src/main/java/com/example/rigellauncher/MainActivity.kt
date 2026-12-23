@@ -93,8 +93,9 @@ private fun RigelTerminal(
         if (uri != null) launcherViewModel.importBackup(uri)
     }
 
-    val openArtPicker: () -> Unit = {
+    val openArtPicker: (String?) -> Unit = { target ->
         feedback.mediaButton()
+        launcherViewModel.beginArtPick(target)
         pickArt.launch(arrayOf("image/*"))
     }
     val openPackPicker: () -> Unit = {

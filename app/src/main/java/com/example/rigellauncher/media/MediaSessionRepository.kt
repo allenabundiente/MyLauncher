@@ -3,11 +3,14 @@ package com.example.rigellauncher.media
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import androidx.core.app.NotificationManagerCompat
+import java.io.ByteArrayOutputStream
 
 /** One active media session, read from the system. Artwork is the real album art when the app gives it. */
 data class RawSession(
@@ -42,6 +45,9 @@ class MediaSessionRepository(private val context: Context) {
     private var listening = false
     private var onUpdate: (() -> Unit)? = null
 
+    // Covers loaded from a cover URI or a notification image, keyed by app and track.
+    private val resolvedArt = HashMap<String, Bitmap>()
+
     private val changedListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
         runCatching { attach(list.orEmpty()) }
     }
@@ -52,10 +58,12 @@ class MediaSessionRepository(private val context: Context) {
     /** Sets the update callback and does the first session read. */
     fun bind(onUpdate: () -> Unit) {
         this.onUpdate = onUpdate
+        RigelNotificationListener.onIconUpdated = { onUpdate() }
         refresh()
     }
 
     fun unbind() {
+        RigelNotificationListener.onIconUpdated = null
         onUpdate = null
         unlisten()
     }
@@ -99,6 +107,7 @@ class MediaSessionRepository(private val context: Context) {
         }
         entries.clear()
         order = emptyList()
+        resolvedArt.clear()
         if (listening) {
             runCatching { manager?.removeOnActiveSessionsChangedListener(changedListener) }
             listening = false
@@ -157,8 +166,7 @@ class MediaSessionRepository(private val context: Context) {
             .ifBlank { metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty() }
             .ifBlank { metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
             .ifBlank { controller.packageName }
-        val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val artwork = readArtwork(metadata, controller.packageName, "${controller.packageName}|$title|$artist")
 
         RawSession(
             key = key,
@@ -169,6 +177,60 @@ class MediaSessionRepository(private val context: Context) {
             artwork = artwork,
         )
     }
+
+    /**
+     * Finds cover art for a session. First from the metadata bitmap, then from a local cover URI,
+     * then from the large image of the app's notification. Spotify and other apps use these paths.
+     */
+    private fun readArtwork(metadata: MediaMetadata?, packageName: String, cacheKey: String): Bitmap? {
+        val direct = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        if (direct != null) return direct
+        if (resolvedArt.size > 32) resolvedArt.clear()
+        resolvedArt[cacheKey]?.let { return it }
+        val fromUri = metadata?.let { meta ->
+            listOf(
+                MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+                MediaMetadata.METADATA_KEY_ART_URI,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,
+            ).firstNotNullOfOrNull { key ->
+                val text = runCatching { meta.getString(key) }.getOrNull()
+                if (text.isNullOrBlank()) null else loadBitmap(text.trim())
+            }
+        }
+        val fallback = fromUri ?: RigelNotificationListener.iconFor(packageName)
+        if (fallback != null) resolvedArt[cacheKey] = fallback
+        return fallback
+    }
+
+    private fun loadBitmap(uriText: String): Bitmap? = runCatching {
+        val uri = Uri.parse(uriText)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "content" && scheme != "file" && scheme != "android.resource") return@runCatching null
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_ART_BYTES) return@runCatching null
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        } ?: return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }.getOrNull()
 
     fun togglePlay(key: String?) {
         val controller = target(key) ?: return
@@ -193,5 +255,9 @@ class MediaSessionRepository(private val context: Context) {
         if (key != null) entries[key]?.let { return it.controller }
         return entries.values.firstOrNull { it.controller.playbackState?.state == PlaybackState.STATE_PLAYING }?.controller
             ?: entries.values.firstOrNull()?.controller
+    }
+
+    private companion object {
+        const val MAX_ART_BYTES = 4 * 1024 * 1024
     }
 }

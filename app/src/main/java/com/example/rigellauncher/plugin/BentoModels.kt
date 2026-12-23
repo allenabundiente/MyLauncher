@@ -12,8 +12,32 @@ object BentoCardTypes {
     const val STORAGE = "storage"
     const val FOLDER = "folder"
     const val APP = "app"
+    const val CALENDAR = "calendar"
+    const val NOTES = "notes"
+    const val MEMORY = "memory"
+    const val UPTIME = "uptime"
 
-    val ALL: List<String> = listOf(MUSIC, HERO, CLOCK, BATTERY, STORAGE, FOLDER, APP)
+    const val DEFAULT_VARIANT = "default"
+    const val MUSIC_VINYL = "vinyl"
+    const val MUSIC_BLOCKY = "blocky"
+    const val MUSIC_WAVY = "wavy"
+    const val CLOCK_ANALOG = "analog"
+
+    const val MAX_NOTE_CHARS = 600
+
+    val ALL: List<String> = listOf(
+        MUSIC,
+        HERO,
+        CLOCK,
+        BATTERY,
+        STORAGE,
+        FOLDER,
+        APP,
+        CALENDAR,
+        NOTES,
+        MEMORY,
+        UPTIME,
+    )
 
     fun label(type: String): String = when (type) {
         MUSIC -> "MUSIC"
@@ -23,7 +47,52 @@ object BentoCardTypes {
         STORAGE -> "STORAGE"
         FOLDER -> "FOLDER"
         APP -> "APP SHORTCUT"
+        CALENDAR -> "CALENDAR"
+        NOTES -> "TEXT NOTE"
+        MEMORY -> "MEMORY"
+        UPTIME -> "UPTIME"
         else -> type.uppercase()
+    }
+
+    /** Style variants for a card type. More than one entry gives the card a STYLE option. */
+    fun variants(type: String): List<String> = when (type) {
+        MUSIC -> listOf(DEFAULT_VARIANT, MUSIC_VINYL, MUSIC_BLOCKY, MUSIC_WAVY)
+        CLOCK -> listOf(DEFAULT_VARIANT, CLOCK_ANALOG)
+        else -> listOf(DEFAULT_VARIANT)
+    }
+
+    fun hasVariants(type: String): Boolean = variants(type).size > 1
+
+    /** Returns a known variant for the type, or the default variant. */
+    fun cleanVariant(type: String, raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        return if (value in variants(type)) value else DEFAULT_VARIANT
+    }
+
+    fun variantLabel(type: String, variant: String?): String {
+        val clean = cleanVariant(type, variant)
+        return when {
+            type == MUSIC && clean == MUSIC_VINYL -> "SPINNING RECORD"
+            type == MUSIC && clean == MUSIC_BLOCKY -> "BLOCKY SOUND WAVE"
+            type == MUSIC && clean == MUSIC_WAVY -> "WAVY SOUND WAVE"
+            type == CLOCK && clean == CLOCK_ANALOG -> "ANALOG DIAL"
+            type == CLOCK -> "DIGITAL"
+            type == MUSIC -> "CLASSIC"
+            else -> "DEFAULT"
+        }
+    }
+
+    fun variantHint(type: String, variant: String?): String {
+        val clean = cleanVariant(type, variant)
+        return when {
+            type == MUSIC && clean == MUSIC_VINYL -> "ALBUM COVER ON A SPINNING RECORD"
+            type == MUSIC && clean == MUSIC_BLOCKY -> "STEPS OF SOUND BARS WHILE PLAYING"
+            type == MUSIC && clean == MUSIC_WAVY -> "FLOWING SOUND WAVE WHILE PLAYING"
+            type == CLOCK && clean == CLOCK_ANALOG -> "HANDS ON A ROUND DIAL"
+            type == MUSIC -> "ART, TITLE AND CONTROLS"
+            type == CLOCK -> "BIG DIGITAL TIME"
+            else -> "STANDARD STYLE"
+        }
     }
 
     fun minCol(type: String): Int = when (type) {
@@ -32,13 +101,13 @@ object BentoCardTypes {
     }
 
     fun minRow(type: String): Int = when (type) {
-        MUSIC, HERO -> 2
+        MUSIC, HERO, CALENDAR -> 2
         else -> 1
     }
 
     fun maxCol(type: String): Int = when (type) {
-        MUSIC, HERO, STORAGE -> 6
-        CLOCK, BATTERY, FOLDER, APP -> 4
+        MUSIC, HERO, STORAGE, CALENDAR -> 6
+        CLOCK, BATTERY, FOLDER, APP, NOTES, MEMORY, UPTIME -> 4
         else -> 6
     }
 
@@ -46,7 +115,8 @@ object BentoCardTypes {
         MUSIC -> 4
         HERO -> 6
         FOLDER -> 3
-        CLOCK, BATTERY, STORAGE, APP -> 2
+        CALENDAR, NOTES -> 4
+        CLOCK, BATTERY, STORAGE, APP, MEMORY, UPTIME -> 2
         else -> 4
     }
 
@@ -57,9 +127,15 @@ object BentoCardTypes {
             STORAGE -> 4
             else -> 2
         }
+        val wantedH = when (type) {
+            CALENDAR, NOTES -> 2
+            else -> minRow(type)
+        }
         val minW = minCol(type).coerceAtMost(columns)
         val maxW = maxCol(type).coerceIn(minW, columns)
-        return wantedW.coerceIn(minW, maxW) to minRow(type)
+        val minH = minRow(type)
+        val maxH = maxRow(type).coerceAtLeast(minH)
+        return wantedW.coerceIn(minW, maxW) to wantedH.coerceIn(minH, maxH)
     }
 }
 
@@ -74,6 +150,8 @@ data class BentoCard(
     val folderId: String? = null,
     val packageName: String? = null,
     val activityName: String? = null,
+    val variant: String? = null,
+    val text: String? = null,
 )
 
 /**
@@ -193,7 +271,21 @@ object BentoLayouts {
         val rowSpan = card.rowSpan.coerceIn(minH, maxH)
         val col = card.col.coerceIn(0, (columns - colSpan).coerceAtLeast(0))
         val row = card.row.coerceIn(0, (MAX_ROWS - rowSpan).coerceAtLeast(0))
-        return card.copy(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
+        val variant = BentoCardTypes.cleanVariant(card.type, card.variant)
+            .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+        val text = if (card.type == BentoCardTypes.NOTES) {
+            cleanText(card.text.orEmpty().filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
+        } else {
+            null
+        }
+        return card.copy(
+            col = col,
+            row = row,
+            colSpan = colSpan,
+            rowSpan = rowSpan,
+            variant = variant,
+            text = text,
+        )
     }
 
     fun overlaps(a: BentoCard, b: BentoCard): Boolean {
@@ -271,6 +363,8 @@ object BentoLayouts {
                 card.folderId?.let { obj.put("folderId", it) }
                 card.packageName?.let { obj.put("packageName", it) }
                 card.activityName?.let { obj.put("activityName", it) }
+                card.variant?.let { obj.put("variant", it) }
+                card.text?.let { obj.put("text", it) }
                 arr.put(obj)
             }
             root.put(variant, arr)
@@ -292,6 +386,8 @@ object BentoLayouts {
                 val folderId = cleanText(obj.optString("folderId", ""), 64)
                 val packageName = cleanText(obj.optString("packageName", ""), 200)
                 val activityName = cleanText(obj.optString("activityName", ""), 240)
+                val variant = cleanText(obj.optString("variant", ""), 20)
+                val text = cleanText(obj.optString("text", "").filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
                 raw.add(
                     BentoCard(
                         id = obj.optString("id", ""),
@@ -303,6 +399,8 @@ object BentoLayouts {
                         folderId = folderId,
                         packageName = packageName,
                         activityName = activityName,
+                        variant = variant,
+                        text = text,
                     ),
                 )
             }
@@ -319,4 +417,54 @@ object BentoLayouts {
 
     private fun cleanText(raw: String, max: Int): String? =
         raw.filterNot { it.isISOControl() }.trim().take(max).ifEmpty { null }
+
+    /** Note text from a card, cleaned and clamped. */
+    fun cleanNote(raw: String?): String? = cleanText((raw ?: "").filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
+}
+
+/**
+ * Hero card images, keyed by "layoutVariant:cardId". Each HERO card has its own file,
+ * so two hero cards on the same layout can show different images.
+ */
+object HeroArts {
+    private val KEY_PATTERN = Regex("^[a-z_]{1,24}:[A-Za-z0-9_-]{1,32}$")
+
+    /** Returns the key when it is safe for a card, otherwise null. */
+    fun cleanKey(raw: String?): String? = raw?.trim()?.takeIf { KEY_PATTERN.matches(it) }
+
+    fun key(layoutVariant: String, cardId: String): String = "$layoutVariant:$cardId"
+
+    /** File name inside app storage for one hero card. */
+    fun fileName(key: String): String = "hero_" + key.replace(':', '_')
+
+    fun encode(arts: Map<String, String>): JSONObject {
+        val root = JSONObject()
+        for ((key, path) in arts) {
+            val safeKey = cleanKey(key) ?: continue
+            val safePath = cleanPath(path) ?: continue
+            root.put(safeKey, safePath)
+        }
+        return root
+    }
+
+    fun decode(root: JSONObject?): Map<String, String> {
+        if (root == null) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = cleanKey(keys.next()) ?: continue
+            val path = cleanPath(root.optString(key, "")) ?: continue
+            result[key] = path
+        }
+        return result
+    }
+
+    fun decodePrefs(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return decode(root)
+    }
+
+    private fun cleanPath(raw: String): String? =
+        raw.filterNot { it.isISOControl() }.trim().take(400).ifEmpty { null }
 }

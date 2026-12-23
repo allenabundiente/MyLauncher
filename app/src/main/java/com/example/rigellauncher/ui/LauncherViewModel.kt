@@ -23,6 +23,7 @@ import com.example.rigellauncher.plugin.CustomTheme
 import com.example.rigellauncher.plugin.DockPin
 import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.FolderSpec
+import com.example.rigellauncher.plugin.HeroArts
 import com.example.rigellauncher.plugin.IconShapes
 import com.example.rigellauncher.plugin.ImportResult
 import com.example.rigellauncher.plugin.LauncherPackLoader
@@ -66,6 +67,7 @@ data class LauncherUiState(
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
     val artPath: String? = null,
     val artVersion: Int = 0,
+    val heroArts: Map<String, String> = emptyMap(),
     val wallpaperPath: String? = null,
     val wallpaperVersion: Int = 0,
     val soundVolume: Float = 0.65f,
@@ -99,6 +101,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val volume = if (savedVolume.isNaN()) loaded.sound.globalVolume else ValueClamp.volume(savedVolume)
         val haptics = prefs.getBoolean(KEY_HAPTICS, true)
         val artPath = prefs.getString(KEY_ART, null)?.takeIf { File(it).isFile }
+        val heroArts = HeroArts.decodePrefs(prefs.getString(KEY_HERO_ARTS, null))
+            .filterValues { path -> File(path).isFile && File(path).parentFile == appContext.filesDir }
         val wallpaperPath = prefs.getString(KEY_WALLPAPER, null)?.takeIf { File(it).isFile }
         val bentoLayouts = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
         val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
@@ -119,6 +123,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             appOverrides = appOverrides,
             dockPins = loaded.dockPins,
             artPath = artPath,
+            heroArts = heroArts,
             wallpaperPath = wallpaperPath,
             soundVolume = volume,
             hapticsEnabled = haptics,
@@ -129,9 +134,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // ---- art and wallpaper ----
 
-    /** Copies the picked image into app storage and shows it on the HOME card. */
+    /** Target of the next image picker result: null for the default hero art, or a HeroArts key. */
+    private var pendingArtTarget: String? = null
+
+    /** Remembers which image the picker result belongs to. Must be called before the picker opens. */
+    fun beginArtPick(targetKey: String?) {
+        pendingArtTarget = HeroArts.cleanKey(targetKey)
+    }
+
+    /**
+     * Copies the picked image into app storage. With a pending card key the image is saved for
+     * that HERO card only, so each hero card can show a different image.
+     */
     fun onArtPicked(uri: Uri) {
+        val target = pendingArtTarget
+        pendingArtTarget = null
         viewModelScope.launch {
+            if (target != null) {
+                val path = withContext(Dispatchers.IO) {
+                    ArtStorage.save(appContext, uri, fileName = HeroArts.fileName(target))
+                }
+                if (path != null) {
+                    saveHeroArts(_uiState.value.heroArts + (target to path), message = "HERO IMAGE SAVED")
+                } else {
+                    _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 8 MB") }
+                }
+                return@launch
+            }
             val path = withContext(Dispatchers.IO) { ArtStorage.save(appContext, uri) }
             if (path != null) {
                 prefs.edit().putString(KEY_ART, path).apply()
@@ -145,6 +174,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 8 MB") }
             }
+        }
+    }
+
+    private fun saveHeroArts(next: Map<String, String>, message: String? = null) {
+        prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(next).toString()).apply()
+        _uiState.update {
+            it.copy(
+                heroArts = next,
+                artVersion = it.artVersion + 1,
+                message = message ?: it.message,
+            )
         }
     }
 
@@ -494,6 +534,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             withContext(Dispatchers.IO) { loader.resetAll() }
             ArtStorage.delete(appContext, prefs.getString(KEY_WALLPAPER, null))
+            _uiState.value.heroArts.values.forEach { path -> ArtStorage.delete(appContext, path) }
             prefs.edit()
                 .remove(KEY_PRESET)
                 .remove(KEY_WALL_STYLE)
@@ -514,6 +555,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_GEO_DOCK)
                 .remove(KEY_WALLPAPER)
                 .remove(KEY_BENTO)
+                .remove(KEY_HERO_ARTS)
                 .remove(KEY_APPS)
                 .remove(KEY_THEMES)
                 .remove(KEY_VOLUME)
@@ -529,6 +571,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     wallpaperPath = null,
                     wallpaperVersion = it.wallpaperVersion + 1,
                     bentoLayouts = emptyMap(),
+                    heroArts = emptyMap(),
+                    artVersion = it.artVersion + 1,
                     appOverrides = emptyMap(),
                     customThemes = emptyList(),
                     soundVolume = loaded.sound.globalVolume,
@@ -588,6 +632,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         folderId: String? = null,
         packageName: String? = null,
         activityName: String? = null,
+        cardVariant: String? = null,
+        text: String? = null,
     ): Boolean {
         if (type !in BentoCardTypes.ALL) return false
         val columns = BentoLayouts.columns(variant)
@@ -612,6 +658,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             folderId = folderId,
             packageName = packageName,
             activityName = activityName,
+            variant = BentoCardTypes.cleanVariant(type, cardVariant)
+                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT },
+            text = if (type == BentoCardTypes.NOTES) BentoLayouts.cleanNote(text) else null,
         )
         if (BentoLayouts.clamp(card, columns) == null) return false
         saveBentoVariant(variant, current + card)
@@ -621,14 +670,59 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun removeBentoCard(variant: String, id: String) {
         val current = bentoCardsFor(variant)
         if (current.none { it.id == id }) return
+        val key = HeroArts.key(variant, id)
+        val oldPath = _uiState.value.heroArts[key]
+        if (oldPath != null) {
+            ArtStorage.delete(appContext, oldPath)
+            saveHeroArts(_uiState.value.heroArts - key)
+        }
         saveBentoVariant(variant, current.filterNot { it.id == id })
     }
 
     fun resetBentoLayout(variant: String) {
         if (variant !in BentoLayouts.VARIANTS) return
         val next = _uiState.value.bentoLayouts - variant
-        prefs.edit().putString(KEY_BENTO, BentoLayouts.encode(next).toString()).apply()
-        _uiState.update { it.copy(bentoLayouts = next, message = "LAYOUT RESET") }
+        val arts = _uiState.value.heroArts
+        val dropped = arts.filterKeys { it.startsWith("$variant:") }
+        dropped.values.forEach { path -> ArtStorage.delete(appContext, path) }
+        val newArts = if (dropped.isEmpty()) arts else arts - dropped.keys
+        prefs.edit()
+            .putString(KEY_BENTO, BentoLayouts.encode(next).toString())
+            .putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString())
+            .apply()
+        _uiState.update {
+            it.copy(
+                bentoLayouts = next,
+                heroArts = newArts,
+                artVersion = it.artVersion + 1,
+                message = "LAYOUT RESET",
+            )
+        }
+    }
+
+    /** Changes the style variant of one card, such as the spinning record for MUSIC. */
+    fun setBentoCardVariant(layoutVariant: String, id: String, cardVariant: String) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (!BentoCardTypes.hasVariants(card.type)) return
+        val clean = BentoCardTypes.cleanVariant(card.type, cardVariant)
+            .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+        if (clean == card.variant) return
+        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(variant = clean) else it })
+        _uiState.update {
+            it.copy(message = "STYLE: ${BentoCardTypes.variantLabel(card.type, clean)}")
+        }
+    }
+
+    /** Saves the text of a TEXT NOTE card. An empty text shows the write hint again. */
+    fun setBentoCardText(layoutVariant: String, id: String, rawText: String?) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != BentoCardTypes.NOTES) return
+        val clean = BentoLayouts.cleanNote(rawText)
+        if (clean == card.text) return
+        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(text = clean) else it })
+        _uiState.update { it.copy(message = if (clean == null) "NOTE CLEARED" else "NOTE SAVED") }
     }
 
     private fun bentoCardsFor(variant: String): List<BentoCard> =
@@ -727,6 +821,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("dockMode", geometry.dockMode),
                     )
                     root.put("bento", BentoLayouts.encode(state.bentoLayouts))
+                    root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
                     val text = loader.exportBackup(root)
@@ -855,6 +950,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             current.bentoLayouts
         }
+        val heroObj = settings.optJSONObject("heroArts")
+        val heroArts = if (heroObj != null) {
+            val decoded = HeroArts.decode(heroObj).filterValues { path ->
+                File(path).isFile && File(path).parentFile == appContext.filesDir
+            }
+            prefsEdit.putString(KEY_HERO_ARTS, HeroArts.encode(decoded).toString())
+            decoded
+        } else {
+            current.heroArts
+        }
         val appsObj = settings.optJSONObject("apps")
         val appOverrides = if (appsObj != null) {
             val decoded = AppOverrides.decode(appsObj)
@@ -872,6 +977,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 design = design,
                 customThemes = customThemes,
                 bentoLayouts = bentoLayouts,
+                heroArts = heroArts,
+                artVersion = it.artVersion + 1,
                 appOverrides = appOverrides,
             )
         }
@@ -977,6 +1084,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_VOLUME = "sound_volume"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_ART = "art_path"
+        const val KEY_HERO_ARTS = "hero_art_paths"
         const val KEY_WALLPAPER = "wallpaper_path"
         const val KEY_BENTO = "bento_layouts"
         const val KEY_APPS = "app_overrides"

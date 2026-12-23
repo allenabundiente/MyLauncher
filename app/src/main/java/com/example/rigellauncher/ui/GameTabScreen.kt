@@ -6,9 +6,11 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +80,7 @@ fun GameTabScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onGoHome: () -> Unit,
     onSelectTab: (RigelTab) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
@@ -263,15 +266,15 @@ fun GameTabScreen(
                         color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        letterSpacing = 1.5.sp,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.2.sp,
                     )
                     Text(
                         text = "GAME MODE",
                         color = palette.accentAmber,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         letterSpacing = 1.sp,
                     )
                 }
@@ -396,6 +399,7 @@ fun GameTabScreen(
                                 feedback?.mediaButton()
                                 onLaunchApp(app)
                             },
+                            onLongClick = { onAppLongPress(app) },
                         )
                     }
                 }
@@ -455,6 +459,7 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GameTile(
     app: AppEntry,
@@ -463,6 +468,7 @@ private fun GameTile(
     accent: Color,
     iconShape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     val palette = LocalRigelPalette.current
     val radius = LocalRigelGeometry.current.cardRadiusDp.dp
@@ -477,7 +483,11 @@ private fun GameTile(
                 contentDescription = app.label
                 this.selected = selected
             }
-            .clickable(onClickLabel = "Launch ${app.label}") { onClick() }
+            .combinedClickable(
+                onClickLabel = "Launch ${app.label}",
+                onLongClickLabel = "App actions",
+                onLongClick = onLongClick,
+            ) { onClick() }
             .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

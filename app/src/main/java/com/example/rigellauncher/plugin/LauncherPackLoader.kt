@@ -398,6 +398,8 @@ class LauncherPackLoader(private val context: Context) {
             gridGapDp = ValueClamp.gridGap(readFloat(geo, "gridGapDp", 12f)),
             dockMode = dockMode,
             glassOpacity = ValueClamp.glassOpacity(readFloat(geo, "glassOpacity", 1f)),
+            glassBlur = ValueClamp.glassBlur(readFloat(geo, "glassBlur", 0.65f)),
+            glassTint = ValueClamp.glassTint(readFloat(geo, "glassTint", 0.45f)),
             borderWidthDp = ValueClamp.borderWidth(readFloat(geo, "borderWidthDp", 1f)),
             shadowScale = ValueClamp.shadowScale(readFloat(geo, "shadowScale", 1f)),
         )

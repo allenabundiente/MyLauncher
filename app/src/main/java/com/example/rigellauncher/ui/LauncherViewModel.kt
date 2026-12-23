@@ -8,6 +8,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rigellauncher.data.ArtStorage
 import com.example.rigellauncher.feedback.FeedbackEngine
+import com.example.rigellauncher.plugin.AppOverride
+import com.example.rigellauncher.plugin.AppOverrides
+import com.example.rigellauncher.plugin.BentoCard
+import com.example.rigellauncher.plugin.BentoCardTypes
+import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.CardOverride
 import com.example.rigellauncher.plugin.DockPin
 import com.example.rigellauncher.plugin.FolderSpec
@@ -42,6 +47,8 @@ data class LauncherUiState(
     val cardOverrides: Map<String, CardOverride> = emptyMap(),
     val design: RigelDesign = RigelDesign(),
     val folders: List<FolderSpec> = emptyList(),
+    val bentoLayouts: Map<String, List<BentoCard>> = emptyMap(),
+    val appOverrides: Map<String, AppOverride> = emptyMap(),
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
     val artPath: String? = null,
     val artVersion: Int = 0,
@@ -79,6 +86,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val haptics = prefs.getBoolean(KEY_HAPTICS, true)
         val artPath = prefs.getString(KEY_ART, null)?.takeIf { File(it).isFile }
         val wallpaperPath = prefs.getString(KEY_WALLPAPER, null)?.takeIf { File(it).isFile }
+        val bentoLayouts = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
+        val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
         val design = readDesign(loaded)
 
         feedback.applySoundPack(loaded.sound, haptics)
@@ -89,6 +98,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             cardOverrides = if (design.preset == RigelPalettes.PACK) loaded.cardOverrides else emptyMap(),
             design = design,
             folders = loaded.folders,
+            bentoLayouts = bentoLayouts,
+            appOverrides = appOverrides,
             dockPins = loaded.dockPins,
             artPath = artPath,
             wallpaperPath = wallpaperPath,
@@ -193,6 +204,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(geometry = it.geometry.copy(glassOpacity = clean)) }
     }
 
+    fun setGlassBlur(value: Float) {
+        val clean = ValueClamp.glassBlur(value)
+        prefs.edit().putFloat(KEY_GEO_BLUR, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(glassBlur = clean)) }
+    }
+
+    fun setGlassTint(value: Float) {
+        val clean = ValueClamp.glassTint(value)
+        prefs.edit().putFloat(KEY_GEO_TINT, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(glassTint = clean)) }
+    }
+
     fun setBorderWidth(value: Float) {
         val clean = ValueClamp.borderWidth(value)
         prefs.edit().putFloat(KEY_GEO_BORDER, clean).apply()
@@ -284,10 +307,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
+                .remove(KEY_GEO_BLUR)
+                .remove(KEY_GEO_TINT)
                 .remove(KEY_GEO_BORDER)
                 .remove(KEY_GEO_SHADOW)
                 .remove(KEY_GEO_DOCK)
                 .remove(KEY_WALLPAPER)
+                .remove(KEY_BENTO)
+                .remove(KEY_APPS)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
                 .apply()
@@ -300,6 +327,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     wallpaperPath = null,
                     wallpaperVersion = it.wallpaperVersion + 1,
+                    bentoLayouts = emptyMap(),
+                    appOverrides = emptyMap(),
                     soundVolume = loaded.sound.globalVolume,
                     hapticsEnabled = true,
                 )
@@ -321,6 +350,141 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             packs = loaded
             publish(loaded, _uiState.value.design, message = "FOLDERS SAVED", status = status)
         }
+    }
+
+    // ---- bento home layout ----
+
+    fun moveBentoCard(variant: String, id: String, col: Int, row: Int) {
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        val clamped = BentoLayouts.clamp(card.copy(col = col, row = row), columns) ?: return
+        if (clamped.col == card.col && clamped.row == card.row) return
+        if (BentoLayouts.overlapsAny(current, clamped)) {
+            _uiState.update { it.copy(message = "NO ROOM THERE") }
+            return
+        }
+        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+    }
+
+    fun resizeBentoCard(variant: String, id: String, colSpan: Int, rowSpan: Int) {
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        val clamped = BentoLayouts.clamp(card.copy(colSpan = colSpan, rowSpan = rowSpan), columns) ?: return
+        if (clamped.colSpan == card.colSpan && clamped.rowSpan == card.rowSpan) return
+        if (BentoLayouts.overlapsAny(current, clamped)) {
+            _uiState.update { it.copy(message = "NO ROOM FOR THAT SIZE") }
+            return
+        }
+        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+    }
+
+    fun addBentoCard(
+        variant: String,
+        type: String,
+        folderId: String? = null,
+        packageName: String? = null,
+        activityName: String? = null,
+    ): Boolean {
+        if (type !in BentoCardTypes.ALL) return false
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        if (current.size >= BentoLayouts.MAX_CARDS) {
+            _uiState.update { it.copy(message = "CARD LIMIT REACHED") }
+            return false
+        }
+        val size = BentoCardTypes.defaultSize(type, columns)
+        val spot = BentoLayouts.findFreeSpot(current, size.first, size.second, columns)
+        if (spot == null) {
+            _uiState.update { it.copy(message = "NO FREE SPACE. MOVE OR REMOVE A CARD.") }
+            return false
+        }
+        val card = BentoCard(
+            id = BentoLayouts.newCardId(type, current),
+            type = type,
+            col = spot.first,
+            row = spot.second,
+            colSpan = size.first,
+            rowSpan = size.second,
+            folderId = folderId,
+            packageName = packageName,
+            activityName = activityName,
+        )
+        if (BentoLayouts.clamp(card, columns) == null) return false
+        saveBentoVariant(variant, current + card)
+        return true
+    }
+
+    fun removeBentoCard(variant: String, id: String) {
+        val current = bentoCardsFor(variant)
+        if (current.none { it.id == id }) return
+        saveBentoVariant(variant, current.filterNot { it.id == id })
+    }
+
+    fun resetBentoLayout(variant: String) {
+        if (variant !in BentoLayouts.VARIANTS) return
+        val next = _uiState.value.bentoLayouts - variant
+        prefs.edit().putString(KEY_BENTO, BentoLayouts.encode(next).toString()).apply()
+        _uiState.update { it.copy(bentoLayouts = next, message = "LAYOUT RESET") }
+    }
+
+    private fun bentoCardsFor(variant: String): List<BentoCard> =
+        _uiState.value.bentoLayouts[variant] ?: BentoLayouts.defaults(variant, _uiState.value.folders)
+
+    private fun saveBentoVariant(variant: String, cards: List<BentoCard>) {
+        val clean = BentoLayouts.normalize(cards, BentoLayouts.columns(variant))
+        val next = _uiState.value.bentoLayouts + (variant to clean)
+        prefs.edit().putString(KEY_BENTO, BentoLayouts.encode(next).toString()).apply()
+        _uiState.update { it.copy(bentoLayouts = next) }
+    }
+
+    // ---- app icon overrides ----
+
+    /** Hides or shows an app icon. The last shown name is kept for the CONFIG hidden list. */
+    fun setAppHidden(packageName: String, activityName: String, displayName: String, hidden: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (hidden && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = if (hidden) {
+            existing.copy(hidden = true, name = AppOverrides.sanitizeName(displayName))
+        } else {
+            existing.copy(hidden = false, name = null)
+        }
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null) next.remove(key) else next[key] = updated
+        saveAppOverrides(next, message = if (hidden) "APP HIDDEN" else "APP SHOWN")
+    }
+
+    /** Sets a custom label. A blank or null label removes the custom name and shows the real app name. */
+    fun renameApp(packageName: String, activityName: String, rawLabel: String?) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val label = AppOverrides.sanitizeLabel(rawLabel)
+        val updated = existing.copy(label = label)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && updated.name == null) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (label == null) "APP NAME RESET" else "APP RENAMED")
+    }
+
+    private fun saveAppOverrides(next: Map<String, AppOverride>, message: String) {
+        prefs.edit().putString(KEY_APPS, AppOverrides.encode(next).toString()).apply()
+        _uiState.update { it.copy(appOverrides = next, message = message) }
     }
 
     // ---- backup ----
@@ -349,10 +513,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("cardRadiusDp", geometry.cardRadiusDp.toDouble())
                             .put("gridGapDp", geometry.gridGapDp.toDouble())
                             .put("glassOpacity", geometry.glassOpacity.toDouble())
+                            .put("glassBlur", geometry.glassBlur.toDouble())
+                            .put("glassTint", geometry.glassTint.toDouble())
                             .put("borderWidthDp", geometry.borderWidthDp.toDouble())
                             .put("shadowScale", geometry.shadowScale.toDouble())
                             .put("dockMode", geometry.dockMode),
                     )
+                    root.put("bento", BentoLayouts.encode(state.bentoLayouts))
+                    root.put("apps", AppOverrides.encode(state.appOverrides))
                     val text = loader.exportBackup(root)
                     val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
                     out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -441,6 +609,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putFloat(KEY_GEO_RADIUS, read("cardRadiusDp", geo.cardRadiusDp, ValueClamp::cardRadius))
             prefsEdit.putFloat(KEY_GEO_GAP, read("gridGapDp", geo.gridGapDp, ValueClamp::gridGap))
             prefsEdit.putFloat(KEY_GEO_GLASS, read("glassOpacity", geo.glassOpacity, ValueClamp::glassOpacity))
+            prefsEdit.putFloat(KEY_GEO_BLUR, read("glassBlur", geo.glassBlur, ValueClamp::glassBlur))
+            prefsEdit.putFloat(KEY_GEO_TINT, read("glassTint", geo.glassTint, ValueClamp::glassTint))
             prefsEdit.putFloat(KEY_GEO_BORDER, read("borderWidthDp", geo.borderWidthDp, ValueClamp::borderWidth))
             prefsEdit.putFloat(KEY_GEO_SHADOW, read("shadowScale", geo.shadowScale, ValueClamp::shadowScale))
             val dockMode = geoObj.optString("dockMode", "")
@@ -448,10 +618,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 prefsEdit.putString(KEY_GEO_DOCK, dockMode)
             }
         }
+        val bentoObj = settings.optJSONObject("bento")
+        val bentoLayouts = if (bentoObj != null) {
+            val decoded = BentoLayouts.decode(bentoObj)
+            prefsEdit.putString(KEY_BENTO, BentoLayouts.encode(decoded).toString())
+            decoded
+        } else {
+            current.bentoLayouts
+        }
+        val appsObj = settings.optJSONObject("apps")
+        val appOverrides = if (appsObj != null) {
+            val decoded = AppOverrides.decode(appsObj)
+            prefsEdit.putString(KEY_APPS, AppOverrides.encode(decoded).toString())
+            decoded
+        } else {
+            current.appOverrides
+        }
         prefsEdit.apply()
 
         _uiState.update {
-            it.copy(soundVolume = volume, hapticsEnabled = haptics, design = design)
+            it.copy(
+                soundVolume = volume,
+                hapticsEnabled = haptics,
+                design = design,
+                bentoLayouts = bentoLayouts,
+                appOverrides = appOverrides,
+            )
         }
     }
 
@@ -477,6 +669,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             cardRadiusDp = ValueClamp.cardRadius(prefFloat(KEY_GEO_RADIUS, base.cardRadiusDp)),
             gridGapDp = ValueClamp.gridGap(prefFloat(KEY_GEO_GAP, base.gridGapDp)),
             glassOpacity = ValueClamp.glassOpacity(prefFloat(KEY_GEO_GLASS, base.glassOpacity)),
+            glassBlur = ValueClamp.glassBlur(prefFloat(KEY_GEO_BLUR, base.glassBlur)),
+            glassTint = ValueClamp.glassTint(prefFloat(KEY_GEO_TINT, base.glassTint)),
             borderWidthDp = ValueClamp.borderWidth(prefFloat(KEY_GEO_BORDER, base.borderWidthDp)),
             shadowScale = ValueClamp.shadowScale(prefFloat(KEY_GEO_SHADOW, base.shadowScale)),
             dockMode = dockMode,
@@ -498,6 +692,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
+            .remove(KEY_GEO_BLUR)
+            .remove(KEY_GEO_TINT)
             .remove(KEY_GEO_BORDER)
             .remove(KEY_GEO_SHADOW)
             .remove(KEY_GEO_DOCK)
@@ -535,6 +731,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_ART = "art_path"
         const val KEY_WALLPAPER = "wallpaper_path"
+        const val KEY_BENTO = "bento_layouts"
+        const val KEY_APPS = "app_overrides"
         const val KEY_PRESET = "design_preset"
         const val KEY_WALL_STYLE = "design_wallpaper_style"
         const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
@@ -542,6 +740,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"
+        const val KEY_GEO_BLUR = "geo_glass_blur"
+        const val KEY_GEO_TINT = "geo_glass_tint"
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
         const val KEY_GEO_DOCK = "geo_dock_mode"

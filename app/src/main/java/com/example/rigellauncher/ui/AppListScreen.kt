@@ -1,8 +1,10 @@
 package com.example.rigellauncher.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ fun AppListScreen(
     viewModel: AppListViewModel,
     modifier: Modifier = Modifier,
     focusRequest: Int = 0,
+    onAppLongPress: (AppEntry) -> Unit = {},
 ) {
     val palette = LocalRigelPalette.current
     val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
@@ -78,8 +81,8 @@ fun AppListScreen(
                 color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                letterSpacing = 1.5.sp,
+                fontSize = 13.sp,
+                letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -87,7 +90,7 @@ fun AppListScreen(
                 color = palette.accentAmber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 letterSpacing = 1.sp,
             )
         }
@@ -130,6 +133,7 @@ fun AppListScreen(
                     AppTile(
                         app = app,
                         onClick = { viewModel.launch(app) },
+                        onLongClick = { onAppLongPress(app) },
                     )
                 }
             }
@@ -199,10 +203,12 @@ private fun SearchPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(
     app: AppEntry,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     val palette = LocalRigelPalette.current
     val icon = rememberAppIcon(app)
@@ -210,7 +216,11 @@ private fun AppTile(
     Column(
         modifier = Modifier
             .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = 6.dp)
-            .clickable(onClickLabel = "Open ${app.label}") { onClick() }
+            .combinedClickable(
+                onClickLabel = "Open ${app.label}",
+                onLongClickLabel = "App actions",
+                onLongClick = onLongClick,
+            ) { onClick() }
             .padding(horizontal = 8.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

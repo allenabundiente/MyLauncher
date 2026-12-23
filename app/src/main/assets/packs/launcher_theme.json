@@ -17,6 +17,8 @@
     "gridGapDp": 12,
     "dockMode": "rail_left",
     "glassOpacity": 1.0,
+    "glassBlur": 0.65,
+    "glassTint": 0.45,
     "borderWidthDp": 1.0,
     "shadowScale": 1.0
   },

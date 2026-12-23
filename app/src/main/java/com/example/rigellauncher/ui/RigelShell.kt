@@ -10,33 +10,47 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.rigellauncher.data.AppEntry
+import com.example.rigellauncher.plugin.AppOverrides
+import com.example.rigellauncher.plugin.BentoCardTypes
+import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.RigelGeometry
 import com.example.rigellauncher.plugin.WallpaperStyles
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 /**
- * Adaptive shell.
- * Tablets get a floating left rail. Phones get a fixed split dock outside the scroll area.
- * CMD switches to APPS and focuses the search field.
- * Dock buttons, labels and order come from the layout pack (dockPins).
+ * Adaptive liquid glass shell.
+ * The wallpaper is the Haze blur source. The active tab sits in one large glass window.
+ * A slim top pill bar holds search, clock and battery.
+ * Tablets get a narrow floating icon rail. Phones get a bottom glass icon dock.
+ * CMD or the top search pill switches to APPS and focuses the search field.
+ * Dock buttons and order come from the layout pack (dockPins).
  */
 @Composable
 fun RigelShell(
@@ -60,6 +74,28 @@ fun RigelShell(
     val gap = geometry.gridGapDp.dp
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // Hidden apps leave every list; renamed apps show their custom label everywhere.
+    val displayApps = remember(apps, launcherState.appOverrides) {
+        val overrides = launcherState.appOverrides
+        apps.mapNotNull { app ->
+            val override = overrides[AppOverrides.key(app.packageName, app.activityName)]
+            when {
+                override?.hidden == true -> null
+                override?.label != null -> app.copy(label = override.label)
+                else -> app
+            }
+        }
+    }
+    LaunchedEffect(launcherState.appOverrides) {
+        val overrides = launcherState.appOverrides
+        viewModel.setAppOverrides(
+            hidden = overrides.filterValues { it.hidden }.keys.toSet(),
+            labels = overrides.mapNotNull { (key, value) -> value.label?.let { key to it } }.toMap(),
+        )
+    }
+    var appMenuTarget by remember { mutableStateOf<AppEntry?>(null) }
 
     var activeTabId by rememberSaveable { mutableStateOf(RigelTab.HOME.id) }
     val activeTab = RigelTab.fromId(activeTabId)
@@ -76,6 +112,7 @@ fun RigelShell(
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
 
+    val hazeState = remember { HazeState() }
     val wallpaper = rememberRigelWallpaper(
         palette = palette,
         design = launcherState.design,
@@ -89,113 +126,148 @@ fun RigelShell(
             .fillMaxSize()
             .background(palette.bg),
     ) {
-        if (wallpaperBitmap != null) {
-            Image(
-                bitmap = wallpaperBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Light scrim keeps the header text and glass edges readable.
-            val scrim = if (launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM) 0.38f else 0.22f
+        // Wallpaper layer. Haze panels blur this layer.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = hazeState),
+        ) {
+            // Opaque base inside the source, so panels still have a clean backdrop when no image exists.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.bg.copy(alpha = scrim)),
+                    .background(palette.bg),
+            )
+            if (wallpaperBitmap != null) {
+                Image(
+                    bitmap = wallpaperBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // Scrim keeps panels and text readable on any wallpaper, bright or dark.
+            val scrim = if (launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM) 0.42f else 0.30f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to palette.bg.copy(alpha = scrim),
+                            0.45f to palette.bg.copy(alpha = scrim * 0.78f),
+                            1f to palette.bg.copy(alpha = (scrim + 0.12f).coerceAtMost(0.8f)),
+                        ),
+                    ),
             )
         }
-        val isTablet = maxWidth >= 600.dp
-        val useRail = isTablet && geometry.dockMode != RigelGeometry.DOCK_BOTTOM_SPLIT
 
-        if (useRail) {
-            Row(
+        val isTablet = maxWidth >= 600.dp
+        val bentoVariant = BentoLayouts.variantFor(isTablet, maxHeight >= maxWidth)
+        val useRail = isTablet && geometry.dockMode != RigelGeometry.DOCK_BOTTOM_SPLIT
+        val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
+
+        CompositionLocalProvider(LocalRigelHaze provides hazeState) {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = if (isTablet) 16.dp else 10.dp, vertical = 8.dp),
             ) {
-                CommandRailDock(
-                    pins = launcherState.dockPins,
-                    activeTab = activeTab,
-                    onSelectTab = selectTab,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                Spacer(Modifier.width(gap))
-                Box(
+                RigelTopBar(onSearch = openCommand)
+                Spacer(Modifier.height(8.dp))
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxWidth()
+                        .weight(1f),
                 ) {
-                    TabContent(
+                    if (useRail) {
+                        CommandRailDock(
+                            pins = launcherState.dockPins,
+                            activeTab = activeTab,
+                            onSelectTab = selectTab,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                        Spacer(Modifier.width(gap))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .glass(palette.surfaceContrast, windowShape, elevation = 22.dp),
+                    ) {
+                        // Inner panels sit on the blurred window, so they skip a second Haze blur pass.
+                        CompositionLocalProvider(LocalRigelGlassDepth provides 1) {
+                            TabContent(
+                                activeTab = activeTab,
+                                viewModel = viewModel,
+                                apps = displayApps,
+                                bentoVariant = bentoVariant,
+                                launcherState = launcherState,
+                                launcherViewModel = launcherViewModel,
+                                musicState = musicState,
+                                media = media,
+                                searchFocusRequest = searchFocusRequest,
+                                onPrev = onPrev,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onSelectSession = onSelectSession,
+                                onPickArt = onPickArt,
+                                onPickWallpaper = onPickWallpaper,
+                                onImportPack = onImportPack,
+                                onExportBackup = onExportBackup,
+                                onImportBackup = onImportBackup,
+                                onLaunchApp = launchApp,
+                                onAppLongPress = { appMenuTarget = it },
+                                onSelectTab = selectTab,
+                                showWallpaperPrompt = wallpaper.customMissing,
+                            )
+                        }
+                    }
+                }
+                if (!useRail) {
+                    Spacer(Modifier.height(8.dp))
+                    SplitPillDock(
+                        pins = launcherState.dockPins,
                         activeTab = activeTab,
-                        viewModel = viewModel,
-                        apps = apps,
-                        launcherState = launcherState,
-                        launcherViewModel = launcherViewModel,
-                        musicState = musicState,
-                        media = media,
-                        searchFocusRequest = searchFocusRequest,
-                        onPrev = onPrev,
-                        onTogglePlay = onTogglePlay,
-                        onNext = onNext,
-                        onSelectSession = onSelectSession,
-                        onPickArt = onPickArt,
-                        onPickWallpaper = onPickWallpaper,
-                        onImportPack = onImportPack,
-                        onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup,
-                        onLaunchApp = launchApp,
                         onSelectTab = selectTab,
-                        showWallpaperPrompt = wallpaper.customMissing,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    TabContent(
-                        activeTab = activeTab,
-                        viewModel = viewModel,
-                        apps = apps,
-                        launcherState = launcherState,
-                        launcherViewModel = launcherViewModel,
-                        musicState = musicState,
-                        media = media,
-                        searchFocusRequest = searchFocusRequest,
-                        onPrev = onPrev,
-                        onTogglePlay = onTogglePlay,
-                        onNext = onNext,
-                        onSelectSession = onSelectSession,
-                        onPickArt = onPickArt,
-                        onPickWallpaper = onPickWallpaper,
-                        onImportPack = onImportPack,
-                        onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup,
-                        onLaunchApp = launchApp,
-                        onSelectTab = selectTab,
-                        showWallpaperPrompt = wallpaper.customMissing,
+        }
+
+        appMenuTarget?.let { target ->
+            AppActionDialog(
+                app = target,
+                onDismiss = { appMenuTarget = null },
+                onOpen = {
+                    viewModel.launch(target)
+                    appMenuTarget = null
+                },
+                onOpenInfo = {
+                    openAppInfo(context, target)
+                    appMenuTarget = null
+                },
+                onRename = { newLabel ->
+                    launcherViewModel.renameApp(target.packageName, target.activityName, newLabel)
+                    appMenuTarget = null
+                },
+                onHide = {
+                    launcherViewModel.setAppHidden(target.packageName, target.activityName, target.label, true)
+                    appMenuTarget = null
+                },
+                onPin = {
+                    val ok = launcherViewModel.addBentoCard(
+                        bentoVariant,
+                        BentoCardTypes.APP,
+                        packageName = target.packageName,
+                        activityName = target.activityName,
                     )
-                }
-                // The dock sits below the tab content, so it never scrolls away.
-                SplitPillDock(
-                    pins = launcherState.dockPins,
-                    activeTab = activeTab,
-                    onSelectTab = selectTab,
-                    onCommand = openCommand,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
-                )
-            }
+                    if (ok) appMenuTarget = null
+                    ok
+                },
+            )
         }
     }
 }
@@ -205,6 +277,7 @@ private fun TabContent(
     activeTab: RigelTab,
     viewModel: AppListViewModel,
     apps: List<AppEntry>,
+    bentoVariant: String,
     launcherState: LauncherUiState,
     launcherViewModel: LauncherViewModel,
     musicState: NowPlayingState,
@@ -220,6 +293,7 @@ private fun TabContent(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
     onSelectTab: (RigelTab) -> Unit,
     showWallpaperPrompt: Boolean,
 ) {
@@ -230,6 +304,9 @@ private fun TabContent(
             folders = launcherState.folders,
             artPath = launcherState.artPath,
             artVersion = launcherState.artVersion,
+            bentoLayouts = launcherState.bentoLayouts,
+            variant = bentoVariant,
+            viewModel = launcherViewModel,
             onPrev = onPrev,
             onTogglePlay = onTogglePlay,
             onNext = onNext,
@@ -237,10 +314,12 @@ private fun TabContent(
             onPickWallpaper = onPickWallpaper,
             showWallpaperPrompt = showWallpaperPrompt,
             onLaunchApp = onLaunchApp,
+            onAppLongPress = onAppLongPress,
         )
         RigelTab.APPS -> AppListScreen(
             viewModel = viewModel,
             focusRequest = searchFocusRequest,
+            onAppLongPress = onAppLongPress,
         )
         RigelTab.MEDIA -> MediaTabScreen(
             state = media,
@@ -253,6 +332,7 @@ private fun TabContent(
         RigelTab.GAME -> GameTabScreen(
             apps = apps,
             onLaunchApp = onLaunchApp,
+            onAppLongPress = onAppLongPress,
             onGoHome = { onSelectTab(RigelTab.HOME) },
             onSelectTab = onSelectTab,
         )

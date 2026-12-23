@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.IconShapes
+import com.example.rigellauncher.plugin.AppOverrides
 import com.example.rigellauncher.plugin.RigelGeometry
 import com.example.rigellauncher.plugin.RigelPalettes
 import com.example.rigellauncher.plugin.WallpaperStyles
@@ -100,15 +101,15 @@ fun ConfigTabScreen(
                     color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.5.sp,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.2.sp,
                 )
                 Text(
                     text = "SYSTEM LINKS",
                     color = palette.accentAmber,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     letterSpacing = 1.sp,
                 )
             }
@@ -183,6 +184,20 @@ fun ConfigTabScreen(
                     range = 0f..28f,
                     format = { "${it.roundToInt()} DP" },
                     onCommit = viewModel::setGridGap,
+                )
+                ConfigSlider(
+                    label = "BLUR STRENGTH",
+                    value = state.geometry.glassBlur,
+                    range = 0f..1f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setGlassBlur,
+                )
+                ConfigSlider(
+                    label = "GLASS TINT",
+                    value = state.geometry.glassTint,
+                    range = 0f..1f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setGlassTint,
                 )
                 ConfigSlider(
                     label = "GLASS OPACITY",
@@ -415,6 +430,62 @@ fun ConfigTabScreen(
                 )
             }
 
+            val hiddenApps = state.appOverrides.filterValues { it.hidden }
+            SectionLabel("HIDDEN APPS // ${hiddenApps.size}")
+
+            ConfigCard {
+                if (hiddenApps.isEmpty()) {
+                    Text(
+                        text = "NO HIDDEN APPS. LONG PRESS AN APP ICON TO HIDE, RENAME OR PIN IT.",
+                        color = palette.surfaceSecondary,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                } else {
+                    hiddenApps.forEach { (key, override) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = override.label ?: override.name ?: key.substringBefore('/'),
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = key,
+                                    color = palette.surfaceSecondary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 8.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            PillButton(
+                                label = "UNHIDE",
+                                bg = palette.accentCoral,
+                                fg = palette.bg,
+                            ) {
+                                viewModel.setAppHidden(
+                                    packageName = AppOverrides.keyPackage(key),
+                                    activityName = AppOverrides.keyActivity(key),
+                                    displayName = override.name ?: override.label ?: "",
+                                    hidden = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             SectionLabel("SOUND // FEEDBACK")
 
             ConfigCard {
@@ -544,7 +615,7 @@ private fun FolderEditorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glass(palette.surfaceContrast, RoundedCornerShape(radius))
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(18.dp),
         ) {
             Text(
@@ -740,7 +811,7 @@ private fun ConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glass(palette.surfaceContrast, RoundedCornerShape(radius))
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(18.dp),
         ) {
             Text(

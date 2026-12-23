@@ -39,6 +39,8 @@ data class RigelGeometry(
     val gridGapDp: Float = 12f,
     val dockMode: String = DOCK_RAIL_LEFT,
     val glassOpacity: Float = 1f,
+    val glassBlur: Float = 0.65f,
+    val glassTint: Float = 0.45f,
     val borderWidthDp: Float = 1f,
     val shadowScale: Float = 1f,
 ) {
@@ -203,6 +205,8 @@ object ValueClamp {
     fun pitch(raw: Float): Float = raw.coerceIn(0.5f, 2f)
     fun hapticMs(raw: Int): Int = raw.coerceIn(0, 40)
     fun glassOpacity(raw: Float): Float = raw.coerceIn(0.4f, 1f)
+    fun glassBlur(raw: Float): Float = raw.coerceIn(0f, 1f)
+    fun glassTint(raw: Float): Float = raw.coerceIn(0f, 1f)
     fun borderWidth(raw: Float): Float = raw.coerceIn(0f, 3f)
     fun shadowScale(raw: Float): Float = raw.coerceIn(0f, 2f)
     fun wallpaperStrength(raw: Float): Float = raw.coerceIn(0.15f, 1f)

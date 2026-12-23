@@ -70,15 +70,15 @@ fun MediaTabScreen(
                 color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                letterSpacing = 1.5.sp,
+                fontSize = 13.sp,
+                letterSpacing = 1.2.sp,
             )
             Text(
                 text = "NOW PLAYING DECK",
                 color = palette.accentAmber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 letterSpacing = 1.sp,
             )
         }

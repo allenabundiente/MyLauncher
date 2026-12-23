@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.data.AppRepository
+import com.example.rigellauncher.plugin.AppOverrides
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,13 +23,32 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _hiddenKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _labels = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Applies hidden icons and custom labels from the launcher settings. */
+    fun setAppOverrides(hidden: Set<String>, labels: Map<String, String>) {
+        _hiddenKeys.value = hidden.take(AppOverrides.MAX_ENTRIES).toSet()
+        _labels.value = labels.entries.take(AppOverrides.MAX_ENTRIES)
+            .associate { it.key to it.value.take(AppOverrides.MAX_LABEL) }
+    }
+
     val visibleApps: StateFlow<List<AppEntry>> =
-        combine(repository.apps, _query) { list, rawQuery ->
+        combine(repository.apps, _query, _hiddenKeys, _labels) { list, rawQuery, hidden, labels ->
+            val mapped = list.mapNotNull { app ->
+                val key = AppOverrides.key(app.packageName, app.activityName)
+                if (key in hidden) {
+                    null
+                } else {
+                    val label = labels[key]
+                    if (label != null) app.copy(label = label) else app
+                }
+            }
             val needle = rawQuery.trim()
             if (needle.isEmpty()) {
-                list
+                mapped
             } else {
-                list.filter {
+                mapped.filter {
                     it.label.contains(needle, ignoreCase = true) ||
                         it.packageName.contains(needle, ignoreCase = true)
                 }

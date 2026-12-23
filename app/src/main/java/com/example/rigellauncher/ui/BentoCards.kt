@@ -340,6 +340,7 @@ fun BentoHeroCard(
     image: ImageBitmap?,
     card: BentoCard,
     editMode: Boolean,
+    selected: Boolean = false,
     onLongPress: () -> Unit,
     onPickArt: () -> Unit,
     modifier: Modifier = Modifier,
@@ -389,7 +390,7 @@ fun BentoHeroCard(
                         letterSpacing = 0.9.sp,
                     )
                     Text(
-                        text = "ART SET",
+                        text = "TAP TO CHANGE",
                         color = Color.White.copy(alpha = 0.78f),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -426,6 +427,28 @@ fun BentoHeroCard(
                             .padding(8.dp),
                     )
                 }
+            }
+        }
+        if (editMode && selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent.copy(alpha = 0.92f))
+                    .clickable(onClickLabel = "Change hero image") { onPickArt() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "CHANGE ART",
+                    color = palette.bg,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                )
             }
         }
     }

@@ -174,6 +174,7 @@ fun BentoHomeScreen(
                         image = art,
                         card = card,
                         editMode = editMode,
+                        selected = selectedId == card.id,
                         onLongPress = { enterEdit(card.id) },
                         onPickArt = onPickArt,
                         modifier = Modifier.fillMaxSize(),

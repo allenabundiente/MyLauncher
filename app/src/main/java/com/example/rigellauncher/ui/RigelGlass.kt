@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -24,7 +25,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.rigellauncher.plugin.RigelGeometry
+import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
+import com.example.rigellauncher.theme.LocalRigelGyroTilt
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -49,6 +52,14 @@ fun glassFill(color: Color, opacity: Float = 1f): Color {
     val base = if (light) 0.60f else 0.52f
     val alpha = base * opacity.coerceIn(0.4f, 1f)
     return color.copy(alpha = alpha.coerceIn(0.24f, 0.96f))
+}
+
+/** Solid tinted glass for PERFORMANCE: no blur, still readable on any wallpaper. */
+fun solidGlassFill(color: Color, opacity: Float = 1f): Color {
+    val light = color.luminance() > 0.5f
+    val base = if (light) 0.92f else 0.88f
+    val alpha = (base + 0.08f * opacity.coerceIn(0.4f, 1f)).coerceIn(0.86f, 1f)
+    return color.copy(alpha = alpha)
 }
 
 /** Thin border color that fits the panel brightness. The bright top edge comes from the optics layer. */
@@ -81,12 +92,13 @@ fun Modifier.glass(
     blur: Boolean = true,
 ): Modifier {
     val geometry = LocalRigelGeometry.current
+    val effects = LocalRigelEffects.current
     val hazeState = LocalRigelHaze.current
     val depth = LocalRigelGlassDepth.current
     val elev = elevation * geometry.shadowScale.coerceIn(0f, 2f)
     val borderWidth = geometry.borderWidthDp.coerceIn(0f, 3f).dp
     var result = this
-    if (elev > 0.dp) {
+    if (elev > 0.dp && effects.softShadows) {
         result = result.shadow(
             elevation = elev,
             shape = shape,
@@ -96,41 +108,55 @@ fun Modifier.glass(
         )
     }
     result = result.clip(shape)
-    // Top-level panels blur the wallpaper with Haze. Inner panels sit on the blurred window
-    // and use the glass fill only, so each screen keeps just a few blur layers and stays smooth.
-    if (blur && hazeState != null && depth == 0) {
+    // IDGAF top-level panels blur the live wallpaper with Haze. QUALITY and PERFORMANCE use a fill:
+    // QUALITY sits over one cached blurred wallpaper, PERFORMANCE uses solid tinted glass.
+    if (effects.liveBlur && blur && hazeState != null && depth == 0) {
         result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry))
     } else {
-        result = result.background(glassFill(fill, geometry.glassOpacity))
+        val body = if (effects.performance) {
+            solidGlassFill(fill, geometry.glassOpacity)
+        } else {
+            glassFill(fill, geometry.glassOpacity)
+        }
+        result = result.background(body)
     }
-    result = result.glassOptics(shape)
+    result = result.glassOptics(shape, refraction = effects.refraction)
     if (borderWidth > 0.dp) {
         result = result.border(borderWidth, glassBorder(fill), shape)
     }
     return result
 }
 
-/** Edge refraction, bright top edge, inner highlight and specular shine (AGSL on Android 13+, gradient fallback). */
+/**
+ * Edge refraction, bright top edge, inner highlight and gyro specular shine.
+ * IDGAF uses AGSL on Android 13+ and a moving radial highlight on older phones.
+ * QUALITY gets the soft top edge only. PERFORMANCE draws no shine.
+ */
 @Composable
-private fun Modifier.glassOptics(shape: Shape): Modifier {
+private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
+    val effects = LocalRigelEffects.current
+    if (effects.performance) return this
     val geometry = LocalRigelGeometry.current
     val density = LocalDensity.current
+    val tilt = LocalRigelGyroTilt.current
     val tint = geometry.glassTint.coerceIn(0f, 1f)
     val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val shader = remember(api33) {
-        if (api33) runCatching { RuntimeShader(GLASS_AGSL) }.getOrNull() else null
+    val shader = remember(api33, refraction) {
+        if (api33 && refraction) runCatching { RuntimeShader(GLASS_AGSL) }.getOrNull() else null
     }
     val brush = remember(shader) { shader?.let { ShaderBrush(it) } }
-    if (shader != null && brush != null) {
+    if (shader != null && brush != null && refraction) {
         val shine = 0.55f + 0.75f * tint
         val rim = 0.60f + 0.40f * tint
         return drawBehind {
             val radius = shape.radiusPx(size, density)
+            val t = tilt.value
             shader.setFloatUniform("size", size.width, size.height)
             shader.setFloatUniform("radius", radius)
             shader.setFloatUniform("shine", shine)
             shader.setFloatUniform("rim", rim)
             shader.setFloatUniform("highlight", 1f, 1f, 1f)
+            shader.setFloatUniform("tilt", t.x, t.y)
             drawRect(brush = brush)
         }
     }
@@ -142,7 +168,29 @@ private fun Modifier.glassOptics(shape: Shape): Modifier {
             0.45f to Color.Transparent,
             1f to Color.Transparent,
         )
-        onDrawBehind { drawRect(brush = glow) }
+        onDrawBehind {
+            drawRect(brush = glow)
+            if (refraction) {
+                // Older phones: moving specular highlight driven by the gyroscope.
+                val t = tilt.value
+                val cx = size.width * (0.32f + 0.22f * t.x)
+                val cy = size.height * (0.26f + 0.16f * t.y)
+                val radius = size.minDimension * 0.55f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(cx, cy),
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                )
+            }
+        }
     }
 }
 
@@ -171,6 +219,7 @@ uniform float radius;
 uniform float shine;
 uniform float rim;
 uniform float3 highlight;
+uniform float2 tilt;
 
 float roundedBox(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -193,16 +242,20 @@ half4 main(float2 coord) {
     float inner = exp(-abs(edge - rimW * 1.15) / max(1.2, rimW * 0.22)) * smoothstep(0.10, 0.95, topness) * 0.14;
     float3 prism = mix(float3(0.78, 0.90, 1.0), float3(1.0, 0.88, 0.78), yNorm);
     float rimA = rimBand * (0.04 + 0.16 * topness) * rim;
-    float diag = xNorm * 0.85 + yNorm * 0.60 - 0.40;
+    float diag = (xNorm + tilt.x * 0.30) * 0.85 + (yNorm + tilt.y * 0.20) * 0.60 - 0.40;
     float band = exp(-diag * diag * 36.0);
     float shineA = band * smoothstep(0.0, rimW * 1.6, edge) * 0.12 * shine;
     float glow = topness * (1.0 - xNorm * 0.55) * 0.05 * shine;
+    float2 tiltPos = float2(0.34 + tilt.x * 0.28, 0.26 + tilt.y * 0.22);
+    float2 tiltVec = float2(xNorm, yNorm) - tiltPos;
+    float spec = exp(-dot(tiltVec, tiltVec) * 26.0) * 0.20 * shine;
     float3 acc = highlight * topLine
         + highlight * inner
         + prism * rimA
         + highlight * shineA
-        + highlight * glow;
-    float alpha = clamp(topLine + inner + rimA + shineA + glow, 0.0, 0.85);
+        + highlight * glow
+        + highlight * spec;
+    float alpha = clamp(topLine + inner + rimA + shineA + glow + spec, 0.0, 0.85);
     return half4(acc.r, acc.g, acc.b, alpha);
 }
 """

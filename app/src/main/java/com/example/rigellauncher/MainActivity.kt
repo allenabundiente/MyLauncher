@@ -9,19 +9,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.rigellauncher.feedback.LocalRigelFeedback
+import com.example.rigellauncher.plugin.ThemeProfiles
 import com.example.rigellauncher.theme.RigelTheme
 import com.example.rigellauncher.ui.AppListViewModel
 import com.example.rigellauncher.ui.LauncherViewModel
 import com.example.rigellauncher.ui.MediaViewModel
 import com.example.rigellauncher.ui.NowPlayingState
 import com.example.rigellauncher.ui.RigelShell
+import com.example.rigellauncher.ui.rememberEffectRuntime
+import com.example.rigellauncher.ui.rememberGyroTilt
 
 class MainActivity : ComponentActivity() {
 
@@ -50,6 +55,24 @@ private fun RigelTerminal(
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
     val feedback = launcherViewModel.feedback
+    // Saved preset, battery saver/heat fallback and visibility are resolved here.
+    val effects = rememberEffectRuntime(launcherState.design.effectPreset)
+    val gyroTilt = rememberGyroTilt(effects.gyroShine)
+    // Follow-system palettes resolve against the live system dark mode.
+    val systemDark = isSystemInDarkTheme()
+    val palette = remember(
+        launcherState.packPalette,
+        launcherState.design.preset,
+        launcherState.customThemes,
+        systemDark,
+    ) {
+        ThemeProfiles.paletteFor(
+            launcherState.design.preset,
+            launcherState.packPalette,
+            launcherState.customThemes,
+            systemDark,
+        )
+    }
 
     // System pickers. Images are copied inside the launcher, so no storage permission is needed.
     val pickArt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -111,10 +134,12 @@ private fun RigelTerminal(
     }
 
     RigelTheme(
-        palette = launcherState.palette,
+        palette = palette,
         geometry = launcherState.geometry,
         cardOverrides = launcherState.cardOverrides,
         design = launcherState.design,
+        effects = effects,
+        gyroTilt = gyroTilt,
     ) {
         CompositionLocalProvider(LocalRigelFeedback provides feedback) {
             RigelShell(

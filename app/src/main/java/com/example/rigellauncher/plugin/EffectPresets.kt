@@ -1,0 +1,62 @@
+package com.example.rigellauncher.plugin
+
+import androidx.compose.runtime.Immutable
+
+/** Effect presets for the whole launcher. User choice is saved; battery saver or heat can force performance. */
+object EffectPresets {
+    const val PERFORMANCE = "performance"
+    const val QUALITY = "quality"
+    const val IDGAF = "idgaf"
+
+    const val DEFAULT = QUALITY
+    val ALL: List<String> = listOf(PERFORMANCE, QUALITY, IDGAF)
+
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        return if (value in ALL) value else DEFAULT
+    }
+
+    fun label(id: String): String = when (clean(id)) {
+        PERFORMANCE -> "PERFORMANCE"
+        IDGAF -> "IDGAF"
+        else -> "QUALITY"
+    }
+}
+
+/**
+ * Active effect flags after presets, battery saver, heat and visibility are applied.
+ * [chosen] is the saved user choice. [effective] is what runs now.
+ * [visible] is false while the launcher is paused, so effects and sensors stop.
+ */
+@Immutable
+data class RigelEffects(
+    val chosen: String = EffectPresets.DEFAULT,
+    val effective: String = EffectPresets.DEFAULT,
+    val forcedReason: String? = null,
+    val visible: Boolean = true,
+) {
+    val performance: Boolean get() = effective == EffectPresets.PERFORMANCE
+    val quality: Boolean get() = effective == EffectPresets.QUALITY
+    val idgaf: Boolean get() = effective == EffectPresets.IDGAF
+
+    /** Haze live backdrop blur behind top-level panels. IDGAF only. */
+    val liveBlur: Boolean get() = idgaf && visible
+
+    /** One cached blurred wallpaper behind all panels. QUALITY only. */
+    val cachedBlur: Boolean get() = quality
+
+    /** AGSL refraction and specular shine. IDGAF only. */
+    val refraction: Boolean get() = idgaf && visible
+
+    /** Gyroscope-driven specular shine and wallpaper parallax. */
+    val gyroShine: Boolean get() = idgaf && visible
+    val parallax: Boolean get() = idgaf && visible
+
+    /** Album-art color glow, wave and bounce motion. */
+    val albumGlow: Boolean get() = idgaf && visible
+    val richAnimations: Boolean get() = idgaf && visible
+
+    val softShadows: Boolean get() = !performance
+    val shortFades: Boolean get() = performance
+    val staticCarouselTilt: Boolean get() = performance
+}

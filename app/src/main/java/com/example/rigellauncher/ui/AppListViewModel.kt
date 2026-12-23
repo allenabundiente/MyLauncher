@@ -1,10 +1,12 @@
 package com.example.rigellauncher.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.data.AppRepository
+import com.example.rigellauncher.plugin.AppOrder
 import com.example.rigellauncher.plugin.AppOverrides
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 class AppListViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AppRepository(application)
+    private val prefs = application.getSharedPreferences("rigel_prefs", Context.MODE_PRIVATE)
 
     val apps: StateFlow<List<AppEntry>> = repository.apps
 
@@ -25,6 +28,7 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
 
     private val _hiddenKeys = MutableStateFlow<Set<String>>(emptySet())
     private val _labels = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _order = MutableStateFlow(AppOrder.decode(prefs.getString(AppOrder.PREFS_KEY, null)))
 
     /** Applies hidden icons and custom labels from the launcher settings. */
     fun setAppOverrides(hidden: Set<String>, labels: Map<String, String>) {
@@ -34,7 +38,7 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val visibleApps: StateFlow<List<AppEntry>> =
-        combine(repository.apps, _query, _hiddenKeys, _labels) { list, rawQuery, hidden, labels ->
+        combine(repository.apps, _query, _hiddenKeys, _labels, _order) { list, rawQuery, hidden, labels, order ->
             val mapped = list.mapNotNull { app ->
                 val key = AppOverrides.key(app.packageName, app.activityName)
                 if (key in hidden) {
@@ -44,11 +48,19 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
                     if (label != null) app.copy(label = label) else app
                 }
             }
-            val needle = rawQuery.trim()
-            if (needle.isEmpty()) {
+            // Saved order wins; apps that are not in it (new installs) stay at the end.
+            val ordered = if (order.isEmpty()) {
                 mapped
             } else {
-                mapped.filter {
+                val indexByKey = HashMap<String, Int>(order.size)
+                order.forEachIndexed { index, key -> indexByKey[key] = index }
+                mapped.sortedBy { app -> indexByKey[AppOverrides.key(app.packageName, app.activityName)] ?: Int.MAX_VALUE }
+            }
+            val needle = rawQuery.trim()
+            if (needle.isEmpty()) {
+                ordered
+            } else {
+                ordered.filter {
                     it.label.contains(needle, ignoreCase = true) ||
                         it.packageName.contains(needle, ignoreCase = true)
                 }
@@ -61,6 +73,18 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
 
     fun onQueryChange(value: String) {
         _query.value = value.take(MAX_QUERY_LENGTH)
+    }
+
+    /** Applies a new visible order right away. Call [commitAppOrder] to save it. */
+    fun applyVisibleOrder(apps: List<AppEntry>) {
+        _order.value = AppOrder.sanitize(
+            apps.map { AppOverrides.key(it.packageName, it.activityName) },
+        )
+    }
+
+    /** Saves the current order to settings, so it survives restarts. */
+    fun commitAppOrder() {
+        prefs.edit().putString(AppOrder.PREFS_KEY, AppOrder.encode(_order.value)).apply()
     }
 
     /** Reloads the app list, for example when the launcher returns to the foreground. */

@@ -6,10 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
@@ -35,8 +37,98 @@ import kotlin.math.sin
 object RigelWallpaper {
     private var cacheKey: String? = null
     private var cached: ImageBitmap? = null
+    private var blurSource: ImageBitmap? = null
+    private var blurResult: ImageBitmap? = null
 
     fun cachedOrNull(): ImageBitmap? = cached
+
+    fun blurredOrNull(source: ImageBitmap?): ImageBitmap? {
+        if (source == null) return null
+        return if (source === blurSource) blurResult else null
+    }
+
+    /**
+     * One cached blurred wallpaper shared by all panels in QUALITY.
+     * Downscales to 160 px wide, runs a small box blur, and keeps the small result.
+     */
+    @Synchronized
+    fun blurred(source: ImageBitmap): ImageBitmap? {
+        if (source === blurSource && blurResult != null) return blurResult
+        val made = makeBlurred(source)
+        if (made != null) {
+            blurSource = source
+            blurResult = made
+        }
+        return made
+    }
+
+    private fun makeBlurred(source: ImageBitmap): ImageBitmap? = runCatching {
+        val src = source.asAndroidBitmap()
+        val width = 160
+        val height = (src.height * width / src.width.coerceAtLeast(1)).coerceIn(1, 420)
+        val small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(small).drawBitmap(
+            src,
+            null,
+            Rect(0, 0, width, height),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        val pixels = IntArray(width * height)
+        small.getPixels(pixels, 0, width, 0, 0, width, height)
+        boxBlur(pixels, width, height, 5)
+        boxBlur(pixels, width, height, 5)
+        small.setPixels(pixels, 0, width, 0, 0, width, height)
+        small.asImageBitmap()
+    }.getOrNull()
+
+    private fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int) {
+        val temp = IntArray(width * height)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                var a = 0
+                var r = 0
+                var g = 0
+                var b = 0
+                var count = 0
+                for (dx in -radius..radius) {
+                    val xx = (x + dx).coerceIn(0, width - 1)
+                    val p = pixels[row + xx]
+                    a += (p ushr 24) and 0xFF
+                    r += (p shr 16) and 0xFF
+                    g += (p shr 8) and 0xFF
+                    b += p and 0xFF
+                    count++
+                }
+                temp[row + x] = ((a / count) shl 24) or
+                    ((r / count) shl 16) or
+                    ((g / count) shl 8) or
+                    (b / count)
+            }
+        }
+        for (x in 0 until width) {
+            for (y in 0 until height) {
+                var a = 0
+                var r = 0
+                var g = 0
+                var b = 0
+                var count = 0
+                for (dy in -radius..radius) {
+                    val yy = (y + dy).coerceIn(0, height - 1)
+                    val p = temp[yy * width + x]
+                    a += (p ushr 24) and 0xFF
+                    r += (p shr 16) and 0xFF
+                    g += (p shr 8) and 0xFF
+                    b += p and 0xFF
+                    count++
+                }
+                pixels[y * width + x] = ((a / count) shl 24) or
+                    ((r / count) shl 16) or
+                    ((g / count) shl 8) or
+                    (b / count)
+            }
+        }
+    }
 
     fun backdrop(
         palette: RigelPalette,
@@ -242,6 +334,7 @@ private fun decodeCustomWallpaper(path: String, maxDim: Int = 1080): ImageBitmap
 /** Wallpaper for the shell. customMissing is true in CUSTOM mode when no usable image is loaded. */
 data class RigelWallpaperState(
     val bitmap: ImageBitmap? = null,
+    val blurredBitmap: ImageBitmap? = null,
     val customMissing: Boolean = false,
 )
 
@@ -262,6 +355,7 @@ fun rememberRigelWallpaper(
     design: RigelDesign,
     customPath: String?,
     customVersion: Int,
+    blur: Boolean = false,
 ): RigelWallpaperState {
     val config = LocalConfiguration.current
     val density = LocalDensity.current
@@ -298,10 +392,26 @@ fun rememberRigelWallpaper(
         }
     }
     // Never fall back to a drawn style in CUSTOM mode. Missing images show a pick prompt instead.
-    if (!isCustom) return RigelWallpaperState(bitmap = generated.value)
-    return when (val current = customState.value) {
-        is CustomWallpaper.Ready -> RigelWallpaperState(bitmap = current.bitmap)
-        CustomWallpaper.Missing -> RigelWallpaperState(customMissing = true)
-        CustomWallpaper.Loading -> RigelWallpaperState()
+    val baseBitmap: ImageBitmap? = if (!isCustom) {
+        generated.value
+    } else {
+        (customState.value as? CustomWallpaper.Ready)?.bitmap
     }
+    val missing = isCustom && customState.value is CustomWallpaper.Missing
+    val blurredState = produceState<ImageBitmap?>(
+        initialValue = if (blur) RigelWallpaper.blurredOrNull(baseBitmap) else null,
+        key1 = baseBitmap,
+        key2 = blur,
+    ) {
+        value = if (blur && baseBitmap != null) {
+            withContext(Dispatchers.Default) { RigelWallpaper.blurred(baseBitmap) }
+        } else {
+            null
+        }
+    }
+    return RigelWallpaperState(
+        bitmap = baseBitmap,
+        blurredBitmap = if (blur) blurredState.value else null,
+        customMissing = missing,
+    )
 }

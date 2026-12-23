@@ -2,8 +2,10 @@ package com.example.rigellauncher.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rigellauncher.data.ArtStorage
@@ -14,7 +16,9 @@ import com.example.rigellauncher.plugin.BentoCard
 import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.CardOverride
+import com.example.rigellauncher.plugin.CustomTheme
 import com.example.rigellauncher.plugin.DockPin
+import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.IconShapes
 import com.example.rigellauncher.plugin.ImportResult
@@ -26,6 +30,11 @@ import com.example.rigellauncher.plugin.RigelDesign
 import com.example.rigellauncher.plugin.RigelGeometry
 import com.example.rigellauncher.plugin.RigelPalette
 import com.example.rigellauncher.plugin.RigelPalettes
+import com.example.rigellauncher.plugin.ThemeColorRole
+import com.example.rigellauncher.plugin.ThemeCombo
+import com.example.rigellauncher.plugin.ThemeModes
+import com.example.rigellauncher.plugin.ThemeProfiles
+import com.example.rigellauncher.plugin.ThemeTones
 import com.example.rigellauncher.plugin.ValueClamp
 import com.example.rigellauncher.plugin.WallpaperStyles
 import kotlinx.coroutines.Dispatchers
@@ -43,9 +52,11 @@ import java.io.File
 @Immutable
 data class LauncherUiState(
     val palette: RigelPalette = RigelPalette(),
+    val packPalette: RigelPalette = RigelPalette(),
     val geometry: RigelGeometry = RigelGeometry(),
     val cardOverrides: Map<String, CardOverride> = emptyMap(),
     val design: RigelDesign = RigelDesign(),
+    val customThemes: List<CustomTheme> = emptyList(),
     val folders: List<FolderSpec> = emptyList(),
     val bentoLayouts: Map<String, List<BentoCard>> = emptyMap(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
@@ -88,15 +99,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val wallpaperPath = prefs.getString(KEY_WALLPAPER, null)?.takeIf { File(it).isFile }
         val bentoLayouts = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
         val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
-        val design = readDesign(loaded)
+        val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
+        val design = readDesign(loaded, customThemes)
 
         feedback.applySoundPack(loaded.sound, haptics)
         feedback.setVolume(volume)
         _uiState.value = LauncherUiState(
-            palette = RigelPalettes.paletteFor(design.preset, loaded.palette),
+            palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+            packPalette = loaded.palette,
             geometry = readGeometry(loaded),
             cardOverrides = if (design.preset == RigelPalettes.PACK) loaded.cardOverrides else emptyMap(),
             design = design,
+            customThemes = customThemes,
             folders = loaded.folders,
             bentoLayouts = bentoLayouts,
             appOverrides = appOverrides,
@@ -163,9 +177,137 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ---- design setters ----
 
     fun setPreset(id: String) {
-        val clean = RigelPalettes.cleanPreset(id)
+        val themes = _uiState.value.customThemes
+        val clean = ThemeProfiles.cleanSelectedId(id, themes)
         prefs.edit().putString(KEY_PRESET, clean).apply()
-        publish(packs, _uiState.value.design.copy(preset = clean), message = "PALETTE: ${clean.uppercase()}")
+        publish(
+            packs,
+            _uiState.value.design.copy(preset = clean),
+            message = "PALETTE: ${ThemeProfiles.selectedLabel(clean, themes)}",
+        )
+    }
+
+    // ---- theme editor ----
+
+    private fun systemDark(): Boolean =
+        (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun createThemeCopy(state: LauncherUiState, sourcePreset: String): CustomTheme? {
+        val themes = state.customThemes
+        if (themes.size >= ThemeProfiles.MAX_THEMES) {
+            _uiState.update { it.copy(message = "THEME LIMIT REACHED (${ThemeProfiles.MAX_THEMES})") }
+            return null
+        }
+        val existing = themes.firstOrNull { it.id == sourcePreset }
+        val baseLabel = existing?.name ?: ThemeProfiles.selectedLabel(sourcePreset, themes)
+        val id = ThemeProfiles.newId(themes)
+        val name = ThemeProfiles.sanitizeName("$baseLabel COPY") ?: "CUSTOM COPY"
+        if (existing != null) return existing.copy(id = id, name = name)
+        val resolved = ThemeProfiles.paletteFor(sourcePreset, state.packPalette, themes, systemDark())
+        val basePreset = sourcePreset.takeIf {
+            it == RigelPalettes.PACK || RigelPalettes.PRESETS.any { preset -> preset.id == it }
+        } ?: RigelPalettes.PACK
+        return ThemeProfiles.fromPalette(id, name, basePreset, resolved)
+    }
+
+    fun editPalette() {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing != null) {
+            _uiState.update { it.copy(message = "EDITING ${existing.name}") }
+            return
+        }
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        saveTheme(copy, state.customThemes + copy, "PALETTE COPY CREATED")
+    }
+
+    fun duplicatePalette() {
+        val state = _uiState.value
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        saveTheme(copy, state.customThemes + copy, "PALETTE DUPLICATED")
+    }
+
+    fun resetPalette() {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing == null) {
+            setPreset(RigelPalettes.PACK)
+            _uiState.update { it.copy(message = "PALETTE RESET") }
+            return
+        }
+        val basePalette = ThemeProfiles.paletteFor(
+            existing.basePreset,
+            state.packPalette,
+            state.customThemes,
+            systemDark(),
+        )
+        val reset = ThemeProfiles.fromPalette(existing.id, existing.name, existing.basePreset, basePalette)
+        val next = state.customThemes.map { if (it.id == existing.id) reset else it }
+        saveTheme(reset, next, "PALETTE RESET")
+    }
+
+    private fun updateEditableTheme(message: String, transform: (CustomTheme) -> CustomTheme) {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing != null) {
+            val updated = transform(existing)
+            val next = state.customThemes.map { if (it.id == existing.id) updated else it }
+            saveTheme(updated, next, message)
+            return
+        }
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        val updated = transform(copy)
+        saveTheme(updated, state.customThemes + updated, message)
+    }
+
+    private fun saveTheme(theme: CustomTheme, themes: List<CustomTheme>, message: String) {
+        prefs.edit()
+            .putString(KEY_THEMES, ThemeProfiles.encode(themes).toString())
+            .putString(KEY_PRESET, theme.id)
+            .apply()
+        _uiState.update { it.copy(customThemes = themes) }
+        publish(
+            packs,
+            _uiState.value.design.copy(preset = theme.id),
+            message = message,
+            customThemes = themes,
+        )
+    }
+
+    fun setThemeMode(mode: String) {
+        updateEditableTheme("THEME MODE: ${ThemeModes.label(mode)}") {
+            it.copy(mode = ThemeModes.clean(mode))
+        }
+    }
+
+    fun setThemeTone(tone: String) {
+        updateEditableTheme("THEME TONE: ${ThemeTones.label(tone)}") {
+            it.copy(tone = ThemeTones.clean(tone))
+        }
+    }
+
+    fun setThemeSaturation(value: Float) {
+        updateEditableTheme("THEME SATURATION") {
+            it.copy(saturation = value.coerceIn(0f, 1f))
+        }
+    }
+
+    fun setThemeColor(role: String, color: Color) {
+        val cleanRole = ThemeColorRole.clean(role)
+        updateEditableTheme("THEME COLOR: ${ThemeColorRole.label(cleanRole)}") { theme ->
+            when (cleanRole) {
+                ThemeColorRole.SECONDARY -> theme.copy(secondary = color)
+                ThemeColorRole.ACCENT -> theme.copy(accent = color)
+                else -> theme.copy(primary = color)
+            }
+        }
+    }
+
+    fun applyThemeCombo(combo: ThemeCombo) {
+        updateEditableTheme("THEME COMBO: ${combo.label}") {
+            it.copy(primary = combo.primary, secondary = combo.secondary, accent = combo.accent)
+        }
     }
 
     fun setWallpaperStyle(style: String) {
@@ -184,6 +326,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clean = IconShapes.clean(shape)
         prefs.edit().putString(KEY_ICON_SHAPE, clean).apply()
         publish(packs, _uiState.value.design.copy(iconShape = clean), message = "ICON SHAPE: ${clean.uppercase()}")
+    }
+
+    /** Saves the effect preset. Battery saver and heat can still force PERFORMANCE at runtime. */
+    fun setEffectPreset(id: String) {
+        val clean = EffectPresets.clean(id)
+        prefs.edit().putString(KEY_EFFECTS, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(effectPreset = clean),
+            message = "EFFECTS: ${EffectPresets.label(clean)}",
+        )
     }
 
     fun setCardRadius(value: Float) {
@@ -304,6 +457,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_WALL_STYLE)
                 .remove(KEY_WALL_STRENGTH)
                 .remove(KEY_ICON_SHAPE)
+                .remove(KEY_EFFECTS)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -315,6 +469,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_WALLPAPER)
                 .remove(KEY_BENTO)
                 .remove(KEY_APPS)
+                .remove(KEY_THEMES)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
                 .apply()
@@ -329,6 +484,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     wallpaperVersion = it.wallpaperVersion + 1,
                     bentoLayouts = emptyMap(),
                     appOverrides = emptyMap(),
+                    customThemes = emptyList(),
                     soundVolume = loaded.sound.globalVolume,
                     hapticsEnabled = true,
                 )
@@ -504,7 +660,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("preset", design.preset)
                             .put("wallpaperStyle", design.wallpaperStyle)
                             .put("wallpaperStrength", design.wallpaperStrength.toDouble())
-                            .put("iconShape", design.iconShape),
+                            .put("iconShape", design.iconShape)
+                            .put("effectPreset", design.effectPreset),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -521,6 +678,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                     root.put("bento", BentoLayouts.encode(state.bentoLayouts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
+                    root.put("themes", ThemeProfiles.encode(state.customThemes))
                     val text = loader.exportBackup(root)
                     val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
                     out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -586,18 +744,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putBoolean(KEY_HAPTICS, haptics)
         feedback.setHaptics(haptics)
 
+        val themesArray = settings.optJSONArray("themes")
+        val customThemes = if (themesArray != null) {
+            val decoded = ThemeProfiles.decode(themesArray)
+            prefsEdit.putString(KEY_THEMES, ThemeProfiles.encode(decoded).toString())
+            decoded
+        } else {
+            current.customThemes
+        }
         val designObj = settings.optJSONObject("design")
         val design = current.design.copy(
-            preset = designObj?.optString("preset")?.let { RigelPalettes.cleanPreset(it) } ?: current.design.preset,
+            preset = ThemeProfiles.cleanSelectedId(
+                designObj?.optString("preset") ?: current.design.preset,
+                customThemes,
+            ),
             wallpaperStyle = designObj?.optString("wallpaperStyle")?.let { WallpaperStyles.clean(it) } ?: current.design.wallpaperStyle,
             wallpaperStrength = designObj?.optDouble("wallpaperStrength", Double.NaN)?.takeIf { it.isFinite() }
                 ?.let { ValueClamp.wallpaperStrength(it.toFloat()) } ?: current.design.wallpaperStrength,
             iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
+            effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
         prefsEdit.putFloat(KEY_WALL_STRENGTH, design.wallpaperStrength)
         prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
+        prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -641,20 +812,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 soundVolume = volume,
                 hapticsEnabled = haptics,
                 design = design,
+                customThemes = customThemes,
                 bentoLayouts = bentoLayouts,
                 appOverrides = appOverrides,
             )
         }
     }
 
-    private fun readDesign(loaded: LoadedPacks): RigelDesign {
+    private fun readDesign(
+        loaded: LoadedPacks,
+        customThemes: List<CustomTheme> = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null)),
+    ): RigelDesign {
         val defaults = loaded.defaultDesign
+        val fallback = RigelPalettes.cleanPreset(defaults.preset)
         return RigelDesign(
-            preset = RigelPalettes.cleanPreset(prefs.getString(KEY_PRESET, null) ?: defaults.preset),
+            preset = ThemeProfiles.cleanSelectedId(prefs.getString(KEY_PRESET, null), customThemes, fallback),
             wallpaperStyle = WallpaperStyles.clean(prefs.getString(KEY_WALL_STYLE, null) ?: defaults.wallpaperStyle),
             wallpaperStrength = prefFloat(KEY_WALL_STRENGTH, defaults.wallpaperStrength)
                 .let { if (it.isFinite()) ValueClamp.wallpaperStrength(it) else defaults.wallpaperStrength },
             iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
+            effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
         )
     }
 
@@ -689,6 +866,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_WALL_STYLE)
             .remove(KEY_WALL_STRENGTH)
             .remove(KEY_ICON_SHAPE)
+            .remove(KEY_EFFECTS)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -705,13 +883,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         design: RigelDesign,
         message: String? = _uiState.value.message,
         status: List<PackFileStatus> = _uiState.value.packFiles,
+        customThemes: List<CustomTheme> = _uiState.value.customThemes,
     ) {
         _uiState.update {
             it.copy(
-                palette = RigelPalettes.paletteFor(design.preset, loaded.palette),
+                palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+                packPalette = loaded.palette,
                 geometry = readGeometry(loaded),
                 cardOverrides = if (design.preset == RigelPalettes.PACK) loaded.cardOverrides else emptyMap(),
                 design = design,
+                customThemes = customThemes,
                 folders = loaded.folders,
                 dockPins = loaded.dockPins,
                 packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
@@ -733,10 +914,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_WALLPAPER = "wallpaper_path"
         const val KEY_BENTO = "bento_layouts"
         const val KEY_APPS = "app_overrides"
+        const val KEY_THEMES = "custom_themes"
         const val KEY_PRESET = "design_preset"
         const val KEY_WALL_STYLE = "design_wallpaper_style"
         const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
         const val KEY_ICON_SHAPE = "design_icon_shape"
+        const val KEY_EFFECTS = "design_effect_preset"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

@@ -3,6 +3,13 @@ package com.example.rigellauncher.ui
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -51,15 +63,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.rigellauncher.data.AppEntry
-import com.example.rigellauncher.plugin.FolderSpec
-import com.example.rigellauncher.plugin.IconShapes
 import com.example.rigellauncher.plugin.AppOverrides
+import com.example.rigellauncher.plugin.EffectPresets
+import com.example.rigellauncher.plugin.FolderSpec
+import com.example.rigellauncher.plugin.CustomTheme
+import com.example.rigellauncher.plugin.IconShapes
+import com.example.rigellauncher.plugin.RigelEffects
 import com.example.rigellauncher.plugin.RigelGeometry
+import com.example.rigellauncher.plugin.RigelPalette
 import com.example.rigellauncher.plugin.RigelPalettes
+import com.example.rigellauncher.plugin.ThemeColorRole
+import com.example.rigellauncher.plugin.ThemeCombo
+import com.example.rigellauncher.plugin.ThemeModes
+import com.example.rigellauncher.plugin.ThemeProfiles
+import com.example.rigellauncher.plugin.ThemeTones
 import com.example.rigellauncher.plugin.WallpaperStyles
+import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
+import com.example.rigellauncher.theme.LocalRigelWallpaperColors
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * CONFIG tab: system links, design tweaks, wallpaper, packs (safe mode),
@@ -85,7 +110,6 @@ fun ConfigTabScreen(
 
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
-    val presets = remember { listOf(RigelPalettes.PACK to "PACK") + RigelPalettes.PRESETS.map { it.id to it.label } }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -114,6 +138,8 @@ fun ConfigTabScreen(
                 )
             }
 
+            EffectsSection(state = state, viewModel = viewModel)
+
             ConfigRow(
                 title = "DEFAULT LAUNCHER",
                 description = "Set Rigel Bento Terminal as the home app.",
@@ -133,12 +159,7 @@ fun ConfigTabScreen(
             SectionLabel("DESIGN // THEME")
 
             ConfigCard {
-                FieldLabel("PALETTE")
-                ChipRow {
-                    presets.forEach { (id, label) ->
-                        PillChip(label = label, selected = state.design.preset == id) { viewModel.setPreset(id) }
-                    }
-                }
+                PaletteEditor(state = state, viewModel = viewModel)
                 Spacer(Modifier.height(12.dp))
 
                 FieldLabel("ICON SHAPE")
@@ -573,6 +594,476 @@ fun ConfigTabScreen(
             )
         }
     }
+}
+
+// ---- palette editor ----
+
+@Composable
+private fun PaletteEditor(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalRigelPalette.current
+    val wallpaperColors = LocalRigelWallpaperColors.current
+    val theme = state.customThemes.firstOrNull { it.id == state.design.preset }
+    var activeRole by remember { mutableStateOf(ThemeColorRole.PRIMARY) }
+    val presets = remember { listOf(RigelPalettes.PACK to "PACK") + RigelPalettes.PRESETS.map { it.id to it.label } }
+
+    FieldLabel("PALETTE")
+    ChipRow {
+        presets.forEach { (id, label) ->
+            PillChip(label = label, selected = state.design.preset == id) { viewModel.setPreset(id) }
+        }
+        state.customThemes.forEach { custom ->
+            PillChip(label = custom.name, selected = state.design.preset == custom.id) {
+                viewModel.setPreset(custom.id)
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = if (theme != null) {
+            "CUSTOM PALETTE. EDITS APPLY LIVE AND SAVE."
+        } else {
+            "TAP EDIT COPY OR DUPLICATE TO CUSTOMIZE THIS PALETTE."
+        },
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PillButton(
+            label = "EDIT COPY",
+            bg = palette.accentCoral,
+            fg = palette.bg,
+            onClick = viewModel::editPalette,
+        )
+        PillButton(
+            label = "DUPLICATE",
+            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+            fg = palette.textOnDark,
+            onClick = viewModel::duplicatePalette,
+        )
+        PillButton(
+            label = "RESET",
+            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+            fg = palette.textOnDark,
+            onClick = viewModel::resetPalette,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    PalettePreview(palette = palette)
+
+    if (theme != null) {
+        Spacer(Modifier.height(12.dp))
+        FieldLabel("MODE")
+        ChipRow {
+            ThemeModes.ALL.forEach { mode ->
+                PillChip(label = ThemeModes.label(mode), selected = theme.mode == mode) {
+                    viewModel.setThemeMode(mode)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FieldLabel("TONE")
+        ChipRow {
+            ThemeTones.ALL.forEach { tone ->
+                PillChip(label = ThemeTones.label(tone), selected = theme.tone == tone) {
+                    viewModel.setThemeTone(tone)
+                }
+            }
+        }
+        ConfigSlider(
+            label = "SATURATION",
+            value = theme.saturation,
+            range = 0f..1f,
+            format = { "${(it * 100).roundToInt()}%" },
+            onCommit = viewModel::setThemeSaturation,
+        )
+        Spacer(Modifier.height(6.dp))
+        FieldLabel("COLOR ROLE")
+        ChipRow {
+            ThemeColorRole.ALL.forEach { role ->
+                PillChip(label = ThemeColorRole.label(role), selected = activeRole == role) {
+                    activeRole = role
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RoleColorValue("PRIMARY", theme.primary, Modifier.weight(1f))
+            RoleColorValue("SECONDARY", theme.secondary, Modifier.weight(1f))
+            RoleColorValue("ACCENT", theme.accent, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("WALLPAPER COLORS")
+        if (wallpaperColors.isEmpty()) {
+            Text(
+                text = "NO WALLPAPER COLORS YET. PICK A WALLPAPER OR USE A COMBO.",
+                color = palette.surfaceSecondary,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        } else {
+            ChipRow {
+                wallpaperColors.forEach { color ->
+                    ColorSwatch(
+                        color = color,
+                        label = "Use wallpaper color for ${ThemeColorRole.label(activeRole)}",
+                    ) { viewModel.setThemeColor(activeRole, color) }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("SUGGESTED COMBOS")
+        ChipRow {
+            ThemeProfiles.COMBOS.forEach { combo ->
+                ComboChip(
+                    combo = combo,
+                    selected = theme.primary == combo.primary &&
+                        theme.secondary == combo.secondary &&
+                        theme.accent == combo.accent,
+                ) { viewModel.applyThemeCombo(combo) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PalettePreview(palette: RigelPalette, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.bg)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.surfaceContrast)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "PANEL TEXT",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(palette.accentCoral),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 68.dp, height = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.surfacePrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Aa",
+                    color = palette.textOnLight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "TITLE",
+                    color = palette.textOnDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                )
+                Text(
+                    text = "Secondary text",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(palette.accentCoral, palette.accentAmber, palette.accentRose).forEach { color ->
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(color),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleColorValue(label: String, color: Color, modifier: Modifier = Modifier) {
+    val palette = LocalRigelPalette.current
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            color = palette.surfaceSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            Text(
+                text = ThemeProfiles.hex(color),
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorSwatch(color: Color, label: String, onClick: () -> Unit) {
+    val palette = LocalRigelPalette.current
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(color)
+            .semantics { contentDescription = label }
+            .clickable(onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(palette.bg.copy(alpha = 0.2f)),
+        )
+    }
+}
+
+@Composable
+private fun ComboChip(combo: ThemeCombo, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalRigelPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
+            .semantics { contentDescription = combo.label }
+            .clickable(onClickLabel = combo.label) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(combo.primary, combo.secondary, combo.accent).forEach { color ->
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+        Spacer(Modifier.size(2.dp))
+        Text(
+            text = combo.label,
+            color = if (selected) palette.bg else palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.6.sp,
+        )
+    }
+}
+
+// ---- effects ----
+
+@Composable
+private fun EffectsSection(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalRigelPalette.current
+    val effects = LocalRigelEffects.current
+
+    SectionLabel("EFFECTS // PRESET")
+    ConfigCard {
+        FieldLabel("PRESET")
+        ChipRow {
+            EffectPresets.ALL.forEach { id ->
+                PillChip(
+                    label = EffectPresets.label(id),
+                    selected = state.design.effectPreset == id,
+                ) { viewModel.setEffectPreset(id) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        EffectsPreview(effects = effects)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "PERFORMANCE: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
+                "QUALITY: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS AND SOFT SHADOWS. " +
+                "IDGAF: LIVE GLASS, REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+        if (effects.forcedReason != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "AUTO: PERFORMANCE (${effects.forcedReason}). YOUR CHOICE COMES BACK WHEN CLEAR.",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        if (!effects.visible) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "EFFECTS AND SENSORS PAUSE WHILE THE LAUNCHER IS NOT VISIBLE.",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+/** Live sample of the active preset: glass panel, wallpaper blobs, shine/glow and motion. */
+@Composable
+private fun EffectsPreview(
+    effects: RigelEffects,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val pulse: State<Float> = rememberEffectPulse(effects.richAnimations)
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(104.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        palette.bg,
+                        palette.accentCoral.copy(alpha = 0.46f),
+                        palette.accentAmber.copy(alpha = 0.30f),
+                        palette.bg,
+                    ),
+                ),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val wave = if (effects.richAnimations) sin(pulse.value * 2f * PI.toFloat()) else 0f
+            val radius = size.minDimension * 0.42f
+            val blobAlpha = if (effects.quality) 0.30f else 0.44f
+            drawCircle(
+                color = palette.accentCoral.copy(alpha = blobAlpha),
+                radius = radius,
+                center = Offset(size.width * 0.18f, size.height * 0.34f),
+            )
+            drawCircle(
+                color = palette.accentAmber.copy(alpha = 0.36f),
+                radius = radius * 0.85f,
+                center = Offset(size.width * 0.80f, size.height * 0.56f + wave * 6f),
+            )
+            drawCircle(
+                color = palette.accentRose.copy(alpha = 0.28f),
+                radius = radius * 0.75f,
+                center = Offset(size.width * 0.55f, size.height * 0.95f - wave * 4f),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.64f)
+                .height(46.dp)
+                .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = EffectPresets.label(effects.effective),
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+            )
+        }
+        if (effects.richAnimations) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        rotationZ = 20f
+                        translationX = (pulse.value - 0.5f) * 260.dp.toPx()
+                    }
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.16f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberEffectPulse(enabled: Boolean): State<Float> {
+    if (!enabled) return remember { mutableFloatStateOf(0f) }
+    val transition = rememberInfiniteTransition(label = "effectPulse")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "effectPulseValue",
+    )
 }
 
 // ---- dialogs ----

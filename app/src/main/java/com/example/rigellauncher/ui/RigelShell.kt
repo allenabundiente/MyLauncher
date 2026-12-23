@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,8 +40,11 @@ import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.RigelGeometry
 import com.example.rigellauncher.plugin.WallpaperStyles
+import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
+import com.example.rigellauncher.theme.LocalRigelGyroTilt
 import com.example.rigellauncher.theme.LocalRigelPalette
+import com.example.rigellauncher.theme.LocalRigelWallpaperColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 
@@ -71,6 +75,8 @@ fun RigelShell(
 ) {
     val palette = LocalRigelPalette.current
     val geometry = LocalRigelGeometry.current
+    val effects = LocalRigelEffects.current
+    val gyroTilt = LocalRigelGyroTilt.current
     val gap = geometry.gridGapDp.dp
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
@@ -118,19 +124,27 @@ fun RigelShell(
         design = launcherState.design,
         customPath = launcherState.wallpaperPath,
         customVersion = launcherState.wallpaperVersion,
+        blur = effects.cachedBlur,
     )
     val wallpaperBitmap = wallpaper.bitmap
+    // QUALITY blurs one cached wallpaper for every panel. IDGAF and PERFORMANCE keep it sharp.
+    val shownWallpaper = if (effects.quality) {
+        wallpaper.blurredBitmap ?: wallpaperBitmap
+    } else {
+        wallpaperBitmap
+    }
+    val wallpaperSwatches = rememberWallpaperSwatches(wallpaperBitmap)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bg),
     ) {
-        // Wallpaper layer. Haze panels blur this layer.
+        // Wallpaper layer. Only IDGAF panels blur this layer live with Haze.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .haze(state = hazeState),
+                .then(if (effects.liveBlur) Modifier.haze(state = hazeState) else Modifier),
         ) {
             // Opaque base inside the source, so panels still have a clean backdrop when no image exists.
             Box(
@@ -138,12 +152,22 @@ fun RigelShell(
                     .fillMaxSize()
                     .background(palette.bg),
             )
-            if (wallpaperBitmap != null) {
+            if (shownWallpaper != null) {
                 Image(
-                    bitmap = wallpaperBitmap,
+                    bitmap = shownWallpaper,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (effects.parallax) {
+                                val t = gyroTilt.value
+                                scaleX = 1.10f
+                                scaleY = 1.10f
+                                translationX = -t.x * 18.dp.toPx()
+                                translationY = -t.y * 12.dp.toPx()
+                            }
+                        },
                 )
             }
             // Scrim keeps panels and text readable on any wallpaper, bright or dark.
@@ -166,7 +190,10 @@ fun RigelShell(
         val useRail = isTablet && geometry.dockMode != RigelGeometry.DOCK_BOTTOM_SPLIT
         val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
 
-        CompositionLocalProvider(LocalRigelHaze provides hazeState) {
+        CompositionLocalProvider(
+            LocalRigelHaze provides hazeState,
+            LocalRigelWallpaperColors provides wallpaperSwatches,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

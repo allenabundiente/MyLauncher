@@ -83,6 +83,7 @@ data class RigelDesign(
     val wallpaperStyle: String = WallpaperStyles.AURORA,
     val wallpaperStrength: Float = 0.75f,
     val iconShape: String = IconShapes.ROUND,
+    val effectPreset: String = EffectPresets.DEFAULT,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

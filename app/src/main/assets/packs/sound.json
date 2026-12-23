@@ -1,0 +1,12 @@
+{
+  "name": "rigel_default_sound",
+  "globalVolume": 0.65,
+  "basePitch": 1.0,
+  "pitchJitter": 0.03,
+  "hapticMs": 7,
+  "profiles": {
+    "dock_tap": "thock_deep.wav",
+    "folder_open": "thock_mid.wav",
+    "media_button": "enter_clack.wav"
+  }
+}

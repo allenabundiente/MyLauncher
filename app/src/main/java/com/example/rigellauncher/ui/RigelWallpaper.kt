@@ -1,0 +1,283 @@
+package com.example.rigellauncher.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.example.rigellauncher.plugin.RigelDesign
+import com.example.rigellauncher.plugin.RigelPalette
+import com.example.rigellauncher.plugin.WallpaperStyles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * In-app wallpaper backdrop.
+ * It is drawn once at a low resolution, then scaled up with smooth filtering.
+ * The result reads as a soft blur and costs one small bitmap, with no per-frame blur work.
+ * Styles: aurora (glows), grid (retro horizon), orbit (rings), waves (layers) and solid.
+ */
+object RigelWallpaper {
+    private var cacheKey: String? = null
+    private var cached: ImageBitmap? = null
+
+    fun cachedOrNull(): ImageBitmap? = cached
+
+    fun backdrop(
+        palette: RigelPalette,
+        style: String,
+        strength: Float,
+        widthPx: Int,
+        heightPx: Int,
+    ): ImageBitmap? {
+        val key = listOf(
+            palette.bg,
+            palette.surfacePrimary,
+            palette.surfaceSecondary,
+            palette.surfaceContrast,
+            palette.textOnDark,
+            palette.accentCoral,
+            palette.accentAmber,
+            palette.accentRose,
+            style,
+            (strength * 100f).roundToInt(),
+            widthPx,
+            heightPx,
+        ).joinToString(":")
+        val hit = cached
+        if (key == cacheKey && hit != null) return hit
+        val made = runCatching { render(palette, style, strength, widthPx, heightPx) }.getOrNull() ?: return null
+        cacheKey = key
+        cached = made
+        return made
+    }
+
+    private fun render(
+        palette: RigelPalette,
+        style: String,
+        strength: Float,
+        widthPx: Int,
+        heightPx: Int,
+    ): ImageBitmap {
+        val w = 180
+        val h = (w * heightPx / widthPx.coerceAtLeast(1)).coerceIn(140, 420)
+        val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(small)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        canvas.drawColor(palette.bg.toArgb())
+
+        val gain = (strength / 0.75f).coerceIn(0.2f, 1.4f)
+        fun scaledAlpha(base: Int): Int = (base * gain).toInt().coerceIn(0, 255)
+        fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+
+        fun glow(color: Int, cx: Float, cy: Float, radius: Float, baseAlpha: Int) {
+            paint.shader = RadialGradient(
+                cx * w,
+                cy * h,
+                radius * w,
+                withAlpha(color, scaledAlpha(baseAlpha)),
+                withAlpha(color, 0),
+                Shader.TileMode.CLAMP,
+            )
+            paint.style = Paint.Style.FILL
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        }
+
+        val coral = palette.accentCoral.toArgb()
+        val amber = palette.accentAmber.toArgb()
+        val rose = palette.accentRose.toArgb()
+        val taupe = palette.surfaceSecondary.toArgb()
+
+        when (style) {
+            WallpaperStyles.GRID -> {
+                glow(coral, 0.5f, 0.64f, 0.95f, 0x50)
+                glow(amber, 0.5f, 0.56f, 0.55f, 0x60)
+                // Retro sun.
+                paint.shader = null
+                paint.style = Paint.Style.FILL
+                paint.color = withAlpha(amber, scaledAlpha(0x55))
+                canvas.drawCircle(w * 0.5f, h * 0.56f, w * 0.17f, paint)
+                // Stars above the horizon.
+                paint.color = withAlpha(palette.textOnDark.toArgb(), scaledAlpha(0x70))
+                for (i in 0 until 34) {
+                    val sx = ((i * 47 + 13) % 100) / 100f
+                    val sy = ((i * 29 + 7) % 100) / 100f * 0.46f
+                    canvas.drawCircle(sx * w, sy * h, if (i % 5 == 0) 1.1f else 0.7f, paint)
+                }
+                // Perspective floor grid.
+                val horizon = h * 0.64f
+                val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 0.6f
+                    color = withAlpha(coral, scaledAlpha(0x66))
+                }
+                var t = 0.08f
+                var step = 0.05f
+                while (t < 1f) {
+                    val y = horizon + (h - horizon) * t * t
+                    canvas.drawLine(0f, y, w.toFloat(), y, linePaint)
+                    t += step
+                    step *= 1.32f
+                }
+                val vanishX = w * 0.5f
+                for (k in -8..8) {
+                    canvas.drawLine(vanishX, horizon, vanishX + k * w * 0.16f, h.toFloat(), linePaint)
+                }
+            }
+
+            WallpaperStyles.ORBIT -> {
+                glow(taupe, 0.5f, 0.5f, 0.75f, 0x30)
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val colors = listOf(coral, amber, rose)
+                paint.shader = null
+                paint.style = Paint.Style.STROKE
+                for (i in 0..4) {
+                    paint.strokeWidth = if (i == 0) 1.6f else 0.8f
+                    val col = if (i == 0) palette.textOnDark.toArgb() else colors[i % 3]
+                    paint.color = withAlpha(col, scaledAlpha(if (i == 0) 0x77 else 0x50))
+                    canvas.drawCircle(cx, cy, w * (0.08f + i * 0.09f), paint)
+                }
+                paint.style = Paint.Style.FILL
+                for (i in 0..2) {
+                    val r = w * (0.17f + i * 0.09f)
+                    val ang = -0.6f + i * 2.1f
+                    paint.color = withAlpha(colors[i], scaledAlpha(0xC0))
+                    canvas.drawCircle(
+                        cx + cos(ang) * r,
+                        cy + sin(ang) * r,
+                        w * 0.016f,
+                        paint,
+                    )
+                }
+            }
+
+            WallpaperStyles.WAVES -> {
+                glow(amber, 0.2f, 0.15f, 0.8f, 0x40)
+                glow(rose, 0.85f, 0.25f, 0.75f, 0x35)
+                val layers = listOf(
+                    (coral to 0x55),
+                    (rose to 0x48),
+                    (amber to 0x3A),
+                    (palette.bg.toArgb() to 0xAA),
+                )
+                layers.forEachIndexed { idx, (color, baseAlpha) ->
+                    val path = Path()
+                    val baseY = h * (0.50f + idx * 0.07f)
+                    val amp = h * (0.035f + idx * 0.008f)
+                    val freq = 1.2f + idx * 0.55f
+                    val phase = idx * 1.3f
+                    path.moveTo(0f, h.toFloat())
+                    var x = 0
+                    while (x <= w) {
+                        val y = baseY + sin(x.toFloat() / w * 2f * PI.toFloat() * freq + phase) * amp
+                        path.lineTo(x.toFloat(), y)
+                        x += 4
+                    }
+                    path.lineTo(w.toFloat(), h.toFloat())
+                    path.close()
+                    paint.style = Paint.Style.FILL
+                    paint.shader = null
+                    paint.color = withAlpha(color, scaledAlpha(baseAlpha))
+                    canvas.drawPath(path, paint)
+                }
+            }
+
+            WallpaperStyles.SOLID -> {
+                glow(coral, 0.2f, -0.1f, 0.9f, 0x28)
+                glow(taupe, 0.9f, 1.05f, 0.7f, 0x18)
+            }
+
+            else -> {
+                // AURORA: soft glows and scanner rings.
+                glow(coral, 0.12f, 0.16f, 0.80f, 0x70)
+                glow(amber, 0.90f, 0.32f, 0.72f, 0x60)
+                glow(rose, 0.38f, 0.90f, 0.90f, 0x60)
+                glow(taupe, 0.85f, 0.82f, 0.60f, 0x38)
+                paint.shader = null
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 0.7f
+                paint.color = withAlpha(amber, scaledAlpha(0x38))
+                val cx = w * 0.64f
+                val cy = h * 0.38f
+                listOf(0.14f, 0.24f, 0.36f, 0.50f).forEach { canvas.drawCircle(cx, cy, w * it, paint) }
+            }
+        }
+
+        val scaled = Bitmap.createScaledBitmap(small, widthPx, heightPx, true)
+        small.recycle()
+        return scaled.asImageBitmap()
+    }
+}
+
+/** Decodes a user-picked wallpaper image, sampled down so it stays light in memory. */
+private fun decodeCustomWallpaper(path: String, maxDim: Int = 1080): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+}.getOrNull()
+
+/**
+ * Returns the wallpaper for the shell. CUSTOM uses the picked image when it exists,
+ * and falls back to AURORA when it does not. Built-in styles build off the main thread.
+ */
+@Composable
+fun rememberRigelWallpaper(
+    palette: RigelPalette,
+    design: RigelDesign,
+    customPath: String?,
+    customVersion: Int,
+): ImageBitmap? {
+    val config = LocalConfiguration.current
+    val density = LocalDensity.current
+    val widthPx = with(density) { (config.screenWidthDp.dp.toPx() / 2f).roundToInt() }.coerceIn(180, 720)
+    val heightPx = with(density) { (config.screenHeightDp.dp.toPx() / 2f).roundToInt() }.coerceIn(240, 1400)
+    val isCustom = design.wallpaperStyle == WallpaperStyles.CUSTOM
+    val styleKey = if (isCustom) WallpaperStyles.AURORA else design.wallpaperStyle
+
+    val customState = produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = if (isCustom) customPath else null,
+        key2 = customVersion,
+    ) {
+        value = if (isCustom && customPath != null) {
+            withContext(Dispatchers.IO) { decodeCustomWallpaper(File(customPath).absolutePath) }
+        } else {
+            null
+        }
+    }
+    val generated = produceState<ImageBitmap?>(
+        initialValue = RigelWallpaper.cachedOrNull(),
+        key1 = palette,
+        key2 = styleKey,
+        key3 = "${(design.wallpaperStrength * 100f).roundToInt()}:${widthPx}x${heightPx}",
+    ) {
+        value = withContext(Dispatchers.Default) {
+            RigelWallpaper.backdrop(palette, styleKey, design.wallpaperStrength, widthPx, heightPx)
+        }
+    }
+    val custom = customState.value
+    return if (isCustom && custom != null) custom else generated.value
+}

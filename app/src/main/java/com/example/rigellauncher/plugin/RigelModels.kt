@@ -1,0 +1,210 @@
+package com.example.rigellauncher.plugin
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+
+/** Guide palette: warm obsidian, parchment cream, taupe, coral, amber and rose. */
+@Immutable
+data class RigelPalette(
+    val bg: Color = Color(0xFF13110F),
+    val surfacePrimary: Color = Color(0xFFEDE8D8),
+    val surfaceSecondary: Color = Color(0xFFA89A87),
+    val surfaceContrast: Color = Color(0xFF1B1917),
+    val textOnLight: Color = Color(0xFF1A1715),
+    val textOnDark: Color = Color(0xFFEDE8D8),
+    val accentCoral: Color = Color(0xFFE57E57),
+    val accentAmber: Color = Color(0xFFF5BE6B),
+    val accentRose: Color = Color(0xFFEC5E68),
+) {
+    /** Maps a pack accent key ("coral", "amber", "rose") to a palette color. */
+    fun accentFor(key: String): Color = when (key.lowercase()) {
+        "coral" -> accentCoral
+        "amber" -> accentAmber
+        "rose" -> accentRose
+        else -> surfaceSecondary
+    }
+}
+
+/** Per-card color overrides from launcher_theme.json. A null field keeps the default. */
+@Immutable
+data class CardOverride(
+    val bg: Color? = null,
+    val accent: Color? = null,
+    val text: Color? = null,
+)
+
+@Immutable
+data class RigelGeometry(
+    val cardRadiusDp: Float = 26f,
+    val gridGapDp: Float = 12f,
+    val dockMode: String = DOCK_RAIL_LEFT,
+    val glassOpacity: Float = 1f,
+    val borderWidthDp: Float = 1f,
+    val shadowScale: Float = 1f,
+) {
+    companion object {
+        const val DOCK_RAIL_LEFT = "rail_left"
+        const val DOCK_BOTTOM_SPLIT = "bottom_split"
+    }
+}
+
+/** Wallpaper styles drawn by the in-app backdrop, plus CUSTOM for a picked image. */
+object WallpaperStyles {
+    const val AURORA = "aurora"
+    const val GRID = "grid"
+    const val ORBIT = "orbit"
+    const val WAVES = "waves"
+    const val SOLID = "solid"
+    const val CUSTOM = "custom"
+
+    val BUILT_IN: List<String> = listOf(AURORA, GRID, ORBIT, WAVES, SOLID)
+    val ALL: List<String> = BUILT_IN + CUSTOM
+
+    fun clean(raw: String): String = raw.lowercase().takeIf { it in ALL } ?: AURORA
+}
+
+/** Shape mask used for app icons, so old and new icon formats look even. */
+object IconShapes {
+    const val ROUND = "round"
+    const val CIRCLE = "circle"
+    const val SQUARE = "square"
+
+    val ALL: List<String> = listOf(ROUND, CIRCLE, SQUARE)
+
+    fun clean(raw: String): String = raw.lowercase().takeIf { it in ALL } ?: ROUND
+}
+
+/** User-tweakable design choices. Stored in shared preferences, not in a pack. */
+@Immutable
+data class RigelDesign(
+    val preset: String = RigelPalettes.PACK,
+    val wallpaperStyle: String = WallpaperStyles.AURORA,
+    val wallpaperStrength: Float = 0.75f,
+    val iconShape: String = IconShapes.ROUND,
+)
+
+/** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */
+object RigelPalettes {
+    const val PACK = "pack"
+
+    @Immutable
+    data class Preset(val id: String, val label: String, val palette: RigelPalette)
+
+    val PRESETS: List<Preset> = listOf(
+        Preset(
+            id = "neon",
+            label = "NEON",
+            palette = RigelPalette(
+                bg = Color(0xFF0B0B1A),
+                surfacePrimary = Color(0xFFE8E6FF),
+                surfaceSecondary = Color(0xFF8E8AA8),
+                surfaceContrast = Color(0xFF17172B),
+                textOnLight = Color(0xFF12121F),
+                textOnDark = Color(0xFFECE9FF),
+                accentCoral = Color(0xFFFF4FD8),
+                accentAmber = Color(0xFF5CF2FF),
+                accentRose = Color(0xFFB36BFF),
+            ),
+        ),
+        Preset(
+            id = "ember",
+            label = "EMBER",
+            palette = RigelPalette(
+                bg = Color(0xFF170D0A),
+                surfacePrimary = Color(0xFFF3E3D3),
+                surfaceSecondary = Color(0xFFB08D7A),
+                surfaceContrast = Color(0xFF24130E),
+                textOnLight = Color(0xFF1E120D),
+                textOnDark = Color(0xFFF3E3D3),
+                accentCoral = Color(0xFFFF6B35),
+                accentAmber = Color(0xFFFFC14D),
+                accentRose = Color(0xFFFF3D5A),
+            ),
+        ),
+        Preset(
+            id = "forest",
+            label = "FOREST",
+            palette = RigelPalette(
+                bg = Color(0xFF0B1410),
+                surfacePrimary = Color(0xFFE3EFE4),
+                surfaceSecondary = Color(0xFF8FA894),
+                surfaceContrast = Color(0xFF13211A),
+                textOnLight = Color(0xFF0F1B14),
+                textOnDark = Color(0xFFE3EFE4),
+                accentCoral = Color(0xFF5FD38A),
+                accentAmber = Color(0xFFD8E86A),
+                accentRose = Color(0xFF3FB8A0),
+            ),
+        ),
+        Preset(
+            id = "mono",
+            label = "MONO",
+            palette = RigelPalette(
+                bg = Color(0xFF101010),
+                surfacePrimary = Color(0xFFECECEC),
+                surfaceSecondary = Color(0xFF9A9A9A),
+                surfaceContrast = Color(0xFF1C1C1C),
+                textOnLight = Color(0xFF111111),
+                textOnDark = Color(0xFFECECEC),
+                accentCoral = Color(0xFFFFFFFF),
+                accentAmber = Color(0xFFC9C9C9),
+                accentRose = Color(0xFF8A8A8A),
+            ),
+        ),
+        Preset(
+            id = "arcade",
+            label = "ARCADE",
+            palette = RigelPalette(
+                bg = Color(0xFF0D0716),
+                surfacePrimary = Color(0xFFF5E9FF),
+                surfaceSecondary = Color(0xFFA48BC0),
+                surfaceContrast = Color(0xFF1D0F2E),
+                textOnLight = Color(0xFF170B24),
+                textOnDark = Color(0xFFF5E9FF),
+                accentCoral = Color(0xFFFF2E88),
+                accentAmber = Color(0xFFFFE14D),
+                accentRose = Color(0xFF39FFB0),
+            ),
+        ),
+        Preset(
+            id = "sakura",
+            label = "SAKURA",
+            palette = RigelPalette(
+                bg = Color(0xFF1A1014),
+                surfacePrimary = Color(0xFFF8E7EC),
+                surfaceSecondary = Color(0xFFC29AA7),
+                surfaceContrast = Color(0xFF2A171E),
+                textOnLight = Color(0xFF24141A),
+                textOnDark = Color(0xFFF8E7EC),
+                accentCoral = Color(0xFFFF8FA3),
+                accentAmber = Color(0xFFFFD3A5),
+                accentRose = Color(0xFFF25F8A),
+            ),
+        ),
+    )
+
+    fun cleanPreset(id: String): String {
+        val clean = id.lowercase()
+        return if (clean == PACK || PRESETS.any { it.id == clean }) clean else PACK
+    }
+
+    fun paletteFor(id: String, packPalette: RigelPalette): RigelPalette {
+        val clean = cleanPreset(id)
+        if (clean == PACK) return packPalette
+        return PRESETS.firstOrNull { it.id == clean }?.palette ?: packPalette
+    }
+}
+
+/** Clamps every numeric value that comes from a pack, a backup or a slider. */
+object ValueClamp {
+    fun cardRadius(raw: Float): Float = raw.coerceIn(0f, 40f)
+    fun gridGap(raw: Float): Float = raw.coerceIn(0f, 28f)
+    fun volume(raw: Float): Float = raw.coerceIn(0f, 1f)
+    fun pitch(raw: Float): Float = raw.coerceIn(0.5f, 2f)
+    fun hapticMs(raw: Int): Int = raw.coerceIn(0, 40)
+    fun glassOpacity(raw: Float): Float = raw.coerceIn(0.4f, 1f)
+    fun borderWidth(raw: Float): Float = raw.coerceIn(0f, 3f)
+    fun shadowScale(raw: Float): Float = raw.coerceIn(0f, 2f)
+    fun wallpaperStrength(raw: Float): Float = raw.coerceIn(0.15f, 1f)
+    fun wallpaperStyle(raw: String): String = WallpaperStyles.clean(raw)
+}

@@ -1,0 +1,25 @@
+{
+  "name": "rigel_default_layout",
+  "folders": [
+    {
+      "id": "folder_dev",
+      "title": "DEV",
+      "accent": "coral",
+      "packages": ["com.termux", "com.android.chrome"]
+    },
+    {
+      "id": "folder_media",
+      "title": "MEDIA",
+      "accent": "rose",
+      "packages": ["com.google.android.youtube", "com.spotify.music"]
+    }
+  ],
+  "dockPins": [
+    { "id": "home", "label": "HOME", "action": "TAB_HOME" },
+    { "id": "apps", "label": "APPS", "action": "TAB_APPS" },
+    { "id": "media", "label": "MEDIA", "action": "TAB_MEDIA" },
+    { "id": "sys", "label": "SYS", "action": "TAB_SYS" },
+    { "id": "game", "label": "GAME", "action": "TAB_GAME" },
+    { "id": "config", "label": "CONFIG", "action": "TAB_CONFIG" }
+  ]
+}

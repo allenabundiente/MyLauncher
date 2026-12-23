@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cream bento tile -->
+    <path
+        android:fillColor="#EDE8D8"
+        android:pathData="M34,30 h40 a10,10 0 0 1 10,10 v28 a10,10 0 0 1 -10,10 h-40 a10,10 0 0 1 -10,-10 v-28 a10,10 0 0 1 10,-10 z" />
+    <!-- Coral dial -->
+    <path
+        android:fillColor="#E57E57"
+        android:pathData="M54,45 m-9,0 a9,9 0 1 0 18,0 a9,9 0 1 0 -18,0 z" />
+    <!-- Amber bar -->
+    <path
+        android:fillColor="#F5BE6B"
+        android:pathData="M42,60 h24 a4,4 0 0 1 4,4 a4,4 0 0 1 -4,4 h-24 a4,4 0 0 1 -4,-4 a4,4 0 0 1 4,-4 z" />
+</vector>

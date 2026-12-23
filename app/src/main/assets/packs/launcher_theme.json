@@ -1,0 +1,32 @@
+{
+  "name": "rigel_default_theme",
+  "colors": {
+    "bg": "#13110F",
+    "surfacePrimary": "#EDE8D8",
+    "surfaceSecondary": "#A89A87",
+    "surfaceContrast": "#1B1917",
+    "textOnLight": "#1A1715",
+    "textOnDark": "#EDE8D8",
+    "accentCoral": "#E57E57",
+    "accentAmber": "#F5BE6B",
+    "accentRose": "#EC5E68"
+  },
+  "geometry": {
+    "cardRadiusDp": 26,
+    "pillRadiusDp": 999,
+    "gridGapDp": 12,
+    "dockMode": "rail_left",
+    "glassOpacity": 1.0,
+    "borderWidthDp": 1.0,
+    "shadowScale": 1.0
+  },
+  "wallpaper": {
+    "style": "aurora",
+    "strength": 0.75
+  },
+  "cardOverrides": {
+    "music_widget": { "bg": "#1B1917", "accent": "#F5BE6B" },
+    "folder_dev": { "bg": "#E57E57", "text": "#13110F" },
+    "folder_media": { "bg": "#EDE8D8", "accent": "#EC5E68" }
+  }
+}

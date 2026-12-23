@@ -23,6 +23,9 @@ import com.example.rigellauncher.plugin.CustomTheme
 import com.example.rigellauncher.plugin.DockPin
 import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.FolderSpec
+import com.example.rigellauncher.plugin.GlassIconColors
+import com.example.rigellauncher.plugin.GlassIconLayers
+import com.example.rigellauncher.plugin.GlassIconOverrides
 import com.example.rigellauncher.plugin.HeroArts
 import com.example.rigellauncher.plugin.IconShapes
 import com.example.rigellauncher.plugin.ImportResult
@@ -431,6 +434,50 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    /** Turns the optional glass icon tiles on or off. Off by default. */
+    fun setGlassIcons(on: Boolean) {
+        prefs.edit().putBoolean(KEY_GLASS_ICONS, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIcons = on),
+            message = if (on) "GLASS ICONS: ON" else "GLASS ICONS: OFF",
+        )
+    }
+
+    fun setGlassIconLayer(id: String) {
+        val clean = GlassIconLayers.clean(id)
+        prefs.edit().putString(KEY_GLASS_LAYER, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconLayer = clean),
+            message = "GLASS ICON LAYER: ${GlassIconLayers.label(clean)}",
+        )
+    }
+
+    fun setGlassIconColor(id: String) {
+        val clean = GlassIconColors.clean(id)
+        prefs.edit().putString(KEY_GLASS_COLOR, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconColor = clean),
+            message = "GLASS ICON COLOR: ${GlassIconColors.label(clean)}",
+        )
+    }
+
+    fun setGlassIconOverride(key: String, mode: String) {
+        if (key.isBlank()) return
+        val clean = GlassIconOverrides.clean(mode)
+        val next = _uiState.value.design.glassIconOverrides.toMutableMap()
+        if (clean == GlassIconOverrides.DEFAULT) next.remove(key) else next[key] = clean
+        val saved = next.toMap()
+        prefs.edit().putString(KEY_GLASS_OVERRIDES, glassOverridesToJson(saved).toString()).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconOverrides = saved),
+            message = "GLASS ICON OVERRIDE: ${GlassIconOverrides.label(clean)}",
+        )
+    }
+
     private fun setCleanFlag(
         key: String,
         hide: Boolean,
@@ -585,6 +632,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_PROMPT_STYLE)
                 .remove(KEY_APP_INDEX_LAYOUT)
                 .remove(KEY_APP_INDEX_ICONS)
+                .remove(KEY_GLASS_ICONS)
+                .remove(KEY_GLASS_LAYER)
+                .remove(KEY_GLASS_COLOR)
+                .remove(KEY_GLASS_OVERRIDES)
                 .remove(KEY_CLEAN_TITLES)
                 .remove(KEY_CLEAN_SUBTITLES)
                 .remove(KEY_CLEAN_HELP)
@@ -852,6 +903,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("promptStyle", design.promptStyle)
                             .put("appIndexLayout", design.appIndexLayout)
                             .put("appIndexShowIcons", design.appIndexShowIcons)
+                            .put("glassIcons", design.glassIcons)
+                            .put("glassIconLayer", design.glassIconLayer)
+                            .put("glassIconColor", design.glassIconColor)
+                            .put("glassIconOverrides", glassOverridesToJson(design.glassIconOverrides))
                             .put("hideTitles", design.hideTitles)
                             .put("hideSubtitles", design.hideSubtitles)
                             .put("hideControllerHelp", design.hideControllerHelp)
@@ -964,6 +1019,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
             appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
             appIndexShowIcons = designObj?.optBoolean("appIndexShowIcons", current.design.appIndexShowIcons) ?: current.design.appIndexShowIcons,
+            glassIcons = designObj?.optBoolean("glassIcons", current.design.glassIcons) ?: current.design.glassIcons,
+            glassIconLayer = designObj?.optString("glassIconLayer")?.let { GlassIconLayers.clean(it) } ?: current.design.glassIconLayer,
+            glassIconColor = designObj?.optString("glassIconColor")?.let { GlassIconColors.clean(it) } ?: current.design.glassIconColor,
+            glassIconOverrides = designObj?.optJSONObject("glassIconOverrides")?.let { glassOverridesFromJson(it) } ?: current.design.glassIconOverrides,
             hideTitles = designObj?.optBoolean("hideTitles", current.design.hideTitles) ?: current.design.hideTitles,
             hideSubtitles = designObj?.optBoolean("hideSubtitles", current.design.hideSubtitles) ?: current.design.hideSubtitles,
             hideControllerHelp = designObj?.optBoolean("hideControllerHelp", current.design.hideControllerHelp) ?: current.design.hideControllerHelp,
@@ -980,6 +1039,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
         prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
         prefsEdit.putBoolean(KEY_APP_INDEX_ICONS, design.appIndexShowIcons)
+        prefsEdit.putBoolean(KEY_GLASS_ICONS, design.glassIcons)
+        prefsEdit.putString(KEY_GLASS_LAYER, design.glassIconLayer)
+        prefsEdit.putString(KEY_GLASS_COLOR, design.glassIconColor)
+        prefsEdit.putString(KEY_GLASS_OVERRIDES, glassOverridesToJson(design.glassIconOverrides).toString())
         prefsEdit.putBoolean(KEY_CLEAN_TITLES, design.hideTitles)
         prefsEdit.putBoolean(KEY_CLEAN_SUBTITLES, design.hideSubtitles)
         prefsEdit.putBoolean(KEY_CLEAN_HELP, design.hideControllerHelp)
@@ -1065,6 +1128,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
             appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
             appIndexShowIcons = prefs.getBoolean(KEY_APP_INDEX_ICONS, true),
+            glassIcons = prefs.getBoolean(KEY_GLASS_ICONS, false),
+            glassIconLayer = GlassIconLayers.clean(prefs.getString(KEY_GLASS_LAYER, null)),
+            glassIconColor = GlassIconColors.clean(prefs.getString(KEY_GLASS_COLOR, null)),
+            glassIconOverrides = readGlassOverrides(),
             hideTitles = prefs.getBoolean(KEY_CLEAN_TITLES, false),
             hideSubtitles = prefs.getBoolean(KEY_CLEAN_SUBTITLES, false),
             hideControllerHelp = prefs.getBoolean(KEY_CLEAN_HELP, false),
@@ -1092,6 +1159,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private fun readGlassOverrides(): Map<String, String> {
+        val raw = prefs.getString(KEY_GLASS_OVERRIDES, null) ?: return emptyMap()
+        return runCatching { glassOverridesFromJson(JSONObject(raw)) }.getOrDefault(emptyMap())
+    }
+
     private fun prefFloat(key: String, default: Float): Float {
         if (!prefs.contains(key)) return default
         val value = prefs.getFloat(key, default)
@@ -1109,6 +1181,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_PROMPT_STYLE)
             .remove(KEY_APP_INDEX_LAYOUT)
             .remove(KEY_APP_INDEX_ICONS)
+            .remove(KEY_GLASS_ICONS)
+            .remove(KEY_GLASS_LAYER)
+            .remove(KEY_GLASS_COLOR)
+            .remove(KEY_GLASS_OVERRIDES)
             .remove(KEY_CLEAN_TITLES)
             .remove(KEY_CLEAN_SUBTITLES)
             .remove(KEY_CLEAN_HELP)
@@ -1174,6 +1250,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_APP_INDEX_LAYOUT = "app_index_layout"
         const val KEY_APP_INDEX_ICONS = "app_index_show_icons"
+        const val KEY_GLASS_ICONS = "glass_icons_enabled"
+        const val KEY_GLASS_LAYER = "glass_icon_layer"
+        const val KEY_GLASS_COLOR = "glass_icon_color"
+        const val KEY_GLASS_OVERRIDES = "glass_icon_overrides"
         const val KEY_CLEAN_TITLES = "clean_hide_titles"
         const val KEY_CLEAN_SUBTITLES = "clean_hide_subtitles"
         const val KEY_CLEAN_HELP = "clean_hide_controller_help"
@@ -1189,4 +1269,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_DOCK = "geo_dock_mode"
         const val MAX_BACKUP_INPUT_BYTES = 512 * 1024
     }
+}
+
+private fun glassOverridesToJson(map: Map<String, String>): JSONObject {
+    val obj = JSONObject()
+    map.forEach { (key, mode) ->
+        val clean = GlassIconOverrides.clean(mode)
+        if (clean != GlassIconOverrides.DEFAULT) obj.put(key, clean)
+    }
+    return obj
+}
+
+private fun glassOverridesFromJson(obj: JSONObject): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        val mode = GlassIconOverrides.clean(obj.optString(key, null))
+        if (key.isNotBlank() && mode != GlassIconOverrides.DEFAULT) out[key] = mode
+    }
+    return out
 }

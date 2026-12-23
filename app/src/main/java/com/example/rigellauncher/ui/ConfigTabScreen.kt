@@ -71,6 +71,9 @@ import com.example.rigellauncher.plugin.ControllerPromptStyles
 import com.example.rigellauncher.plugin.EffectPresets
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.CustomTheme
+import com.example.rigellauncher.plugin.GlassIconColors
+import com.example.rigellauncher.plugin.GlassIconLayers
+import com.example.rigellauncher.plugin.GlassIconOverrides
 import com.example.rigellauncher.plugin.IconShapes
 import com.example.rigellauncher.plugin.RigelEffects
 import com.example.rigellauncher.plugin.RigelGeometry
@@ -253,6 +256,122 @@ fun ConfigTabScreen(
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setShadowScale,
                 )
+            }
+
+            SectionLabel("GLASS ICONS")
+
+            val glassPerformance = LocalRigelEffects.current.performance
+
+            ConfigCard {
+                CleanToggle(
+                    title = "GLASS ICONS",
+                    description = "Optional. Put app icons on a frosted glass tile. Off by default.",
+                    checked = state.design.glassIcons,
+                    onChange = viewModel::setGlassIcons,
+                )
+                Spacer(Modifier.height(8.dp))
+
+                FieldLabel("LAYER")
+                ChipRow {
+                    GlassIconLayers.ALL.forEach { layer ->
+                        PillChip(
+                            label = GlassIconLayers.label(layer),
+                            selected = state.design.glassIconLayer == layer,
+                        ) { viewModel.setGlassIconLayer(layer) }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+
+                FieldLabel("COLOR")
+                ChipRow {
+                    GlassIconColors.ALL.forEach { color ->
+                        PillChip(
+                            label = GlassIconColors.label(color),
+                            selected = state.design.glassIconColor == color,
+                        ) { viewModel.setGlassIconColor(color) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "MONO USES THE MONOCHROME LAYER OF THE APP ICON, THEN THE FOREGROUND LAYER. " +
+                        "FOREGROUND USES THE FOREGROUND LAYER. " +
+                        "APPS WITHOUT ADAPTIVE ICONS SHOW THEIR ORIGINAL ICON INSIDE THE GLASS TILE. " +
+                        "MONO USES ONE COLOR: THE THEME TINT, OR THE THEME TEXT COLOR FOR ORIGINAL.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                if (glassPerformance) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "PERFORMANCE MODE USES A FLAT GLASS TILE. FROST AND SHINE COME BACK WHEN CLEAR.",
+                        color = palette.accentCoral,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+
+                if (apps.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    FieldLabel("PER-APP OVERRIDE // TAP TO CHANGE")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        apps.forEach { app ->
+                            val key = app.packageName + "/" + app.activityName
+                            val mode = GlassIconOverrides.clean(state.design.glassIconOverrides[key])
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                val icon = rememberAppIcon(app)
+                                val iconShape = rememberIconShape()
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(iconShape)
+                                        .background(palette.surfacePrimary.copy(alpha = 0.5f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (icon != null) {
+                                        Image(
+                                            bitmap = icon,
+                                            contentDescription = app.label,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = app.label.take(1).uppercase(),
+                                            color = palette.textOnLight,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = app.label,
+                                    color = palette.textOnDark,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                PillChip(label = GlassIconOverrides.label(mode), selected = mode != GlassIconOverrides.DEFAULT) {
+                                    viewModel.setGlassIconOverride(key, GlassIconOverrides.next(mode))
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             SectionLabel("WALLPAPER")

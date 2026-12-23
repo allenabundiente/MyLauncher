@@ -76,6 +76,57 @@ object IconShapes {
     fun clean(raw: String): String = raw.lowercase().takeIf { it in ALL } ?: ROUND
 }
 
+/** Optional glass icon tile: which adaptive layer goes on the frosted tile. */
+object GlassIconLayers {
+    const val MONO = "mono"
+    const val FOREGROUND = "foreground"
+
+    val ALL: List<String> = listOf(MONO, FOREGROUND)
+
+    fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: MONO
+
+    fun label(id: String): String = when (clean(id)) {
+        FOREGROUND -> "FOREGROUND"
+        else -> "MONO"
+    }
+}
+
+/** Color of the layer on the glass icon tile. */
+object GlassIconColors {
+    const val ORIGINAL = "original"
+    const val TINT = "tint"
+
+    val ALL: List<String> = listOf(ORIGINAL, TINT)
+
+    fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: ORIGINAL
+
+    fun label(id: String): String = if (clean(id) == TINT) "THEME TINT" else "ORIGINAL"
+}
+
+/** Per-app glass icon override. DEFAULT follows the global choice. */
+object GlassIconOverrides {
+    const val DEFAULT = "default"
+    const val OFF = "off"
+    const val MONO = "mono"
+    const val FOREGROUND = "foreground"
+
+    val ALL: List<String> = listOf(DEFAULT, OFF, MONO, FOREGROUND)
+
+    fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: DEFAULT
+
+    fun label(id: String): String = when (clean(id)) {
+        OFF -> "OFF"
+        MONO -> "GLASS MONO"
+        FOREGROUND -> "GLASS FOREGROUND"
+        else -> "DEFAULT"
+    }
+
+    fun next(id: String): String {
+        val all = ALL
+        return all[(all.indexOf(clean(id)) + 1) % all.size]
+    }
+}
+
 /** Layout style of the APP INDEX screen. */
 object AppIndexLayouts {
     const val GRID = "grid"
@@ -120,6 +171,12 @@ data class RigelDesign(
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
     val appIndexLayout: String = AppIndexLayouts.GRID,
     val appIndexShowIcons: Boolean = true,
+    /** Optional glass icon tiles. Off by default. */
+    val glassIcons: Boolean = false,
+    val glassIconLayer: String = GlassIconLayers.MONO,
+    val glassIconColor: String = GlassIconColors.ORIGINAL,
+    /** Key: "package/activity". Value: one of [GlassIconOverrides]. Missing keys follow the global choice. */
+    val glassIconOverrides: Map<String, String> = emptyMap(),
     val hideTitles: Boolean = false,
     val hideSubtitles: Boolean = false,
     val hideControllerHelp: Boolean = false,

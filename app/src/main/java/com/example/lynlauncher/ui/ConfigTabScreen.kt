@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,8 @@ import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.EffectPresets
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.GameIntroColors
+import com.example.lynlauncher.plugin.GameIntroEffects
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
@@ -108,6 +111,7 @@ fun ConfigTabScreen(
     onImportPack: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onPickIntroVideo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -279,6 +283,111 @@ fun ConfigTabScreen(
                     range = 0f..2f,
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setShadowScale,
+                )
+            }
+
+            SectionLabel("GAME INTRO")
+
+            val gameIntro = state.gameIntro
+            ConfigCard {
+                CleanToggle(
+                    title = "STARTUP ANIMATION",
+                    description = "Play a short intro with the app logo each time GAME mode opens.",
+                    checked = gameIntro.enabled,
+                    onChange = viewModel::setIntroEnabled,
+                )
+                Spacer(Modifier.height(8.dp))
+                GameIntroPreview(
+                    intro = gameIntro,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+
+                FieldLabel("EFFECT")
+                ChipRow {
+                    GameIntroEffects.ALL.forEach { effect ->
+                        PillChip(
+                            label = GameIntroEffects.label(effect),
+                            selected = GameIntroEffects.clean(gameIntro.effect) == effect,
+                        ) { viewModel.setIntroEffect(effect) }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+
+                FieldLabel("COLOR // ${ThemeProfiles.hex(gameIntro.color)}")
+                ChipRow {
+                    GameIntroColors.ALL.forEach { color ->
+                        IntroColorSwatch(
+                            color = color,
+                            selected = ThemeProfiles.hex(color) == ThemeProfiles.hex(gameIntro.color),
+                        ) { viewModel.setIntroColor(color) }
+                    }
+                }
+                ConfigSlider(
+                    label = "SPEED",
+                    value = gameIntro.speed,
+                    range = 0.5f..2f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setIntroSpeed,
+                )
+                ConfigSlider(
+                    label = "ANGLE",
+                    value = gameIntro.angleDeg,
+                    range = 0f..360f,
+                    format = { "${it.roundToInt()} DEG" },
+                    onCommit = viewModel::setIntroAngle,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "SPEED AND ANGLE CHANGE THE BUILT-IN LOGO ANIMATION. " +
+                        "COLOR TINTS ITS PATTERN AND BORDER. ANY KEY OR TAP SKIPS THE INTRO.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                FieldLabel("CUSTOM VIDEO // 4 SEC MAX")
+                Text(
+                    text = if (gameIntro.videoPath != null) {
+                        "CUSTOM VIDEO SET. IT REPLACES THE BUILT-IN ANIMATION EACH TIME GAME MODE OPENS."
+                    } else {
+                        "NO VIDEO. THE BUILT-IN LOGO ANIMATION PLAYS. A CUSTOM VIDEO REPLACES IT."
+                    },
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillButton(
+                        label = if (gameIntro.videoPath == null) "PICK VIDEO" else "CHANGE VIDEO",
+                        bg = palette.accentCoral,
+                        fg = palette.bg,
+                        onClick = onPickIntroVideo,
+                    )
+                    if (gameIntro.videoPath != null) {
+                        PillButton(
+                            label = "REMOVE VIDEO",
+                            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                            fg = palette.textOnDark,
+                            onClick = viewModel::removeIntroVideo,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "PICK A VIDEO UP TO 4 SECONDS. THE LAUNCHER KEEPS A COPY ON THIS PHONE. " +
+                        "THE INTRO SETTINGS GO IN THE BACKUP. THE VIDEO STAYS ON THIS PHONE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
                 )
             }
 
@@ -636,7 +745,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "RESET TO DEFAULTS",
-                description = "Remove imported packs, folder edits, wallpaper, design changes and sound settings. Art stays.",
+                description = "Remove imported packs, folder edits, wallpaper, design changes, intro video and sound settings. Art stays.",
                 actionLabel = "RESET",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = { confirmReset = true },
@@ -657,7 +766,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "EXPORT BACKUP",
-                description = "Saves packs, folders, design and sound settings to one JSON file. Art images stay on this phone.",
+                description = "Saves packs, folders, design, intro settings and sound settings to one JSON file. Art images and the intro video stay on this phone.",
                 actionLabel = "EXPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onExportBackup,
@@ -1174,6 +1283,34 @@ private fun RoleColorValue(label: String, color: Color, modifier: Modifier = Mod
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IntroColorSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalLynPalette.current
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(shape)
+            .background(color)
+            .then(if (selected) Modifier.border(2.dp, palette.textOnDark, shape) else Modifier)
+            .semantics {
+                contentDescription = "Intro color"
+                this.selected = selected
+            }
+            .clickable(onClickLabel = "Use intro color") { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(palette.bg.copy(alpha = 0.45f)),
             )
         }
     }

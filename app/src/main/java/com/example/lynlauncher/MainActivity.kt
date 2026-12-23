@@ -87,6 +87,9 @@ private fun LynTerminal(
     val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launcherViewModel.onWallpaperPicked(uri)
     }
+    val pickIntroVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) launcherViewModel.onIntroVideoPicked(uri)
+    }
     val exportBackup = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -108,6 +111,10 @@ private fun LynTerminal(
     val openWallpaperPicker: () -> Unit = {
         feedback.dockTap()
         pickWallpaper.launch(arrayOf("image/*"))
+    }
+    val openIntroVideoPicker: () -> Unit = {
+        feedback.dockTap()
+        pickIntroVideo.launch(arrayOf("video/*"))
     }
     val openBackupExport: () -> Unit = {
         feedback.dockTap()
@@ -169,6 +176,7 @@ private fun LynTerminal(
                 onImportPack = openPackPicker,
                 onExportBackup = openBackupExport,
                 onImportBackup = openBackupImport,
+                onPickIntroVideo = openIntroVideoPicker,
             )
         }
     }

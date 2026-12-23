@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,6 +81,7 @@ import androidx.compose.ui.zIndex
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.LynGameIntro
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -104,6 +106,7 @@ private val ArcadeGreenInk = Color(0xFF1A2410)
 @Composable
 fun GameTabScreen(
     apps: List<AppEntry>,
+    intro: LynGameIntro = LynGameIntro(),
     onLaunchApp: (AppEntry) -> Unit,
     onGoHome: () -> Unit,
     onSelectTab: (LynTab) -> Unit,
@@ -122,6 +125,9 @@ fun GameTabScreen(
     val prompts = LocalControllerPrompts.current
     val density = LocalDensity.current
 
+    // The intro plays each time GAME mode opens. Any key or tap skips it.
+    var showIntro by remember { mutableStateOf(intro.enabled) }
+    BackHandler(enabled = showIntro) { showIntro = false }
     var showAll by rememberSaveable { mutableStateOf(false) }
     val listed = remember(apps, showAll) { if (showAll) apps else apps.filter { it.isGame } }
     val showAddCard = !showAll
@@ -235,6 +241,10 @@ fun GameTabScreen(
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (showIntro) {
+                        showIntro = false
+                        return@onPreviewKeyEvent true
+                    }
                     val code = event.nativeKeyEvent.keyCode
                     val repeat = event.nativeKeyEvent.repeatCount
                     when (code) {
@@ -294,6 +304,12 @@ fun GameTabScreen(
                 .pointerInteropFilter { event ->
                     if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK) {
                         return@pointerInteropFilter false
+                    }
+                    if (showIntro) {
+                        if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            showIntro = false
+                        }
+                        return@pointerInteropFilter true
                     }
                     if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_DOWN) {
                         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
@@ -481,6 +497,19 @@ fun GameTabScreen(
                     }
                 }
             }
+        }
+
+        if (showIntro) {
+            val windowShape = RoundedCornerShape(if (maxWidth >= 600.dp) 30.dp else 26.dp)
+            GameModeIntro(
+                intro = intro,
+                palette = palette,
+                onDone = { showIntro = false },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(30f)
+                    .clip(windowShape),
+            )
         }
     }
 

@@ -23,6 +23,8 @@ import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.EffectPresets
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.GameIntroColors
+import com.example.lynlauncher.plugin.GameIntroEffects
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
@@ -34,6 +36,7 @@ import com.example.lynlauncher.plugin.LoadedPacks
 import com.example.lynlauncher.plugin.PackFileStatus
 import com.example.lynlauncher.plugin.PackFiles
 import com.example.lynlauncher.plugin.LynDesign
+import com.example.lynlauncher.plugin.LynGameIntro
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
@@ -75,6 +78,7 @@ data class LauncherUiState(
     val wallpaperVersion: Int = 0,
     val soundVolume: Float = 0.65f,
     val hapticsEnabled: Boolean = true,
+    val gameIntro: LynGameIntro = LynGameIntro(),
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
     val message: String? = null,
@@ -111,6 +115,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
         val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
         val design = readDesign(loaded, customThemes)
+        val gameIntro = readGameIntro()
 
         feedback.applySoundPack(loaded.sound, haptics)
         feedback.setVolume(volume)
@@ -130,6 +135,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             wallpaperPath = wallpaperPath,
             soundVolume = volume,
             hapticsEnabled = haptics,
+            gameIntro = gameIntro,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
         )
@@ -595,6 +601,94 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(hapticsEnabled = enabled) }
     }
 
+    // ---- game mode intro ----
+
+    fun setIntroEnabled(on: Boolean) {
+        prefs.edit().putBoolean(KEY_INTRO_ENABLED, on).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(enabled = on),
+                message = if (on) "GAME INTRO: ON" else "GAME INTRO: OFF",
+            )
+        }
+    }
+
+    fun setIntroEffect(id: String) {
+        val clean = GameIntroEffects.clean(id)
+        prefs.edit().putString(KEY_INTRO_EFFECT, clean).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(effect = clean),
+                message = "INTRO EFFECT: ${GameIntroEffects.label(clean)}",
+            )
+        }
+    }
+
+    fun setIntroColor(color: Color) {
+        val hex = ThemeProfiles.hex(color)
+        prefs.edit().putString(KEY_INTRO_COLOR, hex).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(color = color),
+                message = "INTRO COLOR: $hex",
+            )
+        }
+    }
+
+    fun setIntroSpeed(value: Float) {
+        val clean = ValueClamp.introSpeed(value)
+        prefs.edit().putFloat(KEY_INTRO_SPEED, clean).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(speed = clean),
+                message = "INTRO SPEED: ${(clean * 100).toInt()}%",
+            )
+        }
+    }
+
+    fun setIntroAngle(value: Float) {
+        val clean = ValueClamp.introAngle(value)
+        prefs.edit().putFloat(KEY_INTRO_ANGLE, clean).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(angleDeg = clean),
+                message = "INTRO ANGLE: ${clean.toInt()} DEG",
+            )
+        }
+    }
+
+    /** Copies a picked video into app storage. Only videos up to 4 seconds are accepted. */
+    fun onIntroVideoPicked(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { ArtStorage.saveIntroVideo(appContext, uri) }
+            val path = result.path
+            if (path == null) {
+                _uiState.update { it.copy(message = "VIDEO NOT SAVED: ${result.error ?: "UNKNOWN ERROR"}") }
+                return@launch
+            }
+            val old = _uiState.value.gameIntro.videoPath
+            if (old != null && old != path) ArtStorage.delete(appContext, old)
+            prefs.edit().putString(KEY_INTRO_VIDEO, path).apply()
+            _uiState.update {
+                it.copy(
+                    gameIntro = it.gameIntro.copy(videoPath = path),
+                    message = "INTRO VIDEO SAVED",
+                )
+            }
+        }
+    }
+
+    fun removeIntroVideo() {
+        ArtStorage.delete(appContext, _uiState.value.gameIntro.videoPath)
+        prefs.edit().remove(KEY_INTRO_VIDEO).apply()
+        _uiState.update {
+            it.copy(
+                gameIntro = it.gameIntro.copy(videoPath = null),
+                message = "INTRO VIDEO REMOVED",
+            )
+        }
+    }
+
     // ---- packs and folders ----
 
     /** Imports a JSON pack or a zip of packs, then reloads theme, layout and sound. */
@@ -632,6 +726,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             withContext(Dispatchers.IO) { loader.resetAll() }
             ArtStorage.delete(appContext, prefs.getString(KEY_WALLPAPER, null))
+            ArtStorage.delete(appContext, _uiState.value.gameIntro.videoPath)
             _uiState.value.heroArts.values.forEach { path -> ArtStorage.delete(appContext, path) }
             prefs.edit()
                 .remove(KEY_PRESET)
@@ -668,6 +763,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_THEMES)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
+                .remove(KEY_INTRO_ENABLED)
+                .remove(KEY_INTRO_EFFECT)
+                .remove(KEY_INTRO_COLOR)
+                .remove(KEY_INTRO_SPEED)
+                .remove(KEY_INTRO_ANGLE)
+                .remove(KEY_INTRO_VIDEO)
                 .apply()
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
@@ -685,6 +786,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     customThemes = emptyList(),
                     soundVolume = loaded.sound.globalVolume,
                     hapticsEnabled = true,
+                    gameIntro = LynGameIntro(),
                 )
             }
             publish(loaded, readDesign(loaded), message = "RESET TO DEFAULTS", status = status)
@@ -988,6 +1090,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
+                    val intro = state.gameIntro
+                    root.put(
+                        "gameIntro",
+                        JSONObject()
+                            .put("enabled", intro.enabled)
+                            .put("effect", intro.effect)
+                            .put("color", ThemeProfiles.hex(intro.color))
+                            .put("speed", intro.speed.toDouble())
+                            .put("angleDeg", intro.angleDeg.toDouble()),
+                    )
                     val text = loader.exportBackup(root)
                     val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
                     out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -1154,6 +1266,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             current.appOverrides
         }
+        val introObj = settings.optJSONObject("gameIntro")
+        val gameIntro = if (introObj != null) {
+            val cur = current.gameIntro
+            val enabled = introObj.optBoolean("enabled", cur.enabled)
+            val effect = GameIntroEffects.clean(introObj.optString("effect", cur.effect))
+            val color = ThemeProfiles.parseColor(introObj.optString("color", "")) ?: cur.color
+            val speed = introObj.optDouble("speed", Double.NaN).takeIf { it.isFinite() }
+                ?.let { ValueClamp.introSpeed(it.toFloat()) } ?: cur.speed
+            val angle = introObj.optDouble("angleDeg", Double.NaN).takeIf { it.isFinite() }
+                ?.let { ValueClamp.introAngle(it.toFloat()) } ?: cur.angleDeg
+            // The video file stays on this phone. Import keeps the local video if one exists.
+            val video = cur.videoPath?.takeIf { File(it).isFile }
+            prefsEdit.putBoolean(KEY_INTRO_ENABLED, enabled)
+            prefsEdit.putString(KEY_INTRO_EFFECT, effect)
+            prefsEdit.putString(KEY_INTRO_COLOR, ThemeProfiles.hex(color))
+            prefsEdit.putFloat(KEY_INTRO_SPEED, speed)
+            prefsEdit.putFloat(KEY_INTRO_ANGLE, angle)
+            LynGameIntro(
+                enabled = enabled,
+                effect = effect,
+                color = color,
+                speed = speed,
+                angleDeg = angle,
+                videoPath = video,
+            )
+        } else {
+            current.gameIntro
+        }
         prefsEdit.apply()
 
         _uiState.update {
@@ -1166,6 +1306,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 heroArts = heroArts,
                 artVersion = it.artVersion + 1,
                 appOverrides = appOverrides,
+                gameIntro = gameIntro,
             )
         }
     }
@@ -1197,6 +1338,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hideControllerHelp = prefs.getBoolean(KEY_CLEAN_HELP, false),
             hideStatusLabels = prefs.getBoolean(KEY_CLEAN_STATUS, false),
             hideAppNames = prefs.getBoolean(KEY_CLEAN_APP_NAMES, false),
+        )
+    }
+
+    private fun readGameIntro(): LynGameIntro {
+        val video = prefs.getString(KEY_INTRO_VIDEO, null)?.takeIf { File(it).isFile }
+        return LynGameIntro(
+            enabled = prefs.getBoolean(KEY_INTRO_ENABLED, true),
+            effect = GameIntroEffects.clean(prefs.getString(KEY_INTRO_EFFECT, null)),
+            color = ThemeProfiles.parseColor(prefs.getString(KEY_INTRO_COLOR, null)) ?: GameIntroColors.DEFAULT,
+            speed = ValueClamp.introSpeed(prefFloat(KEY_INTRO_SPEED, 1f)),
+            angleDeg = ValueClamp.introAngle(prefFloat(KEY_INTRO_ANGLE, 0f)),
+            videoPath = video,
         )
     }
 
@@ -1333,6 +1486,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
         const val KEY_GEO_DOCK = "geo_dock_mode"
+        const val KEY_INTRO_ENABLED = "game_intro_enabled"
+        const val KEY_INTRO_EFFECT = "game_intro_effect"
+        const val KEY_INTRO_COLOR = "game_intro_color"
+        const val KEY_INTRO_SPEED = "game_intro_speed"
+        const val KEY_INTRO_ANGLE = "game_intro_angle"
+        const val KEY_INTRO_VIDEO = "game_intro_video"
         const val MAX_BACKUP_INPUT_BYTES = 512 * 1024
     }
 }

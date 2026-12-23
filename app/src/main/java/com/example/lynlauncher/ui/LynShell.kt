@@ -71,6 +71,7 @@ fun LynShell(
     onImportPack: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onPickIntroVideo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -260,6 +261,7 @@ fun LynShell(
                                 onImportPack = onImportPack,
                                 onExportBackup = onExportBackup,
                                 onImportBackup = onImportBackup,
+                                onPickIntroVideo = onPickIntroVideo,
                                 onLaunchApp = launchApp,
                                 onAppLongPress = { appMenuTarget = it },
                                 onSelectTab = selectTab,
@@ -335,6 +337,7 @@ private fun TabContent(
     onImportPack: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onPickIntroVideo: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onSelectTab: (LynTab) -> Unit,
@@ -375,6 +378,7 @@ private fun TabContent(
         LynTab.SYS -> SystemTabScreen()
         LynTab.GAME -> GameTabScreen(
             apps = apps,
+            intro = launcherState.gameIntro,
             onLaunchApp = onLaunchApp,
             onAppLongPress = onAppLongPress,
             onSetGame = { app, isGame ->
@@ -395,6 +399,7 @@ private fun TabContent(
             onImportPack = onImportPack,
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
+            onPickIntroVideo = onPickIntroVideo,
         )
     }
 }

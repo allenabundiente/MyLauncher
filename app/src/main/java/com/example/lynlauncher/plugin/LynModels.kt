@@ -151,6 +151,55 @@ object AppIndexLayouts {
     }
 }
 
+/** Effect patterns for the GAME mode startup animation. */
+object GameIntroEffects {
+    const val DOTS = "dots"
+    const val HONEYCOMB = "honeycomb"
+    const val RINGS = "rings"
+    const val STRIPES = "stripes"
+
+    val ALL: List<String> = listOf(DOTS, HONEYCOMB, RINGS, STRIPES)
+
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        return if (value in ALL) value else DOTS
+    }
+
+    fun label(id: String): String = when (clean(id)) {
+        HONEYCOMB -> "HONEYCOMB"
+        RINGS -> "RINGS"
+        STRIPES -> "STRIPES"
+        else -> "DOTS"
+    }
+}
+
+/** Color choices for the GAME mode startup animation. */
+object GameIntroColors {
+    val ALL: List<Color> = listOf(
+        Color(0xFF8BE9FF),
+        Color(0xFFF5BE6B),
+        Color(0xFFE57E57),
+        Color(0xFFEC5E68),
+        Color(0xFFB4FF5C),
+        Color(0xFFB36BFF),
+        Color(0xFFFF8FD8),
+        Color(0xFFF4EFE4),
+    )
+
+    val DEFAULT: Color = Color(0xFF8BE9FF)
+}
+
+/** GAME mode startup animation settings. A custom video replaces the built-in logo animation. */
+@Immutable
+data class LynGameIntro(
+    val enabled: Boolean = true,
+    val effect: String = GameIntroEffects.DOTS,
+    val color: Color = GameIntroColors.DEFAULT,
+    val speed: Float = 1f,
+    val angleDeg: Float = 0f,
+    val videoPath: String? = null,
+)
+
 /** Cleaner screen toggles. Errors and permission messages are never hidden. */
 @Immutable
 data class LynClean(
@@ -316,4 +365,10 @@ object ValueClamp {
     fun shadowScale(raw: Float): Float = raw.coerceIn(0f, 2f)
     fun wallpaperStrength(raw: Float): Float = raw.coerceIn(0.15f, 1f)
     fun wallpaperStyle(raw: String): String = WallpaperStyles.clean(raw)
+    fun introSpeed(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(0.5f, 2f) else 1f
+    fun introAngle(raw: Float): Float {
+        if (!raw.isFinite()) return 0f
+        val wrapped = raw % 360f
+        return if (wrapped < 0f) wrapped + 360f else wrapped
+    }
 }

@@ -38,7 +38,9 @@ import kotlinx.coroutines.withContext
 
 // Small in-memory icon cache, so folder cards, the app grid and the game deck do not reload icons.
 private val iconCache = LruCache<String, ImageBitmap>(192)
+private val arcadeIconCache = LruCache<String, ImageBitmap>(96)
 private const val ICON_PX = 168
+private const val ARCADE_ICON_PX = 384
 
 /** What to draw on a glass tile. Null means show the plain app icon. */
 private data class GlassSpec(
@@ -124,6 +126,27 @@ fun rememberAppIcon(app: AppEntry): ImageBitmap? {
     return state.value
 }
 
+/** Large plain app icon for the GAME arcade deck carousel. */
+@Composable
+fun rememberArcadeIcon(app: AppEntry): ImageBitmap? {
+    val context = LocalContext.current
+    val appKey = app.packageName + "/" + app.activityName
+    val state = produceState<ImageBitmap?>(
+        initialValue = arcadeIconCache.get(appKey),
+        key1 = appKey,
+    ) {
+        val cached = arcadeIconCache.get(appKey)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val loaded = withContext(Dispatchers.IO) { loadIcon(context, app, null, ARCADE_ICON_PX) }
+        if (loaded != null) arcadeIconCache.put(appKey, loaded)
+        value = loaded
+    }
+    return state.value
+}
+
 /** Mask shape for app icons, chosen in CONFIG. */
 @Composable
 fun rememberIconShape(): Shape {
@@ -137,7 +160,12 @@ fun rememberIconShape(): Shape {
     }
 }
 
-private fun loadIcon(context: Context, app: AppEntry, glass: GlassSpec?): ImageBitmap? = runCatching {
+private fun loadIcon(
+    context: Context,
+    app: AppEntry,
+    glass: GlassSpec?,
+    sizePx: Int = ICON_PX,
+): ImageBitmap? = runCatching {
     val pm = context.packageManager
     val drawable = runCatching {
         @Suppress("DEPRECATION")
@@ -149,7 +177,7 @@ private fun loadIcon(context: Context, app: AppEntry, glass: GlassSpec?): ImageB
         pm.defaultActivityIcon
     }
     val bitmap = if (glass == null) {
-        drawable.toBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        drawable.toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     } else {
         compositeGlassIcon(drawable, glass)
     }

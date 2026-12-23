@@ -861,8 +861,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             existing.copy(hidden = false, name = null)
         }
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null) next.remove(key) else next[key] = updated
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
         saveAppOverrides(next, message = if (hidden) "APP HIDDEN" else "APP SHOWN")
+    }
+
+    /** Adds an app to the GAME arcade deck by hand, or removes the hand mark. */
+    fun setAppGame(packageName: String, activityName: String, isGame: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (isGame && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = existing.copy(game = isGame)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (isGame) "ADDED TO GAMES" else "REMOVED FROM GAMES")
+    }
+
+    /** Marks or unmarks an app as a favorite in the GAME arcade deck. */
+    fun setAppFavorite(packageName: String, activityName: String, favorite: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (favorite && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = existing.copy(favorite = favorite)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (favorite) "FAVORITE ADDED" else "FAVORITE REMOVED")
     }
 
     /** Sets a custom label. A blank or null label removes the custom name and shows the real app name. */
@@ -878,7 +922,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val label = AppOverrides.sanitizeLabel(rawLabel)
         val updated = existing.copy(label = label)
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null && updated.name == null) {
+        if (!updated.hidden && updated.label == null && updated.name == null && !updated.game && !updated.favorite) {
             next.remove(key)
         } else {
             next[key] = updated

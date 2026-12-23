@@ -93,8 +93,11 @@ fun RigelShell(
             val override = overrides[AppOverrides.key(app.packageName, app.activityName)]
             when {
                 override?.hidden == true -> null
-                override?.label != null -> app.copy(label = override.label)
-                else -> app
+                else -> app.copy(
+                    label = override?.label ?: app.label,
+                    isGame = app.isGame || override?.game == true,
+                    favorite = override?.favorite == true,
+                )
             }
         }
     }
@@ -374,6 +377,12 @@ private fun TabContent(
             apps = apps,
             onLaunchApp = onLaunchApp,
             onAppLongPress = onAppLongPress,
+            onSetGame = { app, isGame ->
+                launcherViewModel.setAppGame(app.packageName, app.activityName, isGame)
+            },
+            onSetFavorite = { app, favorite ->
+                launcherViewModel.setAppFavorite(app.packageName, app.activityName, favorite)
+            },
             onGoHome = { onSelectTab(RigelTab.HOME) },
             onSelectTab = onSelectTab,
         )

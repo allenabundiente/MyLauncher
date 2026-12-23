@@ -7,52 +7,64 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -60,48 +72,70 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.feedback.LocalRigelFeedback
+import com.example.rigellauncher.plugin.AppOverrides
 import com.example.rigellauncher.theme.LocalRigelClean
+import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/** Bright accent colors from the reference arcade deck. */
+private val ArcadeCyan = Color(0xFF8BE9FF)
+private val ArcadeGreen = Color(0xFFB4FF5C)
+private val ArcadeGreenInk = Color(0xFF1A2410)
 
 /**
- * GAME mode deck.
- * Shows game apps in a big arcade grid with a focus ring.
- * Controller: D-pad or left stick moves, A launches, B or BACK goes HOME, L1/R1 change tabs, X switches GAMES/ALL.
- * Touch: tap a tile to launch it.
+ * GAME mode arcade deck.
+ * A cover-flow carousel of large rounded app icons: the center tile is big, the side tiles
+ * shrink, tilt back and fade. The selected app shows its name in a pill under the icon.
+ * The last card, ADD MORE GAMES, opens a picker for apps Android does not mark as games.
+ * Controller: D-pad or stick moves, A launches, X changes view (GAMES/ALL), Y toggles favorite,
+ * B or BACK goes HOME, L1/R1 change tabs. Touch: swipe the deck, tap a tile to launch it.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun GameTabScreen(
     apps: List<AppEntry>,
     onLaunchApp: (AppEntry) -> Unit,
     onGoHome: () -> Unit,
     onSelectTab: (RigelTab) -> Unit,
+    onSetGame: (AppEntry, Boolean) -> Unit = { _, _ -> },
+    onSetFavorite: (AppEntry, Boolean) -> Unit = { _, _ -> },
     onAppLongPress: (AppEntry) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
     val clean = LocalRigelClean.current
+    val effects = LocalRigelEffects.current
     val geometry = LocalRigelGeometry.current
-    val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
-    val iconShape = rememberIconShape()
     val feedback = LocalRigelFeedback.current
     val context = LocalContext.current
     val prompts = LocalControllerPrompts.current
+    val density = LocalDensity.current
 
     var showAll by rememberSaveable { mutableStateOf(false) }
     val listed = remember(apps, showAll) { if (showAll) apps else apps.filter { it.isGame } }
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    val showAddCard = !showAll
+    val deckCount = listed.size + if (showAddCard) 1 else 0
+    var addDialog by remember { mutableStateOf(false) }
     var lastInput by remember { mutableStateOf("WAITING FOR INPUT") }
     val gamepads = remember { mutableStateListOf<String>() }
     val focusRequester = remember { FocusRequester() }
-    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val snap = rememberSnapFlingBehavior(lazyListState = listState)
+    val scope = rememberCoroutineScope()
     val lastStickAt = remember { mutableLongStateOf(0L) }
+    val addKey = "__add_more_games__"
+    val addables = remember(apps) { apps.filter { !it.isGame } }
 
     val inputManager = remember(context) {
         context.getSystemService(Context.INPUT_SERVICE) as? InputManager
@@ -134,34 +168,66 @@ fun GameTabScreen(
         runCatching { focusRequester.requestFocus() }
     }
 
-    val safeIndex = selectedIndex.coerceIn(0, (listed.lastIndex).coerceAtLeast(0))
-    LaunchedEffect(listed.size) {
-        if (selectedIndex > listed.lastIndex) selectedIndex = listed.lastIndex.coerceAtLeast(0)
+    val centeredIndex by remember(deckCount) {
+        derivedStateOf {
+            if (deckCount == 0) {
+                0
+            } else {
+                val info = listState.layoutInfo
+                val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                info.visibleItemsInfo
+                    .minByOrNull { abs(it.offset + it.size / 2f - center) }
+                    ?.index ?: 0
+            }
+        }
     }
-    LaunchedEffect(safeIndex, listed.size) {
-        if (listed.isNotEmpty()) runCatching { gridState.animateScrollToItem(safeIndex) }
+    val safeIndex = centeredIndex.coerceIn(0, (deckCount - 1).coerceAtLeast(0))
+
+    LaunchedEffect(showAll) {
+        runCatching { listState.scrollToItem(0) }
+    }
+    LaunchedEffect(deckCount) {
+        if (deckCount == 0) return@LaunchedEffect
+        if (safeIndex > deckCount - 1) {
+            runCatching { listState.animateScrollToItem(deckCount - 1) }
+        }
+    }
+
+    fun moveSelection(delta: Int) {
+        if (deckCount <= 0) return
+        val target = (safeIndex + delta).coerceIn(0, deckCount - 1)
+        if (target != safeIndex) {
+            scope.launch { runCatching { listState.animateScrollToItem(target) } }
+        }
+    }
+
+    fun launchAt(index: Int) {
+        if (showAddCard && index == listed.size) {
+            addDialog = true
+            return
+        }
+        val app = listed.getOrNull(index) ?: return
+        feedback?.mediaButton()
+        onLaunchApp(app)
+    }
+
+    fun toggleFavoriteAt(index: Int) {
+        val app = listed.getOrNull(index) ?: return
+        feedback?.dockTap()
+        onSetFavorite(app, !app.favorite)
+    }
+
+    fun cycleTab(delta: Int) {
+        val entries = RigelTab.entries
+        val current = entries.indexOf(RigelTab.GAME).coerceAtLeast(0)
+        onSelectTab(entries[(current + delta + entries.size) % entries.size])
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val cols = (maxWidth / 132.dp).toInt().coerceIn(2, 6)
-
-        fun moveSelection(delta: Int) {
-            if (listed.isEmpty()) return
-            selectedIndex = (safeIndex + delta).coerceIn(0, listed.lastIndex)
-        }
-
-        fun launchSelected() {
-            listed.getOrNull(safeIndex)?.let { app ->
-                feedback?.mediaButton()
-                onLaunchApp(app)
-            }
-        }
-
-        fun cycleTab(delta: Int) {
-            val entries = RigelTab.entries
-            val current = entries.indexOf(RigelTab.GAME).coerceAtLeast(0)
-            onSelectTab(entries[(current + delta + entries.size) % entries.size])
-        }
+        val spacing = 6.dp
+        val tileSize = (maxWidth * 0.34f).coerceIn(150.dp, 320.dp)
+        val side = ((maxWidth - tileSize) / 2f).coerceAtLeast(0.dp)
+        val stepPx = with(density) { (tileSize + spacing).toPx() }
 
         Column(
             modifier = Modifier
@@ -172,23 +238,17 @@ fun GameTabScreen(
                     val code = event.nativeKeyEvent.keyCode
                     val repeat = event.nativeKeyEvent.repeatCount
                     when (code) {
-                        KeyEvent.KEYCODE_DPAD_UP -> {
-                            moveSelection(-cols); lastInput = "PAD: D-PAD UP"; true
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> {
+                            moveSelection(-1); lastInput = "PAD: D-PAD"; true
                         }
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            moveSelection(cols); lastInput = "PAD: D-PAD DOWN"; true
-                        }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            moveSelection(-1); lastInput = "PAD: D-PAD LEFT"; true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            moveSelection(1); lastInput = "PAD: D-PAD RIGHT"; true
+                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            moveSelection(1); lastInput = "PAD: D-PAD"; true
                         }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_BUTTON_A -> {
                             if (repeat == 0) {
                                 lastInput = "PAD: A / OK"
-                                launchSelected()
+                                launchAt(safeIndex)
                             }
                             true
                         }
@@ -218,7 +278,13 @@ fun GameTabScreen(
                             if (repeat == 0) {
                                 lastInput = "PAD: X"
                                 showAll = !showAll
-                                selectedIndex = 0
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_BUTTON_Y -> {
+                            if (repeat == 0) {
+                                lastInput = "PAD: Y"
+                                toggleFavoriteAt(safeIndex)
                             }
                             true
                         }
@@ -231,18 +297,10 @@ fun GameTabScreen(
                     }
                     if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_DOWN) {
                         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-                        val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
                         val x = if (hatX != 0f) hatX else event.getAxisValue(MotionEvent.AXIS_X)
-                        val y = if (hatY != 0f) hatY else event.getAxisValue(MotionEvent.AXIS_Y)
                         val now = SystemClock.uptimeMillis()
                         if (now - lastStickAt.longValue > 170L) {
                             when {
-                                y < -0.6f -> {
-                                    moveSelection(-cols); lastInput = "PAD: STICK UP"; lastStickAt.longValue = now
-                                }
-                                y > 0.6f -> {
-                                    moveSelection(cols); lastInput = "PAD: STICK DOWN"; lastStickAt.longValue = now
-                                }
                                 x < -0.6f -> {
                                     moveSelection(-1); lastInput = "PAD: STICK LEFT"; lastStickAt.longValue = now
                                 }
@@ -256,11 +314,10 @@ fun GameTabScreen(
                 }
                 .focusable()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val showHeader = !clean.hideTitles || !clean.hideSubtitles
-            val showPadChip = !clean.hideStatusLabels
-            if (showHeader || showPadChip) {
+            if (showHeader || !clean.hideStatusLabels) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -280,7 +337,7 @@ fun GameTabScreen(
                             }
                             if (!clean.hideSubtitles) {
                                 Text(
-                                    text = "GAME MODE",
+                                    text = if (showAll) "ALL APPS" else "GAME MODE · ${listed.size.toString().padStart(2, '0')} GAMES",
                                     color = palette.accentAmber,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -289,159 +346,492 @@ fun GameTabScreen(
                                 )
                             }
                         }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    val padConnected = gamepads.isNotEmpty()
-                    if (showPadChip) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background((if (padConnected) palette.accentAmber else palette.surfaceSecondary).copy(alpha = 0.18f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = if (padConnected) "PAD CONNECTED" else "NO PAD · TOUCH OK",
-                                color = if (padConnected) palette.accentAmber else palette.surfaceSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                letterSpacing = 0.8.sp,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!clean.hideStatusLabels) {
+                            val padConnected = gamepads.isNotEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        (if (padConnected) palette.accentAmber else palette.surfaceSecondary)
+                                            .copy(alpha = 0.18f),
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = if (padConnected) "PAD CONNECTED" else "NO PAD · TOUCH OK",
+                                    color = if (padConnected) palette.accentAmber else palette.surfaceSecondary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.6.sp,
+                                )
+                            }
+                        }
+                        ModeChip("GAMES", selected = !showAll) { showAll = false }
+                        ModeChip("ALL", selected = showAll) { showAll = true }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (deckCount == 0) {
+                    Text(
+                        text = "NO APPS FOUND",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    LazyRow(
+                        state = listState,
+                        flingBehavior = snap,
+                        contentPadding = PaddingValues(horizontal = side),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(
+                            items = listed,
+                            key = { _, app -> AppOverrides.key(app.packageName, app.activityName) },
+                        ) { index, app ->
+                            val itemKey = AppOverrides.key(app.packageName, app.activityName)
+                            val normalized = arcadeOffsetFraction(listState, itemKey, stepPx)
+                            ArcadeTile(
+                                app = app,
+                                normalized = normalized,
+                                selected = index == safeIndex,
+                                tileSize = tileSize,
+                                onClick = {
+                                    launchAt(index)
+                                },
+                                onLongClick = { onAppLongPress(app) },
+                                onToggleFavorite = {
+                                    feedback?.dockTap()
+                                    onSetFavorite(app, !app.favorite)
+                                },
                             )
+                        }
+                        if (showAddCard) {
+                            item(key = addKey) {
+                                val normalized = arcadeOffsetFraction(listState, addKey, stepPx)
+                                ArcadeAddTile(
+                                    normalized = normalized,
+                                    selected = safeIndex == listed.size,
+                                    tileSize = tileSize,
+                                    onClick = { addDialog = true },
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glass(palette.surfaceContrast, RoundedCornerShape(radius))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Row(
+            if (!clean.hideStatusLabels && deckCount > 1) {
+                Box(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        if (!clean.hideStatusLabels) {
-                            Text(
-                                text = "CONTROLLER",
-                                color = palette.accentAmber,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                letterSpacing = 1.sp,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                        }
+                    PageDots(count = deckCount, current = safeIndex)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                if (!clean.hideControllerHelp) {
+                    ArcadeHints(family = prompts.resolvedFamily, style = prompts.style)
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (!clean.hideStatusLabels) {
+                    Column(
+                        modifier = Modifier.padding(start = 10.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
                         Text(
                             text = if (gamepads.isEmpty()) "PLUG IN A GAMEPAD OR USE TOUCH" else gamepads.joinToString(" / ").take(34),
                             color = palette.textOnDark,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!clean.hideStatusLabels) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "LAST INPUT // $lastInput",
-                                color = palette.surfaceSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
-                                letterSpacing = 0.5.sp,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ModeChip("GAMES", selected = !showAll) { showAll = false; selectedIndex = 0 }
-                        ModeChip("ALL", selected = showAll) { showAll = true; selectedIndex = 0 }
-                    }
-                }
-            }
-
-            if (listed.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .glass(palette.surfaceContrast, RoundedCornerShape(radius))
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "NO GAME APPS FOUND",
-                            color = palette.textOnDark,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            letterSpacing = 1.sp,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Games are apps that declare the game category. Tap ALL to show every app.",
+                            text = "LAST INPUT // $lastInput",
                             color = palette.surfaceSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            textAlign = TextAlign.Center,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.5.sp,
                         )
                     }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(cols),
-                    state = gridState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    itemsIndexed(
-                        items = listed,
-                        key = { _, app -> app.packageName + "/" + app.activityName },
-                    ) { index, app ->
-                        GameTile(
-                            app = app,
-                            index = index,
-                            selected = index == safeIndex,
-                            accent = when (index % 3) {
-                                0 -> palette.accentCoral
-                                1 -> palette.accentAmber
-                                else -> palette.accentRose
-                            },
-                            iconShape = iconShape,
-                            onClick = {
-                                selectedIndex = index
-                                runCatching { focusRequester.requestFocus() }
-                                feedback?.mediaButton()
-                                onLaunchApp(app)
-                            },
-                            onLongClick = { onAppLongPress(app) },
-                        )
-                    }
-                }
-            }
-
-            if (!clean.hideControllerHelp) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    PromptHintBar(
-                        hints = promptHints(prompts),
-                        family = prompts.resolvedFamily,
-                        style = prompts.style,
-                        modifier = Modifier.fillMaxWidth(),
-                        background = false,
-                    )
                 }
             }
         }
+    }
+
+    if (addDialog) {
+        AddGamesDialog(
+            candidates = addables,
+            onDismiss = { addDialog = false },
+            onAdd = { app ->
+                feedback?.mediaButton()
+                onSetGame(app, true)
+            },
+        )
+    }
+}
+
+/** Distance of one carousel item from the center, in item steps. 0 is the center item. */
+@Composable
+private fun arcadeOffsetFraction(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    key: Any,
+    stepPx: Float,
+): Float {
+    if (stepPx <= 0f) return 0f
+    val info = listState.layoutInfo
+    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+    val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return 0f
+    return (item.offset + item.size / 2f - center) / stepPx
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArcadeTile(
+    app: AppEntry,
+    normalized: Float,
+    selected: Boolean,
+    tileSize: Dp,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
+    val effects = LocalRigelEffects.current
+    val icon = rememberArcadeIcon(app)
+    val shape = RoundedCornerShape(percent = 24)
+    val scale = (1f - abs(normalized).coerceAtMost(1.8f) * 0.26f).coerceAtLeast(0.48f)
+    val alpha = (1f - abs(normalized).coerceAtMost(1.8f) * 0.30f).coerceAtLeast(0.35f)
+    val rotationY = -normalized.coerceIn(-1.6f, 1.6f) * 20f
+    val badgeSize = (tileSize * 0.17f).coerceIn(18.dp, 36.dp)
+
+    Box(
+        modifier = Modifier
+            .size(width = tileSize, height = tileSize + 46.dp)
+            .zIndex(if (selected) 2f else 1f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+                this.rotationY = rotationY
+                cameraDistance = 16f * density
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(tileSize)
+                    .then(
+                        if (effects.softShadows) {
+                            Modifier.shadow(
+                                elevation = if (selected) 18.dp else 10.dp,
+                                shape = shape,
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = 0.50f),
+                                spotColor = Color.Black.copy(alpha = 0.62f),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(shape)
+                    .background(palette.surfacePrimary)
+                    .border(
+                        width = 2.dp,
+                        color = if (selected) ArcadeCyan else Color.Black.copy(alpha = 0.55f),
+                        shape = shape,
+                    )
+                    .semantics {
+                        contentDescription = app.label
+                        this.selected = selected
+                    }
+                    .combinedClickable(
+                        onClickLabel = "Launch ${app.label}",
+                        onLongClickLabel = "App actions",
+                        onLongClick = onLongClick,
+                    ) { onClick() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(shape),
+                    )
+                } else {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        color = palette.textOnLight,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (tileSize.value * 0.34f).coerceIn(28f, 96f).sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = tileSize * 0.03f, bottom = tileSize * 0.03f)
+                        .size(badgeSize)
+                        .clip(CircleShape)
+                        .background(ArcadeGreen)
+                        .semantics { contentDescription = if (app.favorite) "Favorite" else "Not favorite" }
+                        .clickable(onClickLabel = "Toggle favorite") { onToggleFavorite() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (app.favorite) "★" else "☆",
+                        color = ArcadeGreenInk,
+                        fontSize = (badgeSize.value * 0.62f).sp,
+                        lineHeight = (badgeSize.value * 0.7f).sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (selected && !clean.hideAppNames) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.surfacePrimary)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = app.label,
+                        color = palette.textOnLight,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(30.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArcadeAddTile(
+    normalized: Float,
+    selected: Boolean,
+    tileSize: Dp,
+    onClick: () -> Unit,
+) {
+    val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
+    val effects = LocalRigelEffects.current
+    val shape = RoundedCornerShape(percent = 24)
+    val scale = (1f - abs(normalized).coerceAtMost(1.8f) * 0.26f).coerceAtLeast(0.48f)
+    val alpha = (1f - abs(normalized).coerceAtMost(1.8f) * 0.30f).coerceAtLeast(0.35f)
+    val rotationY = -normalized.coerceIn(-1.6f, 1.6f) * 20f
+
+    Box(
+        modifier = Modifier
+            .size(width = tileSize, height = tileSize + 46.dp)
+            .zIndex(if (selected) 2f else 1f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+                this.rotationY = rotationY
+                cameraDistance = 16f * density
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(tileSize)
+                    .then(
+                        if (effects.softShadows) {
+                            Modifier.shadow(
+                                elevation = if (selected) 18.dp else 10.dp,
+                                shape = shape,
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = 0.50f),
+                                spotColor = Color.Black.copy(alpha = 0.62f),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(shape)
+                    .background(palette.surfaceContrast.copy(alpha = 0.78f))
+                    .border(
+                        width = 2.dp,
+                        color = if (selected) ArcadeCyan else palette.surfaceSecondary.copy(alpha = 0.45f),
+                        shape = shape,
+                    )
+                    .semantics {
+                        contentDescription = "Add more games"
+                        this.selected = selected
+                    }
+                    .clickable(onClickLabel = "Add more games") { onClick() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "+",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (tileSize.value * 0.30f).coerceIn(30f, 90f).sp,
+                        lineHeight = (tileSize.value * 0.34f).coerceIn(34f, 100f).sp,
+                    )
+                    Text(
+                        text = "ADD MORE",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (selected && !clean.hideAppNames) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.surfacePrimary)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "ADD MORE GAMES",
+                        color = palette.textOnLight,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(30.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int) {
+    val palette = LocalRigelPalette.current
+    if (count <= 12) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(count) { i ->
+                Box(
+                    modifier = Modifier
+                        .size(if (i == current) 8.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (i == current) ArcadeCyan else palette.surfaceSecondary.copy(alpha = 0.45f)),
+                )
+            }
+        }
+    } else {
+        Text(
+            text = "${(current + 1).toString().padStart(2, '0')} / ${count.toString().padStart(2, '0')}",
+            color = palette.surfaceSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 1.sp,
+        )
+    }
+}
+
+@Composable
+private fun ArcadeHints(family: String, style: String) {
+    val palette = LocalRigelPalette.current
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArcadeHint(glyphAction = "confirm", family = family, style = style, label = "PLAY")
+        ArcadeHint(glyphAction = "toggle", family = family, style = style, label = "CHANGE VIEW")
+        ArcadeHint(keyLetter = "Y", family = family, style = style, label = "ADD TO FAVORITES")
+    }
+}
+
+@Composable
+private fun ArcadeHint(
+    label: String,
+    family: String,
+    style: String,
+    glyphAction: String? = null,
+    keyLetter: String? = null,
+) {
+    val palette = LocalRigelPalette.current
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (glyphAction != null) {
+            PromptGlyph(
+                family = family,
+                style = style,
+                action = glyphAction,
+                size = 21.dp,
+            )
+        }
+        if (keyLetter != null) {
+            Box(
+                modifier = Modifier
+                    .size(21.dp)
+                    .clip(CircleShape)
+                    .background(palette.surfacePrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = keyLetter,
+                    color = palette.textOnLight,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                )
+            }
+        }
+        Text(
+            text = label,
+            color = palette.surfaceSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
     }
 }
 
@@ -467,76 +857,109 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GameTile(
-    app: AppEntry,
-    index: Int,
-    selected: Boolean,
-    accent: Color,
-    iconShape: androidx.compose.ui.graphics.Shape,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit = {},
+private fun AddGamesDialog(
+    candidates: List<AppEntry>,
+    onDismiss: () -> Unit,
+    onAdd: (AppEntry) -> Unit,
 ) {
     val palette = LocalRigelPalette.current
-    val clean = LocalRigelClean.current
     val radius = LocalRigelGeometry.current.cardRadiusDp.dp
-    val icon = rememberAppIcon(app)
-    val shape = RoundedCornerShape(radius)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(palette.surfaceContrast, shape)
-            .then(if (selected) Modifier.border(2.dp, palette.accentCoral, shape) else Modifier)
-            .semantics {
-                contentDescription = app.label
-                this.selected = selected
-            }
-            .combinedClickable(
-                onClickLabel = "Launch ${app.label}",
-                onLongClickLabel = "App actions",
-                onLongClick = onLongClick,
-            ) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
         ) {
-            if (!clean.hideStatusLabels) {
-                Text(
-                    text = index.plus(1).toString().padStart(2, '0'),
-                    color = accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.8.sp,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ADD MORE GAMES",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Text(
+                        text = "PICK ANY APP TO SHOW IN THE ARCADE DECK.",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+                        .semantics { contentDescription = "Close" }
+                        .clickable(onClickLabel = "Close") { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CloseGlyph(tint = palette.textOnDark, iconSize = 13.dp)
+                }
             }
-            if (selected) {
+            Spacer(Modifier.height(10.dp))
+            if (candidates.isEmpty()) {
                 Text(
-                    text = "●",
-                    color = palette.accentCoral,
-                    fontSize = 9.sp,
+                    text = "ALL APPS ARE IN THE GAME DECK. TAP GAMES OR ALL TO CHANGE THE VIEW.",
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
                 )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    candidates.forEach { app ->
+                        AddGameRow(app = app, onAdd = { onAdd(app) })
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
+    val palette = LocalRigelPalette.current
+    val icon = rememberAppIcon(app)
+    val iconShape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = "Add ${app.label} to games") { onAdd() }
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(40.dp)
                 .clip(iconShape)
                 .background(palette.surfacePrimary),
             contentAlignment = Alignment.Center,
         ) {
-            val bitmap = icon
-            if (bitmap != null) {
-                androidx.compose.foundation.Image(
-                    bitmap = bitmap,
+            if (icon != null) {
+                Image(
+                    bitmap = icon,
                     contentDescription = app.label,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(iconShape),
                 )
             } else {
                 Text(
@@ -544,64 +967,45 @@ private fun GameTile(
                     color = palette.textOnLight,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
+                    fontSize = 16.sp,
                 )
             }
         }
-        if (!clean.hideAppNames) {
-            Spacer(Modifier.height(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = app.label,
                 color = palette.textOnDark,
-                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 0.6.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = app.packageName,
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!clean.hideControllerHelp) {
-            Spacer(Modifier.height(8.dp))
-            val prompts = LocalControllerPrompts.current
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (selected) palette.accentCoral else accent.copy(alpha = 0.18f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected && prompts.lastInput != com.example.rigellauncher.plugin.ControllerPromptInput.TOUCH) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PromptGlyph(
-                            family = prompts.resolvedFamily,
-                            style = prompts.style,
-                            action = "confirm",
-                            size = 13.dp,
-                        )
-                        Text(
-                            text = "LAUNCH",
-                            color = palette.bg,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 8.sp,
-                            letterSpacing = 0.8.sp,
-                        )
-                    }
-                } else {
-                    Text(
-                        text = if (selected) "TAP TO OPEN" else "PLAY",
-                        color = if (selected) palette.bg else accent,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp,
-                        letterSpacing = 0.8.sp,
-                    )
-                }
-            }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(palette.accentCoral)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "+ ADD",
+                color = palette.bg,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+            )
         }
-        Spacer(Modifier.height(2.dp))
     }
 }

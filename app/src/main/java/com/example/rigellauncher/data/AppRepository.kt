@@ -28,6 +28,7 @@ data class AppEntry(
     val packageName: String,
     val activityName: String,
     val isGame: Boolean = false,
+    val favorite: Boolean = false,
 )
 
 /**

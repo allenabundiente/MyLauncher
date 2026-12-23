@@ -2,11 +2,15 @@ package com.example.rigellauncher.plugin
 
 import org.json.JSONObject
 
-/** Local per-app icon choices: hidden from lists, custom label and the last shown name. */
+/** Local per-app icon choices: hidden from lists, custom label, game mark and favorite mark. */
 data class AppOverride(
     val hidden: Boolean = false,
     val label: String? = null,
     val name: String? = null,
+    /** True when the user added this app to the GAME arcade deck by hand. */
+    val game: Boolean = false,
+    /** True when the user marked this app as a favorite in the GAME arcade deck. */
+    val favorite: Boolean = false,
 )
 
 /**
@@ -41,6 +45,8 @@ object AppOverrides {
             if (override.hidden) obj.put("hidden", true)
             override.label?.let { obj.put("label", it) }
             override.name?.let { obj.put("name", it) }
+            if (override.game) obj.put("game", true)
+            if (override.favorite) obj.put("favorite", true)
             if (obj.length() == 0) continue
             root.put(key, obj)
         }
@@ -60,8 +66,16 @@ object AppOverrides {
             val hidden = obj.optBoolean("hidden", false)
             val label = sanitizeLabel(obj.optString("label", ""))
             val name = sanitizeName(obj.optString("name", ""))
-            if (!hidden && label == null && name == null) continue
-            result[key] = AppOverride(hidden = hidden, label = label, name = name)
+            val game = obj.optBoolean("game", false)
+            val favorite = obj.optBoolean("favorite", false)
+            if (!hidden && label == null && name == null && !game && !favorite) continue
+            result[key] = AppOverride(
+                hidden = hidden,
+                label = label,
+                name = name,
+                game = game,
+                favorite = favorite,
+            )
         }
         return result
     }

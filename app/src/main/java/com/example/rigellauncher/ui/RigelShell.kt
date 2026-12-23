@@ -82,18 +82,16 @@ fun RigelShell(
         customPath = launcherState.wallpaperPath,
         customVersion = launcherState.wallpaperVersion,
     )
-    // CUSTOM mode without a picked image shows a pick prompt on HOME instead of a drawn backdrop.
-    val customWallpaperMissing = launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM &&
-        launcherState.wallpaperPath == null
+    val wallpaperBitmap = wallpaper.bitmap
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bg),
     ) {
-        if (wallpaper != null) {
+        if (wallpaperBitmap != null) {
             Image(
-                bitmap = wallpaper,
+                bitmap = wallpaperBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -149,7 +147,7 @@ fun RigelShell(
                         onImportBackup = onImportBackup,
                         onLaunchApp = launchApp,
                         onSelectTab = selectTab,
-                        customWallpaperMissing = customWallpaperMissing,
+                        showWallpaperPrompt = wallpaper.customMissing,
                     )
                 }
             }
@@ -184,7 +182,7 @@ fun RigelShell(
                         onImportBackup = onImportBackup,
                         onLaunchApp = launchApp,
                         onSelectTab = selectTab,
-                        customWallpaperMissing = customWallpaperMissing,
+                        showWallpaperPrompt = wallpaper.customMissing,
                     )
                 }
                 // The dock sits below the tab content, so it never scrolls away.
@@ -223,7 +221,7 @@ private fun TabContent(
     onImportBackup: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onSelectTab: (RigelTab) -> Unit,
-    customWallpaperMissing: Boolean,
+    showWallpaperPrompt: Boolean,
 ) {
     when (activeTab) {
         RigelTab.HOME -> BentoHomeScreen(
@@ -237,7 +235,7 @@ private fun TabContent(
             onNext = onNext,
             onPickArt = onPickArt,
             onPickWallpaper = onPickWallpaper,
-            showWallpaperPrompt = customWallpaperMissing,
+            showWallpaperPrompt = showWallpaperPrompt,
             onLaunchApp = onLaunchApp,
         )
         RigelTab.APPS -> AppListScreen(

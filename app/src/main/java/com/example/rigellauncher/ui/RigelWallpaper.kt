@@ -239,9 +239,22 @@ private fun decodeCustomWallpaper(path: String, maxDim: Int = 1080): ImageBitmap
     BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
 }.getOrNull()
 
+/** Wallpaper for the shell. customMissing is true in CUSTOM mode when no usable image is loaded. */
+data class RigelWallpaperState(
+    val bitmap: ImageBitmap? = null,
+    val customMissing: Boolean = false,
+)
+
+private sealed interface CustomWallpaper {
+    object Loading : CustomWallpaper
+    object Missing : CustomWallpaper
+    data class Ready(val bitmap: ImageBitmap) : CustomWallpaper
+}
+
 /**
- * Returns the wallpaper for the shell. CUSTOM returns only the picked image, or null when it is missing
- * so the shell can show a pick prompt. Built-in styles build off the main thread.
+ * Returns the wallpaper for the shell. CUSTOM uses only the picked image and reports it missing
+ * when there is no image or it cannot be read, so the shell can show a pick prompt.
+ * Built-in styles build off the main thread.
  */
 @Composable
 fun rememberRigelWallpaper(
@@ -249,37 +262,46 @@ fun rememberRigelWallpaper(
     design: RigelDesign,
     customPath: String?,
     customVersion: Int,
-): ImageBitmap? {
+): RigelWallpaperState {
     val config = LocalConfiguration.current
     val density = LocalDensity.current
     val widthPx = with(density) { (config.screenWidthDp.dp.toPx() / 2f).roundToInt() }.coerceIn(180, 720)
     val heightPx = with(density) { (config.screenHeightDp.dp.toPx() / 2f).roundToInt() }.coerceIn(240, 1400)
     val isCustom = design.wallpaperStyle == WallpaperStyles.CUSTOM
-    val styleKey = design.wallpaperStyle
 
-    val customState = produceState<ImageBitmap?>(
-        initialValue = null,
+    val customState = produceState<CustomWallpaper>(
+        initialValue = CustomWallpaper.Loading,
         key1 = if (isCustom) customPath else null,
         key2 = customVersion,
     ) {
-        value = if (isCustom && customPath != null) {
-            withContext(Dispatchers.IO) { decodeCustomWallpaper(File(customPath).absolutePath) }
-        } else {
-            null
+        value = when {
+            !isCustom -> CustomWallpaper.Loading
+            customPath == null -> CustomWallpaper.Missing
+            else -> {
+                val bitmap = withContext(Dispatchers.IO) {
+                    decodeCustomWallpaper(File(customPath).absolutePath)
+                }
+                if (bitmap != null) CustomWallpaper.Ready(bitmap) else CustomWallpaper.Missing
+            }
         }
     }
     val generated = produceState<ImageBitmap?>(
         initialValue = RigelWallpaper.cachedOrNull(),
         key1 = palette,
-        key2 = styleKey,
+        key2 = design.wallpaperStyle,
         key3 = "${(design.wallpaperStrength * 100f).roundToInt()}:${widthPx}x${heightPx}",
     ) {
         if (!isCustom) {
             value = withContext(Dispatchers.Default) {
-                RigelWallpaper.backdrop(palette, styleKey, design.wallpaperStrength, widthPx, heightPx)
+                RigelWallpaper.backdrop(palette, design.wallpaperStyle, design.wallpaperStrength, widthPx, heightPx)
             }
         }
     }
     // Never fall back to a drawn style in CUSTOM mode. Missing images show a pick prompt instead.
-    return if (isCustom) customState.value else generated.value
+    if (!isCustom) return RigelWallpaperState(bitmap = generated.value)
+    return when (val current = customState.value) {
+        is CustomWallpaper.Ready -> RigelWallpaperState(bitmap = current.bitmap)
+        CustomWallpaper.Missing -> RigelWallpaperState(customMissing = true)
+        CustomWallpaper.Loading -> RigelWallpaperState()
+    }
 }

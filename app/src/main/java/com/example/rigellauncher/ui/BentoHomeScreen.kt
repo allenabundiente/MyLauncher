@@ -59,9 +59,9 @@ fun BentoHomeScreen(
     onNext: () -> Unit,
     onPickArt: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
+    onPickWallpaper: () -> Unit,
+    showWallpaperPrompt: Boolean,
     modifier: Modifier = Modifier,
-    onPickWallpaper: () -> Unit = {},
-    showWallpaperPrompt: Boolean = false,
 ) {
     val geometry = LocalRigelGeometry.current
     val overrides = LocalRigelCardOverrides.current

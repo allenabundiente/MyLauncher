@@ -163,7 +163,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "DEFAULT COMES FROM geometry.dockMode IN THE THEME PACK. PHONES ALWAYS USE THE SPLIT DOCK.",
+                    text = "TABLETS ONLY. DEFAULT COMES FROM geometry.dockMode IN THE THEME PACK. PHONES USE THE SPLIT DOCK.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,

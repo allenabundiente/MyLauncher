@@ -68,7 +68,7 @@ import com.example.rigellauncher.theme.LocalRigelPalette
 /**
  * GAME mode deck.
  * Shows game apps in a big arcade grid with a focus ring.
- * Controller: D-pad or left stick moves, A launches, B goes HOME, L1/R1 change tabs, X switches GAMES/ALL.
+ * Controller: D-pad or left stick moves, A launches, B or BACK goes HOME, L1/R1 change tabs, X switches GAMES/ALL.
  * Touch: tap a tile to launch it.
  */
 @OptIn(ExperimentalComposeUiApi::class)

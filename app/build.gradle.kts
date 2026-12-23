@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.rigellauncher"
+    namespace = "com.example.lynlauncher"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.rigellauncher"
+        applicationId = "com.example.lynlauncher"
         minSdk = 26
         targetSdk = 35
         versionCode = 4

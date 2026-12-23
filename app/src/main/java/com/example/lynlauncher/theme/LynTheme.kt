@@ -1,0 +1,86 @@
+package com.example.lynlauncher.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import com.example.lynlauncher.plugin.CardOverride
+import com.example.lynlauncher.plugin.LynClean
+import com.example.lynlauncher.plugin.LynDesign
+import com.example.lynlauncher.plugin.LynEffects
+import com.example.lynlauncher.plugin.LynGeometry
+import com.example.lynlauncher.plugin.LynPalette
+
+val LocalLynPalette = staticCompositionLocalOf { LynPalette() }
+val LocalLynGeometry = staticCompositionLocalOf { LynGeometry() }
+val LocalLynCardOverrides = staticCompositionLocalOf<Map<String, CardOverride>> { emptyMap() }
+val LocalLynDesign = staticCompositionLocalOf { LynDesign() }
+val LocalLynClean = staticCompositionLocalOf { LynClean() }
+val LocalLynEffects = staticCompositionLocalOf { LynEffects() }
+val LocalLynWallpaperColors = staticCompositionLocalOf<List<androidx.compose.ui.graphics.Color>> { emptyList() }
+
+/** Gyroscope tilt from -1 to 1. Read only inside draw or graphicsLayer blocks. */
+val LocalLynGyroTilt = staticCompositionLocalOf<State<Offset>> { mutableStateOf(Offset.Zero) }
+
+/**
+ * Applies the Lyn palette, geometry, card overrides, design choices and effect flags to Compose.
+ * Packs set the base values. CONFIG sliders and presets layer on top.
+ */
+@Composable
+fun LynTheme(
+    palette: LynPalette = LynPalette(),
+    geometry: LynGeometry = LynGeometry(),
+    cardOverrides: Map<String, CardOverride> = emptyMap(),
+    design: LynDesign = LynDesign(),
+    effects: LynEffects = LynEffects(),
+    gyroTilt: State<Offset>? = null,
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = remember(palette) {
+        darkColorScheme(
+            primary = palette.accentCoral,
+            onPrimary = palette.bg,
+            secondary = palette.accentAmber,
+            onSecondary = palette.bg,
+            tertiary = palette.accentRose,
+            onTertiary = palette.bg,
+            background = palette.bg,
+            onBackground = palette.textOnDark,
+            surface = palette.surfaceContrast,
+            onSurface = palette.textOnDark,
+            surfaceVariant = palette.surfacePrimary,
+            onSurfaceVariant = palette.textOnLight,
+            outline = palette.surfaceSecondary,
+        )
+    }
+    val fallbackTilt = remember { mutableStateOf(Offset.Zero) }
+    val tilt = gyroTilt ?: fallbackTilt
+    val clean = remember(design) {
+        LynClean(
+            hideTitles = design.hideTitles,
+            hideSubtitles = design.hideSubtitles,
+            hideControllerHelp = design.hideControllerHelp,
+            hideStatusLabels = design.hideStatusLabels,
+            hideAppNames = design.hideAppNames,
+        )
+    }
+    CompositionLocalProvider(
+        LocalLynPalette provides palette,
+        LocalLynGeometry provides geometry,
+        LocalLynCardOverrides provides cardOverrides,
+        LocalLynDesign provides design,
+        LocalLynClean provides clean,
+        LocalLynEffects provides effects,
+        LocalLynGyroTilt provides tilt,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content,
+        )
+    }
+}

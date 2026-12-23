@@ -1,1 +1,1 @@
-# Rigel Bento Terminal keeps no reflective or dynamic-code paths.
+# LYN Launcher keeps no reflective or dynamic-code paths.

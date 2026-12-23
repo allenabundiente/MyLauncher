@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RigelBentoTerminal"
+rootProject.name = "LYNLauncher"
 include(":app")

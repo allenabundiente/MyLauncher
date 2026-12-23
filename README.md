@@ -1,4 +1,4 @@
-# MyLauncher
+# LYN Launcher
 My very own homescreen launcher
 
 ## Device test checklist

@@ -1,0 +1,1358 @@
+package com.example.lynlauncher.ui
+
+import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.lynlauncher.data.ArtStorage
+import com.example.lynlauncher.feedback.FeedbackEngine
+import com.example.lynlauncher.plugin.AppIndexLayouts
+import com.example.lynlauncher.plugin.AppOverride
+import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.BentoCard
+import com.example.lynlauncher.plugin.BentoCardTypes
+import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.CardOverride
+import com.example.lynlauncher.plugin.ControllerPromptFamilies
+import com.example.lynlauncher.plugin.ControllerPromptStyles
+import com.example.lynlauncher.plugin.CustomTheme
+import com.example.lynlauncher.plugin.DockPin
+import com.example.lynlauncher.plugin.EffectPresets
+import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.GlassIconColors
+import com.example.lynlauncher.plugin.GlassIconLayers
+import com.example.lynlauncher.plugin.GlassIconOverrides
+import com.example.lynlauncher.plugin.HeroArts
+import com.example.lynlauncher.plugin.IconShapes
+import com.example.lynlauncher.plugin.ImportResult
+import com.example.lynlauncher.plugin.LauncherPackLoader
+import com.example.lynlauncher.plugin.LoadedPacks
+import com.example.lynlauncher.plugin.PackFileStatus
+import com.example.lynlauncher.plugin.PackFiles
+import com.example.lynlauncher.plugin.LynDesign
+import com.example.lynlauncher.plugin.LynGeometry
+import com.example.lynlauncher.plugin.LynPalette
+import com.example.lynlauncher.plugin.LynPalettes
+import com.example.lynlauncher.plugin.ThemeColorRole
+import com.example.lynlauncher.plugin.ThemeCombo
+import com.example.lynlauncher.plugin.ThemeModes
+import com.example.lynlauncher.plugin.ThemeProfiles
+import com.example.lynlauncher.plugin.ThemeTones
+import com.example.lynlauncher.plugin.ValueClamp
+import com.example.lynlauncher.plugin.WallpaperStyles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** State from packs, design choices, folders, art, wallpaper and sound settings. */
+@Immutable
+data class LauncherUiState(
+    val palette: LynPalette = LynPalette(),
+    val packPalette: LynPalette = LynPalette(),
+    val geometry: LynGeometry = LynGeometry(),
+    val cardOverrides: Map<String, CardOverride> = emptyMap(),
+    val design: LynDesign = LynDesign(),
+    val customThemes: List<CustomTheme> = emptyList(),
+    val folders: List<FolderSpec> = emptyList(),
+    val bentoLayouts: Map<String, List<BentoCard>> = emptyMap(),
+    val appOverrides: Map<String, AppOverride> = emptyMap(),
+    val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
+    val artPath: String? = null,
+    val artVersion: Int = 0,
+    val heroArts: Map<String, String> = emptyMap(),
+    val wallpaperPath: String? = null,
+    val wallpaperVersion: Int = 0,
+    val soundVolume: Float = 0.65f,
+    val hapticsEnabled: Boolean = true,
+    val packSource: String = "BUILT-IN PACK",
+    val packFiles: List<PackFileStatus> = emptyList(),
+    val message: String? = null,
+)
+
+/**
+ * Loads packs, design choices and art, imports packs and backups,
+ * saves folders, and keeps the feedback engine in sync.
+ */
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val appContext = application.applicationContext
+    private val prefs = appContext.getSharedPreferences("lyn_prefs", Context.MODE_PRIVATE)
+    private val loader = LauncherPackLoader(appContext)
+
+    val feedback = FeedbackEngine(appContext)
+
+    private val _uiState = MutableStateFlow(LauncherUiState())
+    val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private var packs: LoadedPacks = LoadedPacks()
+
+    init {
+        val loaded = loader.load()
+        packs = loaded
+        val savedVolume = prefs.getFloat(KEY_VOLUME, Float.NaN)
+        val volume = if (savedVolume.isNaN()) loaded.sound.globalVolume else ValueClamp.volume(savedVolume)
+        val haptics = prefs.getBoolean(KEY_HAPTICS, true)
+        val artPath = prefs.getString(KEY_ART, null)?.takeIf { File(it).isFile }
+        val heroArts = HeroArts.decodePrefs(prefs.getString(KEY_HERO_ARTS, null))
+            .filterValues { path -> File(path).isFile && File(path).parentFile == appContext.filesDir }
+        val wallpaperPath = prefs.getString(KEY_WALLPAPER, null)?.takeIf { File(it).isFile }
+        val bentoLayouts = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
+        val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
+        val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
+        val design = readDesign(loaded, customThemes)
+
+        feedback.applySoundPack(loaded.sound, haptics)
+        feedback.setVolume(volume)
+        _uiState.value = LauncherUiState(
+            palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+            packPalette = loaded.palette,
+            geometry = readGeometry(loaded),
+            cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
+            design = design,
+            customThemes = customThemes,
+            folders = loaded.folders,
+            bentoLayouts = bentoLayouts,
+            appOverrides = appOverrides,
+            dockPins = loaded.dockPins,
+            artPath = artPath,
+            heroArts = heroArts,
+            wallpaperPath = wallpaperPath,
+            soundVolume = volume,
+            hapticsEnabled = haptics,
+            packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
+            packFiles = loader.packStatus(),
+        )
+    }
+
+    // ---- art and wallpaper ----
+
+    /** Target of the next image picker result: null for the default hero art, or a HeroArts key. */
+    private var pendingArtTarget: String? = null
+
+    /** Remembers which image the picker result belongs to. Must be called before the picker opens. */
+    fun beginArtPick(targetKey: String?) {
+        pendingArtTarget = HeroArts.cleanKey(targetKey)
+    }
+
+    /**
+     * Copies the picked image into app storage. With a pending card key the image is saved for
+     * that HERO card only, so each hero card can show a different image.
+     */
+    fun onArtPicked(uri: Uri) {
+        val target = pendingArtTarget
+        pendingArtTarget = null
+        viewModelScope.launch {
+            if (target != null) {
+                val path = withContext(Dispatchers.IO) {
+                    ArtStorage.save(appContext, uri, fileName = HeroArts.fileName(target))
+                }
+                if (path != null) {
+                    saveHeroArts(_uiState.value.heroArts + (target to path), message = "HERO IMAGE SAVED")
+                } else {
+                    _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 8 MB") }
+                }
+                return@launch
+            }
+            val path = withContext(Dispatchers.IO) { ArtStorage.save(appContext, uri) }
+            if (path != null) {
+                prefs.edit().putString(KEY_ART, path).apply()
+                _uiState.update {
+                    it.copy(
+                        artPath = path,
+                        artVersion = it.artVersion + 1,
+                        message = "ART SAVED",
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 8 MB") }
+            }
+        }
+    }
+
+    private fun saveHeroArts(next: Map<String, String>, message: String? = null) {
+        prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(next).toString()).apply()
+        _uiState.update {
+            it.copy(
+                heroArts = next,
+                artVersion = it.artVersion + 1,
+                message = message ?: it.message,
+            )
+        }
+    }
+
+    fun onRemoveArt() {
+        ArtStorage.delete(appContext, _uiState.value.artPath)
+        prefs.edit().remove(KEY_ART).apply()
+        _uiState.update {
+            it.copy(artPath = null, artVersion = it.artVersion + 1, message = "ART REMOVED")
+        }
+    }
+
+    /** Copies the picked image into app storage and uses it as the custom wallpaper. */
+    fun onWallpaperPicked(uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                ArtStorage.save(appContext, uri, fileName = "wallpaper_image", maxBytes = 12 * 1024 * 1024)
+            }
+            if (path == null) {
+                _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 12 MB") }
+                return@launch
+            }
+            ArtStorage.delete(appContext, _uiState.value.wallpaperPath)
+            prefs.edit()
+                .putString(KEY_WALLPAPER, path)
+                .putString(KEY_WALL_STYLE, WallpaperStyles.CUSTOM)
+                .apply()
+            val design = _uiState.value.design.copy(wallpaperStyle = WallpaperStyles.CUSTOM)
+            _uiState.update { it.copy(wallpaperPath = path, wallpaperVersion = it.wallpaperVersion + 1) }
+            publish(packs, design, message = "WALLPAPER SET")
+        }
+    }
+
+    // ---- design setters ----
+
+    fun setPreset(id: String) {
+        val themes = _uiState.value.customThemes
+        val clean = ThemeProfiles.cleanSelectedId(id, themes)
+        prefs.edit().putString(KEY_PRESET, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(preset = clean),
+            message = "PALETTE: ${ThemeProfiles.selectedLabel(clean, themes)}",
+        )
+    }
+
+    // ---- theme editor ----
+
+    private fun systemDark(): Boolean =
+        (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun createThemeCopy(state: LauncherUiState, sourcePreset: String): CustomTheme? {
+        val themes = state.customThemes
+        if (themes.size >= ThemeProfiles.MAX_THEMES) {
+            _uiState.update { it.copy(message = "THEME LIMIT REACHED (${ThemeProfiles.MAX_THEMES})") }
+            return null
+        }
+        val existing = themes.firstOrNull { it.id == sourcePreset }
+        val baseLabel = existing?.name ?: ThemeProfiles.selectedLabel(sourcePreset, themes)
+        val id = ThemeProfiles.newId(themes)
+        val name = ThemeProfiles.sanitizeName("$baseLabel COPY") ?: "CUSTOM COPY"
+        if (existing != null) return existing.copy(id = id, name = name)
+        val resolved = ThemeProfiles.paletteFor(sourcePreset, state.packPalette, themes, systemDark())
+        val basePreset = sourcePreset.takeIf {
+            it == LynPalettes.PACK || LynPalettes.PRESETS.any { preset -> preset.id == it }
+        } ?: LynPalettes.PACK
+        return ThemeProfiles.fromPalette(id, name, basePreset, resolved)
+    }
+
+    fun editPalette() {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing != null) {
+            _uiState.update { it.copy(message = "EDITING ${existing.name}") }
+            return
+        }
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        saveTheme(copy, state.customThemes + copy, "PALETTE COPY CREATED")
+    }
+
+    fun duplicatePalette() {
+        val state = _uiState.value
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        saveTheme(copy, state.customThemes + copy, "PALETTE DUPLICATED")
+    }
+
+    fun resetPalette() {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing == null) {
+            setPreset(LynPalettes.PACK)
+            _uiState.update { it.copy(message = "PALETTE RESET") }
+            return
+        }
+        val basePalette = ThemeProfiles.paletteFor(
+            existing.basePreset,
+            state.packPalette,
+            state.customThemes,
+            systemDark(),
+        )
+        val reset = ThemeProfiles.fromPalette(existing.id, existing.name, existing.basePreset, basePalette)
+        val next = state.customThemes.map { if (it.id == existing.id) reset else it }
+        saveTheme(reset, next, "PALETTE RESET")
+    }
+
+    private fun updateEditableTheme(message: String, transform: (CustomTheme) -> CustomTheme) {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing != null) {
+            val updated = transform(existing)
+            val next = state.customThemes.map { if (it.id == existing.id) updated else it }
+            saveTheme(updated, next, message)
+            return
+        }
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        val updated = transform(copy)
+        saveTheme(updated, state.customThemes + updated, message)
+    }
+
+    private fun saveTheme(theme: CustomTheme, themes: List<CustomTheme>, message: String) {
+        prefs.edit()
+            .putString(KEY_THEMES, ThemeProfiles.encode(themes).toString())
+            .putString(KEY_PRESET, theme.id)
+            .apply()
+        _uiState.update { it.copy(customThemes = themes) }
+        publish(
+            packs,
+            _uiState.value.design.copy(preset = theme.id),
+            message = message,
+            customThemes = themes,
+        )
+    }
+
+    fun setThemeMode(mode: String) {
+        updateEditableTheme("THEME MODE: ${ThemeModes.label(mode)}") {
+            it.copy(mode = ThemeModes.clean(mode))
+        }
+    }
+
+    fun setThemeTone(tone: String) {
+        updateEditableTheme("THEME TONE: ${ThemeTones.label(tone)}") {
+            it.copy(tone = ThemeTones.clean(tone))
+        }
+    }
+
+    fun setThemeSaturation(value: Float) {
+        updateEditableTheme("THEME SATURATION") {
+            it.copy(saturation = value.coerceIn(0f, 1f))
+        }
+    }
+
+    fun setThemeColor(role: String, color: Color) {
+        val cleanRole = ThemeColorRole.clean(role)
+        updateEditableTheme("THEME COLOR: ${ThemeColorRole.label(cleanRole)}") { theme ->
+            when (cleanRole) {
+                ThemeColorRole.SECONDARY -> theme.copy(secondary = color)
+                ThemeColorRole.ACCENT -> theme.copy(accent = color)
+                else -> theme.copy(primary = color)
+            }
+        }
+    }
+
+    fun applyThemeCombo(combo: ThemeCombo) {
+        updateEditableTheme("THEME COMBO: ${combo.label}") {
+            it.copy(primary = combo.primary, secondary = combo.secondary, accent = combo.accent)
+        }
+    }
+
+    fun setWallpaperStyle(style: String) {
+        val clean = WallpaperStyles.clean(style)
+        prefs.edit().putString(KEY_WALL_STYLE, clean).apply()
+        publish(packs, _uiState.value.design.copy(wallpaperStyle = clean), message = "WALLPAPER: ${clean.uppercase()}")
+    }
+
+    fun setWallpaperStrength(value: Float) {
+        val clean = ValueClamp.wallpaperStrength(value)
+        prefs.edit().putFloat(KEY_WALL_STRENGTH, clean).apply()
+        publish(packs, _uiState.value.design.copy(wallpaperStrength = clean))
+    }
+
+    fun setIconShape(shape: String) {
+        val clean = IconShapes.clean(shape)
+        prefs.edit().putString(KEY_ICON_SHAPE, clean).apply()
+        publish(packs, _uiState.value.design.copy(iconShape = clean), message = "ICON SHAPE: ${clean.uppercase()}")
+    }
+
+    /** Saves the effect preset. Battery saver and heat can still force PERFORMANCE at runtime. */
+    fun setEffectPreset(id: String) {
+        val clean = EffectPresets.clean(id)
+        prefs.edit().putString(KEY_EFFECTS, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(effectPreset = clean),
+            message = "EFFECTS: ${EffectPresets.label(clean)}",
+        )
+    }
+
+    /** Saves the force flag. When on, the chosen preset runs even with battery saver or heat. */
+    fun setEffectForce(on: Boolean) {
+        prefs.edit().putBoolean(KEY_EFFECT_FORCE, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(effectForce = on),
+            message = if (on) "FORCE EFFECTS: ON" else "FORCE EFFECTS: OFF",
+        )
+    }
+
+    fun setPromptFamily(id: String) {
+        val clean = ControllerPromptFamilies.clean(id)
+        prefs.edit().putString(KEY_PROMPT_FAMILY, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(promptFamily = clean),
+            message = "PROMPT FAMILY: ${ControllerPromptFamilies.label(clean)}",
+        )
+    }
+
+    fun setPromptStyle(id: String) {
+        val clean = ControllerPromptStyles.clean(id)
+        prefs.edit().putString(KEY_PROMPT_STYLE, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(promptStyle = clean),
+            message = "PROMPT STYLE: ${ControllerPromptStyles.label(clean)}",
+        )
+    }
+
+    fun setAppIndexLayout(id: String) {
+        val clean = AppIndexLayouts.clean(id)
+        prefs.edit().putString(KEY_APP_INDEX_LAYOUT, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(appIndexLayout = clean),
+            message = "APP INDEX: ${AppIndexLayouts.label(clean)}",
+        )
+    }
+
+    fun setAppIndexShowIcons(show: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_INDEX_ICONS, show).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(appIndexShowIcons = show),
+            message = if (show) "APP INDEX: ICONS ON" else "APP INDEX: TITLES ONLY",
+        )
+    }
+
+    /** Turns the optional glass icon tiles on or off. Off by default. */
+    fun setGlassIcons(on: Boolean) {
+        prefs.edit().putBoolean(KEY_GLASS_ICONS, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIcons = on),
+            message = if (on) "GLASS ICONS: ON" else "GLASS ICONS: OFF",
+        )
+    }
+
+    fun setGlassIconLayer(id: String) {
+        val clean = GlassIconLayers.clean(id)
+        prefs.edit().putString(KEY_GLASS_LAYER, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconLayer = clean),
+            message = "GLASS ICON LAYER: ${GlassIconLayers.label(clean)}",
+        )
+    }
+
+    fun setGlassIconColor(id: String) {
+        val clean = GlassIconColors.clean(id)
+        prefs.edit().putString(KEY_GLASS_COLOR, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconColor = clean),
+            message = "GLASS ICON COLOR: ${GlassIconColors.label(clean)}",
+        )
+    }
+
+    fun setGlassIconOverride(key: String, mode: String) {
+        if (key.isBlank()) return
+        val clean = GlassIconOverrides.clean(mode)
+        val next = _uiState.value.design.glassIconOverrides.toMutableMap()
+        if (clean == GlassIconOverrides.DEFAULT) next.remove(key) else next[key] = clean
+        val saved = next.toMap()
+        prefs.edit().putString(KEY_GLASS_OVERRIDES, glassOverridesToJson(saved).toString()).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(glassIconOverrides = saved),
+            message = "GLASS ICON OVERRIDE: ${GlassIconOverrides.label(clean)}",
+        )
+    }
+
+    private fun setCleanFlag(
+        key: String,
+        hide: Boolean,
+        label: String,
+        transform: (LynDesign) -> LynDesign,
+    ) {
+        prefs.edit().putBoolean(key, hide).apply()
+        publish(
+            packs,
+            transform(_uiState.value.design),
+            message = "CLEANER SCREEN: $label ${if (hide) "HIDDEN" else "SHOWN"}",
+        )
+    }
+
+    fun setHideTitles(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_TITLES, hide, "TITLES") { it.copy(hideTitles = hide) }
+
+    fun setHideSubtitles(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_SUBTITLES, hide, "SUBTITLES") { it.copy(hideSubtitles = hide) }
+
+    fun setHideControllerHelp(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_HELP, hide, "HELP BAR") { it.copy(hideControllerHelp = hide) }
+
+    fun setHideStatusLabels(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_STATUS, hide, "STATUS LABELS") { it.copy(hideStatusLabels = hide) }
+
+    fun setHideAppNames(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_APP_NAMES, hide, "APP NAMES") { it.copy(hideAppNames = hide) }
+
+    fun setCardRadius(value: Float) {
+        val clean = ValueClamp.cardRadius(value)
+        prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(cardRadiusDp = clean)) }
+    }
+
+    fun setGridGap(value: Float) {
+        val clean = ValueClamp.gridGap(value)
+        prefs.edit().putFloat(KEY_GEO_GAP, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(gridGapDp = clean)) }
+    }
+
+    fun setGlassOpacity(value: Float) {
+        val clean = ValueClamp.glassOpacity(value)
+        prefs.edit().putFloat(KEY_GEO_GLASS, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(glassOpacity = clean)) }
+    }
+
+    fun setGlassBlur(value: Float) {
+        val clean = ValueClamp.glassBlur(value)
+        prefs.edit().putFloat(KEY_GEO_BLUR, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(glassBlur = clean)) }
+    }
+
+    fun setGlassTint(value: Float) {
+        val clean = ValueClamp.glassTint(value)
+        prefs.edit().putFloat(KEY_GEO_TINT, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(glassTint = clean)) }
+    }
+
+    fun setMainCardOpacity(value: Float) {
+        val clean = ValueClamp.mainCardOpacity(value)
+        prefs.edit().putFloat(KEY_GEO_MAIN_OPACITY, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardOpacity = clean)) }
+    }
+
+    fun setMainCardBlur(value: Float) {
+        val clean = ValueClamp.mainCardBlur(value)
+        prefs.edit().putFloat(KEY_GEO_MAIN_BLUR, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardBlur = clean)) }
+    }
+
+    fun setBorderWidth(value: Float) {
+        val clean = ValueClamp.borderWidth(value)
+        prefs.edit().putFloat(KEY_GEO_BORDER, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(borderWidthDp = clean)) }
+    }
+
+    fun setShadowScale(value: Float) {
+        val clean = ValueClamp.shadowScale(value)
+        prefs.edit().putFloat(KEY_GEO_SHADOW, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(shadowScale = clean)) }
+    }
+
+    /** Sets the tablet dock mode. Mirrors geometry.dockMode from the theme pack until changed here. */
+    fun setDockMode(mode: String) {
+        val clean = when (mode) {
+            LynGeometry.DOCK_BOTTOM_SPLIT -> LynGeometry.DOCK_BOTTOM_SPLIT
+            else -> LynGeometry.DOCK_RAIL_LEFT
+        }
+        prefs.edit().putString(KEY_GEO_DOCK, clean).apply()
+        _uiState.update {
+            it.copy(
+                geometry = it.geometry.copy(dockMode = clean),
+                message = if (clean == LynGeometry.DOCK_BOTTOM_SPLIT) {
+                    "TABLET DOCK: BOTTOM SPLIT"
+                } else {
+                    "TABLET DOCK: LEFT RAIL"
+                },
+            )
+        }
+    }
+
+    // ---- sound ----
+
+    fun setVolume(value: Float) {
+        val clamped = ValueClamp.volume(value)
+        prefs.edit().putFloat(KEY_VOLUME, clamped).apply()
+        feedback.setVolume(clamped)
+        _uiState.update { it.copy(soundVolume = clamped) }
+    }
+
+    fun setHaptics(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
+        feedback.setHaptics(enabled)
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+    }
+
+    // ---- packs and folders ----
+
+    /** Imports a JSON pack or a zip of packs, then reloads theme, layout and sound. */
+    fun importPack(uri: Uri) {
+        viewModelScope.launch {
+            val result: ImportResult = withContext(Dispatchers.IO) { loader.importPack(uri) }
+            if (!result.ok) {
+                _uiState.update { it.copy(message = result.message) }
+                return@launch
+            }
+            // A new theme pack should set the look it carries, so drop manual design overrides.
+            if (PackFiles.THEME in result.files) clearDesignOverrides()
+            val loaded = withContext(Dispatchers.IO) { loader.load() }
+            val status = withContext(Dispatchers.IO) { loader.packStatus() }
+            packs = loaded
+            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            publish(loaded, readDesign(loaded), message = result.message, status = status)
+        }
+    }
+
+    fun removePack(name: String) {
+        if (name !in PackFiles.ALL) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { loader.removeImported(name) }
+            if (name == PackFiles.THEME) clearDesignOverrides()
+            val loaded = withContext(Dispatchers.IO) { loader.load() }
+            val status = withContext(Dispatchers.IO) { loader.packStatus() }
+            packs = loaded
+            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            publish(loaded, readDesign(loaded), message = "PACK REMOVED: $name", status = status)
+        }
+    }
+
+    fun resetToDefaults() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { loader.resetAll() }
+            ArtStorage.delete(appContext, prefs.getString(KEY_WALLPAPER, null))
+            _uiState.value.heroArts.values.forEach { path -> ArtStorage.delete(appContext, path) }
+            prefs.edit()
+                .remove(KEY_PRESET)
+                .remove(KEY_WALL_STYLE)
+                .remove(KEY_WALL_STRENGTH)
+                .remove(KEY_ICON_SHAPE)
+                .remove(KEY_EFFECTS)
+                .remove(KEY_EFFECT_FORCE)
+                .remove(KEY_PROMPT_FAMILY)
+                .remove(KEY_PROMPT_STYLE)
+                .remove(KEY_APP_INDEX_LAYOUT)
+                .remove(KEY_APP_INDEX_ICONS)
+                .remove(KEY_GLASS_ICONS)
+                .remove(KEY_GLASS_LAYER)
+                .remove(KEY_GLASS_COLOR)
+                .remove(KEY_GLASS_OVERRIDES)
+                .remove(KEY_CLEAN_TITLES)
+                .remove(KEY_CLEAN_SUBTITLES)
+                .remove(KEY_CLEAN_HELP)
+                .remove(KEY_CLEAN_STATUS)
+                .remove(KEY_CLEAN_APP_NAMES)
+                .remove(KEY_GEO_RADIUS)
+                .remove(KEY_GEO_GAP)
+                .remove(KEY_GEO_GLASS)
+                .remove(KEY_GEO_BLUR)
+                .remove(KEY_GEO_TINT)
+                .remove(KEY_GEO_BORDER)
+                .remove(KEY_GEO_SHADOW)
+                .remove(KEY_GEO_DOCK)
+                .remove(KEY_WALLPAPER)
+                .remove(KEY_BENTO)
+                .remove(KEY_HERO_ARTS)
+                .remove(KEY_APPS)
+                .remove(KEY_THEMES)
+                .remove(KEY_VOLUME)
+                .remove(KEY_HAPTICS)
+                .apply()
+            val loaded = withContext(Dispatchers.IO) { loader.load() }
+            val status = withContext(Dispatchers.IO) { loader.packStatus() }
+            packs = loaded
+            feedback.applySoundPack(loaded.sound, true)
+            feedback.setVolume(loaded.sound.globalVolume)
+            _uiState.update {
+                it.copy(
+                    wallpaperPath = null,
+                    wallpaperVersion = it.wallpaperVersion + 1,
+                    bentoLayouts = emptyMap(),
+                    heroArts = emptyMap(),
+                    artVersion = it.artVersion + 1,
+                    appOverrides = emptyMap(),
+                    customThemes = emptyList(),
+                    soundVolume = loaded.sound.globalVolume,
+                    hapticsEnabled = true,
+                )
+            }
+            publish(loaded, readDesign(loaded), message = "RESET TO DEFAULTS", status = status)
+        }
+    }
+
+    /** Saves edited HOME folders as a user layout file. */
+    fun saveFolders(folders: List<FolderSpec>) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { loader.saveUserFolders(folders) }
+            if (!ok) {
+                _uiState.update { it.copy(message = "FOLDERS NOT SAVED: ADD AT LEAST ONE APP PER FOLDER") }
+                return@launch
+            }
+            val loaded = withContext(Dispatchers.IO) { loader.load() }
+            val status = withContext(Dispatchers.IO) { loader.packStatus() }
+            packs = loaded
+            publish(loaded, _uiState.value.design, message = "FOLDERS SAVED", status = status)
+        }
+    }
+
+    // ---- bento home layout ----
+
+    fun moveBentoCard(variant: String, id: String, col: Int, row: Int) {
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        val clamped = BentoLayouts.clamp(card.copy(col = col, row = row), columns) ?: return
+        if (clamped.col == card.col && clamped.row == card.row) return
+        if (BentoLayouts.overlapsAny(current, clamped)) {
+            _uiState.update { it.copy(message = "NO ROOM THERE") }
+            return
+        }
+        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+    }
+
+    fun resizeBentoCard(variant: String, id: String, colSpan: Int, rowSpan: Int) {
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        val clamped = BentoLayouts.clamp(card.copy(colSpan = colSpan, rowSpan = rowSpan), columns) ?: return
+        if (clamped.colSpan == card.colSpan && clamped.rowSpan == card.rowSpan) return
+        if (BentoLayouts.overlapsAny(current, clamped)) {
+            _uiState.update { it.copy(message = "NO ROOM FOR THAT SIZE") }
+            return
+        }
+        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+    }
+
+    fun addBentoCard(
+        variant: String,
+        type: String,
+        folderId: String? = null,
+        packageName: String? = null,
+        activityName: String? = null,
+        cardVariant: String? = null,
+        text: String? = null,
+    ): Boolean {
+        if (type !in BentoCardTypes.ALL) return false
+        val columns = BentoLayouts.columns(variant)
+        val current = bentoCardsFor(variant)
+        if (current.size >= BentoLayouts.MAX_CARDS) {
+            _uiState.update { it.copy(message = "CARD LIMIT REACHED") }
+            return false
+        }
+        val size = BentoCardTypes.defaultSize(type, columns)
+        val spot = BentoLayouts.findFreeSpot(current, size.first, size.second, columns)
+        if (spot == null) {
+            _uiState.update { it.copy(message = "NO FREE SPACE. MOVE OR REMOVE A CARD.") }
+            return false
+        }
+        val card = BentoCard(
+            id = BentoLayouts.newCardId(type, current),
+            type = type,
+            col = spot.first,
+            row = spot.second,
+            colSpan = size.first,
+            rowSpan = size.second,
+            folderId = folderId,
+            packageName = packageName,
+            activityName = activityName,
+            variant = BentoCardTypes.cleanVariant(type, cardVariant)
+                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT },
+            text = if (type == BentoCardTypes.NOTES) BentoLayouts.cleanNote(text) else null,
+        )
+        if (BentoLayouts.clamp(card, columns) == null) return false
+        saveBentoVariant(variant, current + card)
+        return true
+    }
+
+    fun removeBentoCard(variant: String, id: String) {
+        val current = bentoCardsFor(variant)
+        if (current.none { it.id == id }) return
+        val key = HeroArts.key(variant, id)
+        val oldPath = _uiState.value.heroArts[key]
+        if (oldPath != null) {
+            ArtStorage.delete(appContext, oldPath)
+            saveHeroArts(_uiState.value.heroArts - key)
+        }
+        saveBentoVariant(variant, current.filterNot { it.id == id })
+    }
+
+    fun resetBentoLayout(variant: String) {
+        if (variant !in BentoLayouts.VARIANTS) return
+        val next = _uiState.value.bentoLayouts - variant
+        val arts = _uiState.value.heroArts
+        val dropped = arts.filterKeys { it.startsWith("$variant:") }
+        dropped.values.forEach { path -> ArtStorage.delete(appContext, path) }
+        val newArts = if (dropped.isEmpty()) arts else arts - dropped.keys
+        prefs.edit()
+            .putString(KEY_BENTO, BentoLayouts.encode(next).toString())
+            .putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString())
+            .apply()
+        _uiState.update {
+            it.copy(
+                bentoLayouts = next,
+                heroArts = newArts,
+                artVersion = it.artVersion + 1,
+                message = "LAYOUT RESET",
+            )
+        }
+    }
+
+    /** Changes the style variant of one card, such as the spinning record for MUSIC. */
+    fun setBentoCardVariant(layoutVariant: String, id: String, cardVariant: String) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (!BentoCardTypes.hasVariants(card.type)) return
+        val clean = BentoCardTypes.cleanVariant(card.type, cardVariant)
+            .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+        if (clean == card.variant) return
+        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(variant = clean) else it })
+        _uiState.update {
+            it.copy(message = "STYLE: ${BentoCardTypes.variantLabel(card.type, clean)}")
+        }
+    }
+
+    /** Saves the text of a TEXT NOTE card. An empty text shows the write hint again. */
+    fun setBentoCardText(layoutVariant: String, id: String, rawText: String?) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != BentoCardTypes.NOTES) return
+        val clean = BentoLayouts.cleanNote(rawText)
+        if (clean == card.text) return
+        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(text = clean) else it })
+        _uiState.update { it.copy(message = if (clean == null) "NOTE CLEARED" else "NOTE SAVED") }
+    }
+
+    private fun bentoCardsFor(variant: String): List<BentoCard> =
+        _uiState.value.bentoLayouts[variant] ?: BentoLayouts.defaults(variant, _uiState.value.folders)
+
+    private fun saveBentoVariant(variant: String, cards: List<BentoCard>) {
+        val clean = BentoLayouts.normalize(cards, BentoLayouts.columns(variant))
+        val next = _uiState.value.bentoLayouts + (variant to clean)
+        prefs.edit().putString(KEY_BENTO, BentoLayouts.encode(next).toString()).apply()
+        _uiState.update { it.copy(bentoLayouts = next) }
+    }
+
+    // ---- app icon overrides ----
+
+    /** Hides or shows an app icon. The last shown name is kept for the CONFIG hidden list. */
+    fun setAppHidden(packageName: String, activityName: String, displayName: String, hidden: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (hidden && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = if (hidden) {
+            existing.copy(hidden = true, name = AppOverrides.sanitizeName(displayName))
+        } else {
+            existing.copy(hidden = false, name = null)
+        }
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (hidden) "APP HIDDEN" else "APP SHOWN")
+    }
+
+    /** Adds an app to the GAME arcade deck by hand, or removes the hand mark. */
+    fun setAppGame(packageName: String, activityName: String, isGame: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (isGame && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = existing.copy(game = isGame)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (isGame) "ADDED TO GAMES" else "REMOVED FROM GAMES")
+    }
+
+    /** Marks or unmarks an app as a favorite in the GAME arcade deck. */
+    fun setAppFavorite(packageName: String, activityName: String, favorite: Boolean) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (favorite && key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val updated = existing.copy(favorite = favorite)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (favorite) "FAVORITE ADDED" else "FAVORITE REMOVED")
+    }
+
+    /** Sets a custom label. A blank or null label removes the custom name and shows the real app name. */
+    fun renameApp(packageName: String, activityName: String, rawLabel: String?) {
+        if (packageName.isBlank() || activityName.isBlank()) return
+        val key = AppOverrides.key(packageName, activityName)
+        val current = _uiState.value.appOverrides
+        if (key !in current && current.size >= AppOverrides.MAX_ENTRIES) {
+            _uiState.update { it.copy(message = "APP LIST LIMIT REACHED") }
+            return
+        }
+        val existing = current[key] ?: AppOverride()
+        val label = AppOverrides.sanitizeLabel(rawLabel)
+        val updated = existing.copy(label = label)
+        val next = current.toMutableMap()
+        if (!updated.hidden && updated.label == null && updated.name == null && !updated.game && !updated.favorite) {
+            next.remove(key)
+        } else {
+            next[key] = updated
+        }
+        saveAppOverrides(next, message = if (label == null) "APP NAME RESET" else "APP RENAMED")
+    }
+
+    private fun saveAppOverrides(next: Map<String, AppOverride>, message: String) {
+        prefs.edit().putString(KEY_APPS, AppOverrides.encode(next).toString()).apply()
+        _uiState.update { it.copy(appOverrides = next, message = message) }
+    }
+
+    // ---- backup ----
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val root = JSONObject()
+                    root.put("volume", state.soundVolume.toDouble())
+                    root.put("haptics", state.hapticsEnabled)
+                    val design = state.design
+                    root.put(
+                        "design",
+                        JSONObject()
+                            .put("preset", design.preset)
+                            .put("wallpaperStyle", design.wallpaperStyle)
+                            .put("wallpaperStrength", design.wallpaperStrength.toDouble())
+                            .put("iconShape", design.iconShape)
+                            .put("effectPreset", design.effectPreset)
+                            .put("effectForce", design.effectForce)
+                            .put("promptFamily", design.promptFamily)
+                            .put("promptStyle", design.promptStyle)
+                            .put("appIndexLayout", design.appIndexLayout)
+                            .put("appIndexShowIcons", design.appIndexShowIcons)
+                            .put("glassIcons", design.glassIcons)
+                            .put("glassIconLayer", design.glassIconLayer)
+                            .put("glassIconColor", design.glassIconColor)
+                            .put("glassIconOverrides", glassOverridesToJson(design.glassIconOverrides))
+                            .put("hideTitles", design.hideTitles)
+                            .put("hideSubtitles", design.hideSubtitles)
+                            .put("hideControllerHelp", design.hideControllerHelp)
+                            .put("hideStatusLabels", design.hideStatusLabels)
+                            .put("hideAppNames", design.hideAppNames),
+                    )
+                    val geometry = state.geometry
+                    root.put(
+                        "geometry",
+                        JSONObject()
+                            .put("cardRadiusDp", geometry.cardRadiusDp.toDouble())
+                            .put("gridGapDp", geometry.gridGapDp.toDouble())
+                            .put("glassOpacity", geometry.glassOpacity.toDouble())
+                            .put("glassBlur", geometry.glassBlur.toDouble())
+                            .put("glassTint", geometry.glassTint.toDouble())
+                            .put("mainCardOpacity", geometry.mainCardOpacity.toDouble())
+                            .put("mainCardBlur", geometry.mainCardBlur.toDouble())
+                            .put("borderWidthDp", geometry.borderWidthDp.toDouble())
+                            .put("shadowScale", geometry.shadowScale.toDouble())
+                            .put("dockMode", geometry.dockMode),
+                    )
+                    root.put("bento", BentoLayouts.encode(state.bentoLayouts))
+                    root.put("heroArts", HeroArts.encode(state.heroArts))
+                    root.put("apps", AppOverrides.encode(state.appOverrides))
+                    root.put("themes", ThemeProfiles.encode(state.customThemes))
+                    val text = loader.exportBackup(root)
+                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+            }
+            _uiState.update { it.copy(message = if (ok) "BACKUP SAVED" else "BACKUP NOT SAVED") }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = appContext.contentResolver.openInputStream(uri) ?: return@runCatching null
+                    input.use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var total = 0
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_BACKUP_INPUT_BYTES) return@use null
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    }
+                }.getOrNull()
+            }
+            if (bytes == null) {
+                _uiState.update { it.copy(message = "BACKUP NOT READ: FILE CANNOT BE OPENED OR IS OVER 512 KB") }
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) { loader.importBackup(bytes) }
+            if (!result.ok) {
+                _uiState.update { it.copy(message = result.message) }
+                return@launch
+            }
+            applyBackupSettings(result.settings ?: JSONObject())
+            val loaded = withContext(Dispatchers.IO) { loader.load() }
+            val status = withContext(Dispatchers.IO) { loader.packStatus() }
+            packs = loaded
+            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            publish(loaded, readDesign(loaded), message = result.message, status = status)
+        }
+    }
+
+    // ---- internals ----
+
+    private fun applyBackupSettings(settings: JSONObject) {
+        val prefsEdit = prefs.edit()
+        val current = _uiState.value
+
+        val volume = if (settings.has("volume")) {
+            val raw = settings.optDouble("volume", Double.NaN)
+            if (raw.isFinite()) ValueClamp.volume(raw.toFloat()) else current.soundVolume
+        } else current.soundVolume
+        prefsEdit.putFloat(KEY_VOLUME, volume)
+        feedback.setVolume(volume)
+
+        val haptics = if (settings.has("haptics")) settings.optBoolean("haptics", current.hapticsEnabled) else current.hapticsEnabled
+        prefsEdit.putBoolean(KEY_HAPTICS, haptics)
+        feedback.setHaptics(haptics)
+
+        val themesArray = settings.optJSONArray("themes")
+        val customThemes = if (themesArray != null) {
+            val decoded = ThemeProfiles.decode(themesArray)
+            prefsEdit.putString(KEY_THEMES, ThemeProfiles.encode(decoded).toString())
+            decoded
+        } else {
+            current.customThemes
+        }
+        val designObj = settings.optJSONObject("design")
+        val design = current.design.copy(
+            preset = ThemeProfiles.cleanSelectedId(
+                designObj?.optString("preset") ?: current.design.preset,
+                customThemes,
+            ),
+            wallpaperStyle = designObj?.optString("wallpaperStyle")?.let { WallpaperStyles.clean(it) } ?: current.design.wallpaperStyle,
+            wallpaperStrength = designObj?.optDouble("wallpaperStrength", Double.NaN)?.takeIf { it.isFinite() }
+                ?.let { ValueClamp.wallpaperStrength(it.toFloat()) } ?: current.design.wallpaperStrength,
+            iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
+            effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
+            effectForce = designObj?.optBoolean("effectForce", current.design.effectForce) ?: current.design.effectForce,
+            promptFamily = designObj?.optString("promptFamily")?.let { ControllerPromptFamilies.clean(it) } ?: current.design.promptFamily,
+            promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
+            appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
+            appIndexShowIcons = designObj?.optBoolean("appIndexShowIcons", current.design.appIndexShowIcons) ?: current.design.appIndexShowIcons,
+            glassIcons = designObj?.optBoolean("glassIcons", current.design.glassIcons) ?: current.design.glassIcons,
+            glassIconLayer = designObj?.optString("glassIconLayer")?.let { GlassIconLayers.clean(it) } ?: current.design.glassIconLayer,
+            glassIconColor = designObj?.optString("glassIconColor")?.let { GlassIconColors.clean(it) } ?: current.design.glassIconColor,
+            glassIconOverrides = designObj?.optJSONObject("glassIconOverrides")?.let { glassOverridesFromJson(it) } ?: current.design.glassIconOverrides,
+            hideTitles = designObj?.optBoolean("hideTitles", current.design.hideTitles) ?: current.design.hideTitles,
+            hideSubtitles = designObj?.optBoolean("hideSubtitles", current.design.hideSubtitles) ?: current.design.hideSubtitles,
+            hideControllerHelp = designObj?.optBoolean("hideControllerHelp", current.design.hideControllerHelp) ?: current.design.hideControllerHelp,
+            hideStatusLabels = designObj?.optBoolean("hideStatusLabels", current.design.hideStatusLabels) ?: current.design.hideStatusLabels,
+            hideAppNames = designObj?.optBoolean("hideAppNames", current.design.hideAppNames) ?: current.design.hideAppNames,
+        )
+        prefsEdit.putString(KEY_PRESET, design.preset)
+        prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
+        prefsEdit.putFloat(KEY_WALL_STRENGTH, design.wallpaperStrength)
+        prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
+        prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
+        prefsEdit.putBoolean(KEY_EFFECT_FORCE, design.effectForce)
+        prefsEdit.putString(KEY_PROMPT_FAMILY, design.promptFamily)
+        prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
+        prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
+        prefsEdit.putBoolean(KEY_APP_INDEX_ICONS, design.appIndexShowIcons)
+        prefsEdit.putBoolean(KEY_GLASS_ICONS, design.glassIcons)
+        prefsEdit.putString(KEY_GLASS_LAYER, design.glassIconLayer)
+        prefsEdit.putString(KEY_GLASS_COLOR, design.glassIconColor)
+        prefsEdit.putString(KEY_GLASS_OVERRIDES, glassOverridesToJson(design.glassIconOverrides).toString())
+        prefsEdit.putBoolean(KEY_CLEAN_TITLES, design.hideTitles)
+        prefsEdit.putBoolean(KEY_CLEAN_SUBTITLES, design.hideSubtitles)
+        prefsEdit.putBoolean(KEY_CLEAN_HELP, design.hideControllerHelp)
+        prefsEdit.putBoolean(KEY_CLEAN_STATUS, design.hideStatusLabels)
+        prefsEdit.putBoolean(KEY_CLEAN_APP_NAMES, design.hideAppNames)
+
+        val geoObj = settings.optJSONObject("geometry")
+        if (geoObj != null) {
+            val geo = current.geometry
+            fun read(key: String, fallback: Float, clamp: (Float) -> Float): Float {
+                val raw = geoObj.optDouble(key, Double.NaN)
+                return if (raw.isFinite()) clamp(raw.toFloat()) else fallback
+            }
+            prefsEdit.putFloat(KEY_GEO_RADIUS, read("cardRadiusDp", geo.cardRadiusDp, ValueClamp::cardRadius))
+            prefsEdit.putFloat(KEY_GEO_GAP, read("gridGapDp", geo.gridGapDp, ValueClamp::gridGap))
+            prefsEdit.putFloat(KEY_GEO_GLASS, read("glassOpacity", geo.glassOpacity, ValueClamp::glassOpacity))
+            prefsEdit.putFloat(KEY_GEO_BLUR, read("glassBlur", geo.glassBlur, ValueClamp::glassBlur))
+            prefsEdit.putFloat(KEY_GEO_TINT, read("glassTint", geo.glassTint, ValueClamp::glassTint))
+            prefsEdit.putFloat(KEY_GEO_MAIN_OPACITY, read("mainCardOpacity", geo.mainCardOpacity, ValueClamp::mainCardOpacity))
+            prefsEdit.putFloat(KEY_GEO_MAIN_BLUR, read("mainCardBlur", geo.mainCardBlur, ValueClamp::mainCardBlur))
+            prefsEdit.putFloat(KEY_GEO_BORDER, read("borderWidthDp", geo.borderWidthDp, ValueClamp::borderWidth))
+            prefsEdit.putFloat(KEY_GEO_SHADOW, read("shadowScale", geo.shadowScale, ValueClamp::shadowScale))
+            val dockMode = geoObj.optString("dockMode", "")
+            if (dockMode == LynGeometry.DOCK_BOTTOM_SPLIT || dockMode == LynGeometry.DOCK_RAIL_LEFT) {
+                prefsEdit.putString(KEY_GEO_DOCK, dockMode)
+            }
+        }
+        val bentoObj = settings.optJSONObject("bento")
+        val bentoLayouts = if (bentoObj != null) {
+            val decoded = BentoLayouts.decode(bentoObj)
+            prefsEdit.putString(KEY_BENTO, BentoLayouts.encode(decoded).toString())
+            decoded
+        } else {
+            current.bentoLayouts
+        }
+        val heroObj = settings.optJSONObject("heroArts")
+        val heroArts = if (heroObj != null) {
+            val decoded = HeroArts.decode(heroObj).filterValues { path ->
+                File(path).isFile && File(path).parentFile == appContext.filesDir
+            }
+            prefsEdit.putString(KEY_HERO_ARTS, HeroArts.encode(decoded).toString())
+            decoded
+        } else {
+            current.heroArts
+        }
+        val appsObj = settings.optJSONObject("apps")
+        val appOverrides = if (appsObj != null) {
+            val decoded = AppOverrides.decode(appsObj)
+            prefsEdit.putString(KEY_APPS, AppOverrides.encode(decoded).toString())
+            decoded
+        } else {
+            current.appOverrides
+        }
+        prefsEdit.apply()
+
+        _uiState.update {
+            it.copy(
+                soundVolume = volume,
+                hapticsEnabled = haptics,
+                design = design,
+                customThemes = customThemes,
+                bentoLayouts = bentoLayouts,
+                heroArts = heroArts,
+                artVersion = it.artVersion + 1,
+                appOverrides = appOverrides,
+            )
+        }
+    }
+
+    private fun readDesign(
+        loaded: LoadedPacks,
+        customThemes: List<CustomTheme> = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null)),
+    ): LynDesign {
+        val defaults = loaded.defaultDesign
+        val fallback = LynPalettes.cleanPreset(defaults.preset)
+        return LynDesign(
+            preset = ThemeProfiles.cleanSelectedId(prefs.getString(KEY_PRESET, null), customThemes, fallback),
+            wallpaperStyle = WallpaperStyles.clean(prefs.getString(KEY_WALL_STYLE, null) ?: defaults.wallpaperStyle),
+            wallpaperStrength = prefFloat(KEY_WALL_STRENGTH, defaults.wallpaperStrength)
+                .let { if (it.isFinite()) ValueClamp.wallpaperStrength(it) else defaults.wallpaperStrength },
+            iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
+            effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
+            effectForce = prefs.getBoolean(KEY_EFFECT_FORCE, false),
+            promptFamily = ControllerPromptFamilies.clean(prefs.getString(KEY_PROMPT_FAMILY, null) ?: defaults.promptFamily),
+            promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
+            appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
+            appIndexShowIcons = prefs.getBoolean(KEY_APP_INDEX_ICONS, true),
+            glassIcons = prefs.getBoolean(KEY_GLASS_ICONS, false),
+            glassIconLayer = GlassIconLayers.clean(prefs.getString(KEY_GLASS_LAYER, null)),
+            glassIconColor = GlassIconColors.clean(prefs.getString(KEY_GLASS_COLOR, null)),
+            glassIconOverrides = readGlassOverrides(),
+            hideTitles = prefs.getBoolean(KEY_CLEAN_TITLES, false),
+            hideSubtitles = prefs.getBoolean(KEY_CLEAN_SUBTITLES, false),
+            hideControllerHelp = prefs.getBoolean(KEY_CLEAN_HELP, false),
+            hideStatusLabels = prefs.getBoolean(KEY_CLEAN_STATUS, false),
+            hideAppNames = prefs.getBoolean(KEY_CLEAN_APP_NAMES, false),
+        )
+    }
+
+    private fun readGeometry(loaded: LoadedPacks): LynGeometry {
+        val base = loaded.geometry
+        val savedDock = prefs.getString(KEY_GEO_DOCK, null)
+        val dockMode = when (savedDock) {
+            LynGeometry.DOCK_BOTTOM_SPLIT, LynGeometry.DOCK_RAIL_LEFT -> savedDock
+            else -> base.dockMode
+        }
+        return base.copy(
+            cardRadiusDp = ValueClamp.cardRadius(prefFloat(KEY_GEO_RADIUS, base.cardRadiusDp)),
+            gridGapDp = ValueClamp.gridGap(prefFloat(KEY_GEO_GAP, base.gridGapDp)),
+            glassOpacity = ValueClamp.glassOpacity(prefFloat(KEY_GEO_GLASS, base.glassOpacity)),
+            glassBlur = ValueClamp.glassBlur(prefFloat(KEY_GEO_BLUR, base.glassBlur)),
+            glassTint = ValueClamp.glassTint(prefFloat(KEY_GEO_TINT, base.glassTint)),
+            mainCardOpacity = ValueClamp.mainCardOpacity(prefFloat(KEY_GEO_MAIN_OPACITY, base.mainCardOpacity)),
+            mainCardBlur = ValueClamp.mainCardBlur(prefFloat(KEY_GEO_MAIN_BLUR, base.mainCardBlur)),
+            borderWidthDp = ValueClamp.borderWidth(prefFloat(KEY_GEO_BORDER, base.borderWidthDp)),
+            shadowScale = ValueClamp.shadowScale(prefFloat(KEY_GEO_SHADOW, base.shadowScale)),
+            dockMode = dockMode,
+        )
+    }
+
+    private fun readGlassOverrides(): Map<String, String> {
+        val raw = prefs.getString(KEY_GLASS_OVERRIDES, null) ?: return emptyMap()
+        return runCatching { glassOverridesFromJson(JSONObject(raw)) }.getOrDefault(emptyMap())
+    }
+
+    private fun prefFloat(key: String, default: Float): Float {
+        if (!prefs.contains(key)) return default
+        val value = prefs.getFloat(key, default)
+        return if (value.isFinite()) value else default
+    }
+
+    private fun clearDesignOverrides() {
+        prefs.edit()
+            .remove(KEY_PRESET)
+            .remove(KEY_WALL_STYLE)
+            .remove(KEY_WALL_STRENGTH)
+            .remove(KEY_ICON_SHAPE)
+            .remove(KEY_EFFECTS)
+            .remove(KEY_PROMPT_FAMILY)
+            .remove(KEY_PROMPT_STYLE)
+            .remove(KEY_APP_INDEX_LAYOUT)
+            .remove(KEY_APP_INDEX_ICONS)
+            .remove(KEY_GLASS_ICONS)
+            .remove(KEY_GLASS_LAYER)
+            .remove(KEY_GLASS_COLOR)
+            .remove(KEY_GLASS_OVERRIDES)
+            .remove(KEY_CLEAN_TITLES)
+            .remove(KEY_CLEAN_SUBTITLES)
+            .remove(KEY_CLEAN_HELP)
+            .remove(KEY_CLEAN_STATUS)
+            .remove(KEY_CLEAN_APP_NAMES)
+            .remove(KEY_GEO_RADIUS)
+            .remove(KEY_GEO_GAP)
+            .remove(KEY_GEO_GLASS)
+            .remove(KEY_GEO_BLUR)
+            .remove(KEY_GEO_TINT)
+            .remove(KEY_GEO_MAIN_OPACITY)
+            .remove(KEY_GEO_MAIN_BLUR)
+            .remove(KEY_GEO_BORDER)
+            .remove(KEY_GEO_SHADOW)
+            .remove(KEY_GEO_DOCK)
+            .remove(KEY_EFFECT_FORCE)
+            .apply()
+    }
+
+    private fun publish(
+        loaded: LoadedPacks,
+        design: LynDesign,
+        message: String? = _uiState.value.message,
+        status: List<PackFileStatus> = _uiState.value.packFiles,
+        customThemes: List<CustomTheme> = _uiState.value.customThemes,
+    ) {
+        _uiState.update {
+            it.copy(
+                palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+                packPalette = loaded.palette,
+                geometry = readGeometry(loaded),
+                cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
+                design = design,
+                customThemes = customThemes,
+                folders = loaded.folders,
+                dockPins = loaded.dockPins,
+                packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
+                packFiles = status,
+                message = message,
+            )
+        }
+    }
+
+    override fun onCleared() {
+        feedback.release()
+        super.onCleared()
+    }
+
+    private companion object {
+        const val KEY_VOLUME = "sound_volume"
+        const val KEY_HAPTICS = "haptics_enabled"
+        const val KEY_ART = "art_path"
+        const val KEY_HERO_ARTS = "hero_art_paths"
+        const val KEY_WALLPAPER = "wallpaper_path"
+        const val KEY_BENTO = "bento_layouts"
+        const val KEY_APPS = "app_overrides"
+        const val KEY_THEMES = "custom_themes"
+        const val KEY_PRESET = "design_preset"
+        const val KEY_WALL_STYLE = "design_wallpaper_style"
+        const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
+        const val KEY_ICON_SHAPE = "design_icon_shape"
+        const val KEY_EFFECTS = "design_effect_preset"
+        const val KEY_EFFECT_FORCE = "design_effect_force"
+        const val KEY_PROMPT_FAMILY = "controller_prompt_family"
+        const val KEY_PROMPT_STYLE = "controller_prompt_style"
+        const val KEY_APP_INDEX_LAYOUT = "app_index_layout"
+        const val KEY_APP_INDEX_ICONS = "app_index_show_icons"
+        const val KEY_GLASS_ICONS = "glass_icons_enabled"
+        const val KEY_GLASS_LAYER = "glass_icon_layer"
+        const val KEY_GLASS_COLOR = "glass_icon_color"
+        const val KEY_GLASS_OVERRIDES = "glass_icon_overrides"
+        const val KEY_CLEAN_TITLES = "clean_hide_titles"
+        const val KEY_CLEAN_SUBTITLES = "clean_hide_subtitles"
+        const val KEY_CLEAN_HELP = "clean_hide_controller_help"
+        const val KEY_CLEAN_STATUS = "clean_hide_status_labels"
+        const val KEY_CLEAN_APP_NAMES = "clean_hide_app_names"
+        const val KEY_GEO_RADIUS = "geo_card_radius"
+        const val KEY_GEO_GAP = "geo_grid_gap"
+        const val KEY_GEO_GLASS = "geo_glass_opacity"
+        const val KEY_GEO_BLUR = "geo_glass_blur"
+        const val KEY_GEO_TINT = "geo_glass_tint"
+        const val KEY_GEO_MAIN_OPACITY = "geo_main_card_opacity"
+        const val KEY_GEO_MAIN_BLUR = "geo_main_card_blur"
+        const val KEY_GEO_BORDER = "geo_border_width"
+        const val KEY_GEO_SHADOW = "geo_shadow_scale"
+        const val KEY_GEO_DOCK = "geo_dock_mode"
+        const val MAX_BACKUP_INPUT_BYTES = 512 * 1024
+    }
+}
+
+private fun glassOverridesToJson(map: Map<String, String>): JSONObject {
+    val obj = JSONObject()
+    map.forEach { (key, mode) ->
+        val clean = GlassIconOverrides.clean(mode)
+        if (clean != GlassIconOverrides.DEFAULT) obj.put(key, clean)
+    }
+    return obj
+}
+
+private fun glassOverridesFromJson(obj: JSONObject): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+        val key = keys.next()
+        val mode = GlassIconOverrides.clean(obj.optString(key, null))
+        if (key.isNotBlank() && mode != GlassIconOverrides.DEFAULT) out[key] = mode
+    }
+    return out
+}

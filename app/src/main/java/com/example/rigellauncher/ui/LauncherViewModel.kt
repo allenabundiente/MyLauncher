@@ -205,6 +205,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(geometry = it.geometry.copy(shadowScale = clean)) }
     }
 
+    /** Sets the tablet dock mode. Mirrors geometry.dockMode from the theme pack until changed here. */
+    fun setDockMode(mode: String) {
+        val clean = when (mode) {
+            RigelGeometry.DOCK_BOTTOM_SPLIT -> RigelGeometry.DOCK_BOTTOM_SPLIT
+            else -> RigelGeometry.DOCK_RAIL_LEFT
+        }
+        prefs.edit().putString(KEY_GEO_DOCK, clean).apply()
+        _uiState.update {
+            it.copy(
+                geometry = it.geometry.copy(dockMode = clean),
+                message = if (clean == RigelGeometry.DOCK_BOTTOM_SPLIT) {
+                    "TABLET DOCK: BOTTOM SPLIT"
+                } else {
+                    "TABLET DOCK: LEFT RAIL"
+                },
+            )
+        }
+    }
+
     // ---- sound ----
 
     fun setVolume(value: Float) {
@@ -267,6 +286,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_GEO_GLASS)
                 .remove(KEY_GEO_BORDER)
                 .remove(KEY_GEO_SHADOW)
+                .remove(KEY_GEO_DOCK)
                 .remove(KEY_WALLPAPER)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
@@ -330,7 +350,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("gridGapDp", geometry.gridGapDp.toDouble())
                             .put("glassOpacity", geometry.glassOpacity.toDouble())
                             .put("borderWidthDp", geometry.borderWidthDp.toDouble())
-                            .put("shadowScale", geometry.shadowScale.toDouble()),
+                            .put("shadowScale", geometry.shadowScale.toDouble())
+                            .put("dockMode", geometry.dockMode),
                     )
                     val text = loader.exportBackup(root)
                     val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
@@ -422,6 +443,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putFloat(KEY_GEO_GLASS, read("glassOpacity", geo.glassOpacity, ValueClamp::glassOpacity))
             prefsEdit.putFloat(KEY_GEO_BORDER, read("borderWidthDp", geo.borderWidthDp, ValueClamp::borderWidth))
             prefsEdit.putFloat(KEY_GEO_SHADOW, read("shadowScale", geo.shadowScale, ValueClamp::shadowScale))
+            val dockMode = geoObj.optString("dockMode", "")
+            if (dockMode == RigelGeometry.DOCK_BOTTOM_SPLIT || dockMode == RigelGeometry.DOCK_RAIL_LEFT) {
+                prefsEdit.putString(KEY_GEO_DOCK, dockMode)
+            }
         }
         prefsEdit.apply()
 
@@ -443,12 +468,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun readGeometry(loaded: LoadedPacks): RigelGeometry {
         val base = loaded.geometry
+        val savedDock = prefs.getString(KEY_GEO_DOCK, null)
+        val dockMode = when (savedDock) {
+            RigelGeometry.DOCK_BOTTOM_SPLIT, RigelGeometry.DOCK_RAIL_LEFT -> savedDock
+            else -> base.dockMode
+        }
         return base.copy(
             cardRadiusDp = ValueClamp.cardRadius(prefFloat(KEY_GEO_RADIUS, base.cardRadiusDp)),
             gridGapDp = ValueClamp.gridGap(prefFloat(KEY_GEO_GAP, base.gridGapDp)),
             glassOpacity = ValueClamp.glassOpacity(prefFloat(KEY_GEO_GLASS, base.glassOpacity)),
             borderWidthDp = ValueClamp.borderWidth(prefFloat(KEY_GEO_BORDER, base.borderWidthDp)),
             shadowScale = ValueClamp.shadowScale(prefFloat(KEY_GEO_SHADOW, base.shadowScale)),
+            dockMode = dockMode,
         )
     }
 
@@ -469,6 +500,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_GEO_GLASS)
             .remove(KEY_GEO_BORDER)
             .remove(KEY_GEO_SHADOW)
+            .remove(KEY_GEO_DOCK)
             .apply()
     }
 
@@ -512,6 +544,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_GLASS = "geo_glass_opacity"
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
+        const val KEY_GEO_DOCK = "geo_dock_mode"
         const val MAX_BACKUP_INPUT_BYTES = 512 * 1024
     }
 }

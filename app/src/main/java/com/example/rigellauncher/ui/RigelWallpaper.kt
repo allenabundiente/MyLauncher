@@ -240,8 +240,8 @@ private fun decodeCustomWallpaper(path: String, maxDim: Int = 1080): ImageBitmap
 }.getOrNull()
 
 /**
- * Returns the wallpaper for the shell. CUSTOM uses the picked image when it exists,
- * and falls back to AURORA when it does not. Built-in styles build off the main thread.
+ * Returns the wallpaper for the shell. CUSTOM returns only the picked image, or null when it is missing
+ * so the shell can show a pick prompt. Built-in styles build off the main thread.
  */
 @Composable
 fun rememberRigelWallpaper(
@@ -255,7 +255,7 @@ fun rememberRigelWallpaper(
     val widthPx = with(density) { (config.screenWidthDp.dp.toPx() / 2f).roundToInt() }.coerceIn(180, 720)
     val heightPx = with(density) { (config.screenHeightDp.dp.toPx() / 2f).roundToInt() }.coerceIn(240, 1400)
     val isCustom = design.wallpaperStyle == WallpaperStyles.CUSTOM
-    val styleKey = if (isCustom) WallpaperStyles.AURORA else design.wallpaperStyle
+    val styleKey = design.wallpaperStyle
 
     val customState = produceState<ImageBitmap?>(
         initialValue = null,
@@ -274,10 +274,12 @@ fun rememberRigelWallpaper(
         key2 = styleKey,
         key3 = "${(design.wallpaperStrength * 100f).roundToInt()}:${widthPx}x${heightPx}",
     ) {
-        value = withContext(Dispatchers.Default) {
-            RigelWallpaper.backdrop(palette, styleKey, design.wallpaperStrength, widthPx, heightPx)
+        if (!isCustom) {
+            value = withContext(Dispatchers.Default) {
+                RigelWallpaper.backdrop(palette, styleKey, design.wallpaperStrength, widthPx, heightPx)
+            }
         }
     }
-    val custom = customState.value
-    return if (isCustom && custom != null) custom else generated.value
+    // Never fall back to a drawn style in CUSTOM mode. Missing images show a pick prompt instead.
+    return if (isCustom) customState.value else generated.value
 }

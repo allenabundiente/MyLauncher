@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.IconShapes
+import com.example.rigellauncher.plugin.RigelGeometry
 import com.example.rigellauncher.plugin.RigelPalettes
 import com.example.rigellauncher.plugin.WallpaperStyles
 import com.example.rigellauncher.theme.LocalRigelGeometry
@@ -147,6 +148,26 @@ fun ConfigTabScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+
+                FieldLabel("TABLET DOCK")
+                ChipRow {
+                    PillChip(
+                        label = "RAIL",
+                        selected = state.geometry.dockMode == RigelGeometry.DOCK_RAIL_LEFT,
+                    ) { viewModel.setDockMode(RigelGeometry.DOCK_RAIL_LEFT) }
+                    PillChip(
+                        label = "SPLIT",
+                        selected = state.geometry.dockMode == RigelGeometry.DOCK_BOTTOM_SPLIT,
+                    ) { viewModel.setDockMode(RigelGeometry.DOCK_BOTTOM_SPLIT) }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "DEFAULT COMES FROM geometry.dockMode IN THE THEME PACK. PHONES ALWAYS USE THE SPLIT DOCK.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
                 Spacer(Modifier.height(6.dp))
 
                 ConfigSlider(

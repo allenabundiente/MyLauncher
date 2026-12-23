@@ -186,9 +186,9 @@ fun GameTabScreen(
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
+                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> {
                             if (repeat == 0) {
-                                lastInput = "PAD: B"
+                                lastInput = if (code == KeyEvent.KEYCODE_BACK) "PAD: BACK" else "PAD: B"
                                 feedback?.dockTap()
                                 onGoHome()
                             }

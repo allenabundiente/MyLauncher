@@ -76,13 +76,15 @@ fun RigelShell(
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
 
-    val cheapWallpaperKey = launcherState.design
     val wallpaper = rememberRigelWallpaper(
         palette = palette,
-        design = cheapWallpaperKey,
+        design = launcherState.design,
         customPath = launcherState.wallpaperPath,
         customVersion = launcherState.wallpaperVersion,
     )
+    // CUSTOM mode without a picked image shows a pick prompt on HOME instead of a drawn backdrop.
+    val customWallpaperMissing = launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM &&
+        launcherState.wallpaperPath == null
 
     BoxWithConstraints(
         modifier = modifier
@@ -147,6 +149,7 @@ fun RigelShell(
                         onImportBackup = onImportBackup,
                         onLaunchApp = launchApp,
                         onSelectTab = selectTab,
+                        customWallpaperMissing = customWallpaperMissing,
                     )
                 }
             }
@@ -181,6 +184,7 @@ fun RigelShell(
                         onImportBackup = onImportBackup,
                         onLaunchApp = launchApp,
                         onSelectTab = selectTab,
+                        customWallpaperMissing = customWallpaperMissing,
                     )
                 }
                 // The dock sits below the tab content, so it never scrolls away.
@@ -219,6 +223,7 @@ private fun TabContent(
     onImportBackup: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onSelectTab: (RigelTab) -> Unit,
+    customWallpaperMissing: Boolean,
 ) {
     when (activeTab) {
         RigelTab.HOME -> BentoHomeScreen(
@@ -231,6 +236,8 @@ private fun TabContent(
             onTogglePlay = onTogglePlay,
             onNext = onNext,
             onPickArt = onPickArt,
+            onPickWallpaper = onPickWallpaper,
+            showWallpaperPrompt = customWallpaperMissing,
             onLaunchApp = onLaunchApp,
         )
         RigelTab.APPS -> AppListScreen(

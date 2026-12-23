@@ -60,6 +60,8 @@ fun BentoHomeScreen(
     onPickArt: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
+    onPickWallpaper: () -> Unit = {},
+    showWallpaperPrompt: Boolean = false,
 ) {
     val geometry = LocalRigelGeometry.current
     val overrides = LocalRigelCardOverrides.current
@@ -80,6 +82,12 @@ fun BentoHomeScreen(
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             HomeHeader()
+            if (showWallpaperPrompt) {
+                WallpaperPromptCard(
+                    onClick = onPickWallpaper,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (wideLayout) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -150,6 +158,58 @@ fun BentoHomeScreen(
                 )
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** Shown in CUSTOM wallpaper mode until an image is picked. */
+@Composable
+private fun WallpaperPromptCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalRigelPalette.current
+    val radius = LocalRigelGeometry.current.cardRadiusDp.dp
+    Row(
+        modifier = modifier
+            .glass(palette.surfacePrimary, RoundedCornerShape(radius))
+            .clickable(onClickLabel = "Pick custom wallpaper image") { onClick() }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "CUSTOM WALLPAPER",
+                color = palette.textOnLight,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 1.sp,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = "NO IMAGE YET. TAP TO PICK AN IMAGE.",
+                color = palette.textOnLight.copy(alpha = 0.75f),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(palette.accentCoral)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "PICK",
+                color = palette.bg,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+            )
         }
     }
 }

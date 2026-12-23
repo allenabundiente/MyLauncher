@@ -41,6 +41,10 @@ data class RigelGeometry(
     val glassOpacity: Float = 1f,
     val glassBlur: Float = 0.65f,
     val glassTint: Float = 0.45f,
+    /** Multiplier for the large glass window on each screen. 0 = clear, 1 = normal glass. */
+    val mainCardOpacity: Float = 1f,
+    /** Blur strength of the large glass window. 0 = sharp wallpaper, 1 = normal blur. */
+    val mainCardBlur: Float = 1f,
     val borderWidthDp: Float = 1f,
     val shadowScale: Float = 1f,
 ) {
@@ -306,6 +310,8 @@ object ValueClamp {
     fun glassOpacity(raw: Float): Float = raw.coerceIn(0.4f, 1f)
     fun glassBlur(raw: Float): Float = raw.coerceIn(0f, 1f)
     fun glassTint(raw: Float): Float = raw.coerceIn(0f, 1f)
+    fun mainCardOpacity(raw: Float): Float = raw.coerceIn(0f, 1f)
+    fun mainCardBlur(raw: Float): Float = raw.coerceIn(0f, 1f)
     fun borderWidth(raw: Float): Float = raw.coerceIn(0f, 3f)
     fun shadowScale(raw: Float): Float = raw.coerceIn(0f, 2f)
     fun wallpaperStrength(raw: Float): Float = raw.coerceIn(0.15f, 1f)

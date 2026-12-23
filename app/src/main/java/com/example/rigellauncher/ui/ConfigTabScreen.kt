@@ -242,6 +242,30 @@ fun ConfigTabScreen(
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setGlassOpacity,
                 )
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("MAIN CARD")
+                Text(
+                    text = "THE MAIN CARD IS THE LARGE GLASS WINDOW AROUND EACH SCREEN. " +
+                        "LOWER OPACITY TO SEE THE WALLPAPER THROUGH IT. " +
+                        "BLUR APPLIES IN QUALITY AND IDGAF. PERFORMANCE KEEPS THE WALLPAPER SHARP.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                ConfigSlider(
+                    label = "MAIN CARD OPACITY",
+                    value = state.geometry.mainCardOpacity,
+                    range = 0f..1f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setMainCardOpacity,
+                )
+                ConfigSlider(
+                    label = "MAIN CARD BLUR",
+                    value = state.geometry.mainCardBlur,
+                    range = 0f..1f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setMainCardBlur,
+                )
                 ConfigSlider(
                     label = "BORDER WIDTH",
                     value = state.geometry.borderWidthDp,

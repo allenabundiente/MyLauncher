@@ -47,19 +47,23 @@ val LocalRigelHaze = staticCompositionLocalOf<HazeState?> { null }
 val LocalRigelGlassDepth = staticCompositionLocalOf { 0 }
 
 /** Makes a surface color translucent over the wallpaper. Light surfaces stay more solid for text contrast. */
-fun glassFill(color: Color, opacity: Float = 1f): Color {
+fun glassFill(color: Color, opacity: Float = 1f, opacityScale: Float = 1f): Color {
     val light = color.luminance() > 0.5f
     val base = if (light) 0.60f else 0.52f
-    val alpha = base * opacity.coerceIn(0.4f, 1f)
-    return color.copy(alpha = alpha.coerceIn(0.24f, 0.96f))
+    val scale = opacityScale.coerceIn(0f, 1f)
+    val alpha = base * opacity.coerceIn(0.4f, 1f) * scale
+    val floor = if (scale >= 0.999f) 0.24f else 0f
+    return color.copy(alpha = alpha.coerceIn(floor, 0.96f))
 }
 
 /** Solid tinted glass for PERFORMANCE: no blur, still readable on any wallpaper. */
-fun solidGlassFill(color: Color, opacity: Float = 1f): Color {
+fun solidGlassFill(color: Color, opacity: Float = 1f, opacityScale: Float = 1f): Color {
     val light = color.luminance() > 0.5f
     val base = if (light) 0.92f else 0.88f
-    val alpha = (base + 0.08f * opacity.coerceIn(0.4f, 1f)).coerceIn(0.86f, 1f)
-    return color.copy(alpha = alpha)
+    val scale = opacityScale.coerceIn(0f, 1f)
+    val alpha = (base + 0.08f * opacity.coerceIn(0.4f, 1f)) * scale
+    val floor = if (scale >= 0.999f) 0.86f else 0f
+    return color.copy(alpha = alpha.coerceIn(floor, 1f))
 }
 
 /** Thin border color that fits the panel brightness. The bright top edge comes from the optics layer. */
@@ -69,15 +73,20 @@ fun glassBorder(color: Color): Color {
 }
 
 /** Haze style from the geometry sliders: blur strength, light tint and glass opacity. */
-private fun hazeStyle(fill: Color, geometry: RigelGeometry): HazeStyle {
+private fun hazeStyle(
+    fill: Color,
+    geometry: RigelGeometry,
+    opacityScale: Float = 1f,
+    blurScale: Float = 1f,
+): HazeStyle {
     val blur = geometry.glassBlur.coerceIn(0f, 1f)
     val tint = geometry.glassTint.coerceIn(0f, 1f)
-    val body = glassFill(fill, geometry.glassOpacity)
+    val body = glassFill(fill, geometry.glassOpacity, opacityScale)
     val lightTint = Color.White.copy(alpha = 0.04f + 0.22f * tint)
     return HazeStyle(
         backgroundColor = Color.Transparent,
         tints = listOf(HazeTint(lightTint), HazeTint(body)),
-        blurRadius = (blur * 36f).dp,
+        blurRadius = (blur * 36f * blurScale.coerceIn(0f, 1f)).dp,
         noiseFactor = 0.04f,
         fallbackTint = HazeTint(body),
     )
@@ -90,6 +99,8 @@ fun Modifier.glass(
     shape: Shape,
     elevation: Dp = 12.dp,
     blur: Boolean = true,
+    opacityScale: Float = 1f,
+    blurScale: Float = 1f,
 ): Modifier {
     val geometry = LocalRigelGeometry.current
     val effects = LocalRigelEffects.current
@@ -110,13 +121,13 @@ fun Modifier.glass(
     result = result.clip(shape)
     // IDGAF top-level panels blur the live wallpaper with Haze. QUALITY and PERFORMANCE use a fill:
     // QUALITY sits over one cached blurred wallpaper, PERFORMANCE uses solid tinted glass.
-    if (effects.liveBlur && blur && hazeState != null && depth == 0) {
-        result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry))
+    if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
+        result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, opacityScale, blurScale))
     } else {
         val body = if (effects.performance) {
-            solidGlassFill(fill, geometry.glassOpacity)
+            solidGlassFill(fill, geometry.glassOpacity, opacityScale)
         } else {
-            glassFill(fill, geometry.glassOpacity)
+            glassFill(fill, geometry.glassOpacity, opacityScale)
         }
         result = result.background(body)
     }

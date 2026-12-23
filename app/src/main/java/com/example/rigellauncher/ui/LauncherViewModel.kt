@@ -537,6 +537,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(geometry = it.geometry.copy(glassTint = clean)) }
     }
 
+    fun setMainCardOpacity(value: Float) {
+        val clean = ValueClamp.mainCardOpacity(value)
+        prefs.edit().putFloat(KEY_GEO_MAIN_OPACITY, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardOpacity = clean)) }
+    }
+
+    fun setMainCardBlur(value: Float) {
+        val clean = ValueClamp.mainCardBlur(value)
+        prefs.edit().putFloat(KEY_GEO_MAIN_BLUR, clean).apply()
+        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardBlur = clean)) }
+    }
+
     fun setBorderWidth(value: Float) {
         val clean = ValueClamp.borderWidth(value)
         prefs.edit().putFloat(KEY_GEO_BORDER, clean).apply()
@@ -922,6 +934,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("glassOpacity", geometry.glassOpacity.toDouble())
                             .put("glassBlur", geometry.glassBlur.toDouble())
                             .put("glassTint", geometry.glassTint.toDouble())
+                            .put("mainCardOpacity", geometry.mainCardOpacity.toDouble())
+                            .put("mainCardBlur", geometry.mainCardBlur.toDouble())
                             .put("borderWidthDp", geometry.borderWidthDp.toDouble())
                             .put("shadowScale", geometry.shadowScale.toDouble())
                             .put("dockMode", geometry.dockMode),
@@ -1061,6 +1075,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putFloat(KEY_GEO_GLASS, read("glassOpacity", geo.glassOpacity, ValueClamp::glassOpacity))
             prefsEdit.putFloat(KEY_GEO_BLUR, read("glassBlur", geo.glassBlur, ValueClamp::glassBlur))
             prefsEdit.putFloat(KEY_GEO_TINT, read("glassTint", geo.glassTint, ValueClamp::glassTint))
+            prefsEdit.putFloat(KEY_GEO_MAIN_OPACITY, read("mainCardOpacity", geo.mainCardOpacity, ValueClamp::mainCardOpacity))
+            prefsEdit.putFloat(KEY_GEO_MAIN_BLUR, read("mainCardBlur", geo.mainCardBlur, ValueClamp::mainCardBlur))
             prefsEdit.putFloat(KEY_GEO_BORDER, read("borderWidthDp", geo.borderWidthDp, ValueClamp::borderWidth))
             prefsEdit.putFloat(KEY_GEO_SHADOW, read("shadowScale", geo.shadowScale, ValueClamp::shadowScale))
             val dockMode = geoObj.optString("dockMode", "")
@@ -1153,6 +1169,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             glassOpacity = ValueClamp.glassOpacity(prefFloat(KEY_GEO_GLASS, base.glassOpacity)),
             glassBlur = ValueClamp.glassBlur(prefFloat(KEY_GEO_BLUR, base.glassBlur)),
             glassTint = ValueClamp.glassTint(prefFloat(KEY_GEO_TINT, base.glassTint)),
+            mainCardOpacity = ValueClamp.mainCardOpacity(prefFloat(KEY_GEO_MAIN_OPACITY, base.mainCardOpacity)),
+            mainCardBlur = ValueClamp.mainCardBlur(prefFloat(KEY_GEO_MAIN_BLUR, base.mainCardBlur)),
             borderWidthDp = ValueClamp.borderWidth(prefFloat(KEY_GEO_BORDER, base.borderWidthDp)),
             shadowScale = ValueClamp.shadowScale(prefFloat(KEY_GEO_SHADOW, base.shadowScale)),
             dockMode = dockMode,
@@ -1195,6 +1213,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_GEO_GLASS)
             .remove(KEY_GEO_BLUR)
             .remove(KEY_GEO_TINT)
+            .remove(KEY_GEO_MAIN_OPACITY)
+            .remove(KEY_GEO_MAIN_BLUR)
             .remove(KEY_GEO_BORDER)
             .remove(KEY_GEO_SHADOW)
             .remove(KEY_GEO_DOCK)
@@ -1264,6 +1284,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_GLASS = "geo_glass_opacity"
         const val KEY_GEO_BLUR = "geo_glass_blur"
         const val KEY_GEO_TINT = "geo_glass_tint"
+        const val KEY_GEO_MAIN_OPACITY = "geo_main_card_opacity"
+        const val KEY_GEO_MAIN_BLUR = "geo_main_card_blur"
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
         const val KEY_GEO_DOCK = "geo_dock_mode"

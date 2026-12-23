@@ -38,34 +38,40 @@ object RigelWallpaper {
     private var cacheKey: String? = null
     private var cached: ImageBitmap? = null
     private var blurSource: ImageBitmap? = null
+    private var blurStrength: Float = 1f
     private var blurResult: ImageBitmap? = null
 
     fun cachedOrNull(): ImageBitmap? = cached
 
-    fun blurredOrNull(source: ImageBitmap?): ImageBitmap? {
+    fun blurredOrNull(source: ImageBitmap?, strength: Float = 1f): ImageBitmap? {
         if (source == null) return null
-        return if (source === blurSource) blurResult else null
+        val clean = strength.coerceIn(0f, 1f)
+        return if (source === blurSource && blurStrength == clean) blurResult else null
     }
 
     /**
      * One cached blurred wallpaper shared by all panels in QUALITY.
      * Downscales to 160 px wide, runs a small box blur, and keeps the small result.
+     * [strength] 0 returns the sharp source, 1 is the full blur.
      */
     @Synchronized
-    fun blurred(source: ImageBitmap): ImageBitmap? {
-        if (source === blurSource && blurResult != null) return blurResult
-        val made = makeBlurred(source)
+    fun blurred(source: ImageBitmap, strength: Float = 1f): ImageBitmap? {
+        val clean = strength.coerceIn(0f, 1f)
+        if (clean <= 0.01f) return source
+        if (source === blurSource && blurStrength == clean && blurResult != null) return blurResult
+        val made = makeBlurred(source, clean)
         if (made != null) {
             blurSource = source
+            blurStrength = clean
             blurResult = made
         }
         return made
     }
 
-    private fun makeBlurred(source: ImageBitmap): ImageBitmap? = runCatching {
+    private fun makeBlurred(source: ImageBitmap, strength: Float): ImageBitmap? = runCatching {
         val src = source.asAndroidBitmap()
-        val width = 160
-        val height = (src.height * width / src.width.coerceAtLeast(1)).coerceIn(1, 420)
+        val width = (160 + 480 * (1f - strength)).roundToInt().coerceIn(160, 640)
+        val height = (src.height * width / src.width.coerceAtLeast(1)).coerceIn(1, 1400)
         val small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         Canvas(small).drawBitmap(
             src,
@@ -75,8 +81,9 @@ object RigelWallpaper {
         )
         val pixels = IntArray(width * height)
         small.getPixels(pixels, 0, width, 0, 0, width, height)
-        boxBlur(pixels, width, height, 5)
-        boxBlur(pixels, width, height, 5)
+        val radius = (5 * strength).roundToInt().coerceAtLeast(1)
+        boxBlur(pixels, width, height, radius)
+        if (strength >= 0.5f) boxBlur(pixels, width, height, radius)
         small.setPixels(pixels, 0, width, 0, 0, width, height)
         small.asImageBitmap()
     }.getOrNull()
@@ -356,7 +363,9 @@ fun rememberRigelWallpaper(
     customPath: String?,
     customVersion: Int,
     blur: Boolean = false,
+    blurStrength: Float = 1f,
 ): RigelWallpaperState {
+    val cleanBlur = blurStrength.coerceIn(0f, 1f)
     val config = LocalConfiguration.current
     val density = LocalDensity.current
     val widthPx = with(density) { (config.screenWidthDp.dp.toPx() / 2f).roundToInt() }.coerceIn(180, 720)
@@ -399,12 +408,13 @@ fun rememberRigelWallpaper(
     }
     val missing = isCustom && customState.value is CustomWallpaper.Missing
     val blurredState = produceState<ImageBitmap?>(
-        initialValue = if (blur) RigelWallpaper.blurredOrNull(baseBitmap) else null,
+        initialValue = if (blur) RigelWallpaper.blurredOrNull(baseBitmap, cleanBlur) else null,
         key1 = baseBitmap,
         key2 = blur,
+        key3 = cleanBlur,
     ) {
         value = if (blur && baseBitmap != null) {
-            withContext(Dispatchers.Default) { RigelWallpaper.blurred(baseBitmap) }
+            withContext(Dispatchers.Default) { RigelWallpaper.blurred(baseBitmap, cleanBlur) }
         } else {
             null
         }

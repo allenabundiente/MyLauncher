@@ -129,6 +129,7 @@ fun RigelShell(
         customPath = launcherState.wallpaperPath,
         customVersion = launcherState.wallpaperVersion,
         blur = effects.cachedBlur,
+        blurStrength = geometry.mainCardBlur,
     )
     val wallpaperBitmap = wallpaper.bitmap
     // QUALITY blurs one cached wallpaper for every panel. IDGAF and PERFORMANCE keep it sharp.
@@ -227,7 +228,13 @@ fun RigelShell(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .glass(palette.surfaceContrast, windowShape, elevation = 22.dp),
+                            .glass(
+                                fill = palette.surfaceContrast,
+                                shape = windowShape,
+                                elevation = 22.dp,
+                                opacityScale = geometry.mainCardOpacity,
+                                blurScale = geometry.mainCardBlur,
+                            ),
                     ) {
                         // Inner panels sit on the blurred window, so they skip a second Haze blur pass.
                         CompositionLocalProvider(LocalRigelGlassDepth provides 1) {

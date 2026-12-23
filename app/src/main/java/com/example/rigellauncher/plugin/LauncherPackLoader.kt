@@ -400,6 +400,8 @@ class LauncherPackLoader(private val context: Context) {
             glassOpacity = ValueClamp.glassOpacity(readFloat(geo, "glassOpacity", 1f)),
             glassBlur = ValueClamp.glassBlur(readFloat(geo, "glassBlur", 0.65f)),
             glassTint = ValueClamp.glassTint(readFloat(geo, "glassTint", 0.45f)),
+            mainCardOpacity = ValueClamp.mainCardOpacity(readFloat(geo, "mainCardOpacity", 1f)),
+            mainCardBlur = ValueClamp.mainCardBlur(readFloat(geo, "mainCardBlur", 1f)),
             borderWidthDp = ValueClamp.borderWidth(readFloat(geo, "borderWidthDp", 1f)),
             shadowScale = ValueClamp.shadowScale(readFloat(geo, "shadowScale", 1f)),
         )

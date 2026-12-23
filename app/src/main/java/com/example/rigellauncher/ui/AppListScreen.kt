@@ -87,6 +87,7 @@ import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.plugin.AppIndexLayouts
 import com.example.rigellauncher.plugin.AppOverrides
 import com.example.rigellauncher.plugin.ControllerPromptInput
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelDesign
 import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelPalette
@@ -113,6 +114,7 @@ fun AppListScreen(
     val palette = LocalRigelPalette.current
     val effects = LocalRigelEffects.current
     val design = LocalRigelDesign.current
+    val clean = LocalRigelClean.current
     val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
@@ -233,27 +235,33 @@ fun AppListScreen(
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 12.dp),
     ) {
-        Column {
-            Text(
-                text = "APP INDEX",
-                color = palette.textOnDark,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                letterSpacing = 1.2.sp,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${apps.size.toString().padStart(2, '0')} FOUND · ${AppIndexLayouts.label(layout)}" +
-                    if (titlesOnly) " · TITLES ONLY" else "",
-                color = palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp,
-            )
+        if (!clean.hideTitles || !clean.hideSubtitles) {
+            Column {
+                if (!clean.hideTitles) {
+                    Text(
+                        text = "APP INDEX",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.2.sp,
+                    )
+                }
+                if (!clean.hideSubtitles) {
+                    if (!clean.hideTitles) Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${apps.size.toString().padStart(2, '0')} FOUND · ${AppIndexLayouts.label(layout)}" +
+                            if (titlesOnly) " · TITLES ONLY" else "",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
         }
-        Spacer(Modifier.height(14.dp))
 
         SearchPill(
             value = query,
@@ -578,6 +586,7 @@ private fun CarouselAppCard(
     gestureModifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val radius = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     val icon = rememberAppIcon(app)
     val iconShape = rememberIconShape()
@@ -604,27 +613,29 @@ private fun CarouselAppCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = (index + 1).toString().padStart(2, '0'),
-                color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark) else accent,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 1.sp,
-            )
-            Text(
-                text = if (selected) "SELECTED" else "APP",
-                color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark).copy(alpha = 0.75f) else palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp,
-            )
+        if (!clean.hideStatusLabels) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = (index + 1).toString().padStart(2, '0'),
+                    color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark) else accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    text = if (selected) "SELECTED" else "APP",
+                    color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark).copy(alpha = 0.75f) else palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                )
+            }
         }
 
         if (titlesOnly) {
@@ -668,53 +679,57 @@ private fun CarouselAppCard(
                     )
                 }
             }
-            Text(
-                text = app.label,
-                color = palette.textOnDark,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            if (!clean.hideAppNames) {
+                Text(
+                    text = app.label,
+                    color = palette.textOnDark,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (titlesOnly) palette.surfaceContrast.copy(alpha = 0.72f) else palette.accentCoral)
-                .padding(horizontal = 18.dp, vertical = 9.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (showControllerPrompt) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PromptGlyph(
-                        family = LocalControllerPrompts.current.resolvedFamily,
-                        style = LocalControllerPrompts.current.style,
-                        action = "confirm",
-                        size = 15.dp,
-                    )
+        if (!clean.hideControllerHelp) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (titlesOnly) palette.surfaceContrast.copy(alpha = 0.72f) else palette.accentCoral)
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (showControllerPrompt) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PromptGlyph(
+                            family = LocalControllerPrompts.current.resolvedFamily,
+                            style = LocalControllerPrompts.current.style,
+                            action = "confirm",
+                            size = 15.dp,
+                        )
+                        Text(
+                            text = "LAUNCH",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                        )
+                    }
+                } else {
                     Text(
-                        text = "LAUNCH",
-                        color = palette.textOnDark,
+                        text = "TAP TO OPEN",
+                        color = if (titlesOnly) palette.textOnDark else palette.bg,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
                         letterSpacing = 1.sp,
                     )
                 }
-            } else {
-                Text(
-                    text = "TAP TO OPEN",
-                    color = if (titlesOnly) palette.textOnDark else palette.bg,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                )
             }
         }
     }
@@ -831,6 +846,7 @@ private fun AppTile(
     index: Int = 0,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val heightModifier = if (tileHeight != null) Modifier.height(tileHeight) else Modifier
     if (titlesOnly) {
         val content = themeContentOn(accent, palette.bg, palette.textOnDark)
@@ -853,14 +869,16 @@ private fun AppTile(
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = (index + 1).toString().padStart(2, '0'),
-                color = content.copy(alpha = 0.7f),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp,
-            )
+            if (!clean.hideStatusLabels) {
+                Text(
+                    text = (index + 1).toString().padStart(2, '0'),
+                    color = content.copy(alpha = 0.7f),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                )
+            }
             Text(
                 text = app.label.uppercase(),
                 color = content,
@@ -912,15 +930,17 @@ private fun AppTile(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = app.label,
-            color = palette.textOnDark,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        if (!clean.hideAppNames) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = app.label,
+                color = palette.textOnDark,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

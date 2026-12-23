@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rigellauncher.feedback.LocalRigelFeedback
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,6 +56,7 @@ fun RigelTopBar(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val feedback = LocalRigelFeedback.current
     val context = LocalContext.current
 
@@ -106,40 +108,42 @@ fun RigelTopBar(
                 maxLines = 1,
             )
         }
-        Text(
-            text = timeText,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(16.dp)
-                .background(palette.surfaceSecondary.copy(alpha = 0.35f)),
-        )
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            BatteryGlyph(
-                percent = battery.percent,
-                tint = palette.textOnDark,
-                levelColor = if (battery.charging) palette.accentAmber else palette.accentCoral,
-                width = 20.dp,
-                height = 11.dp,
-            )
+        if (!clean.hideStatusLabels) {
             Text(
-                text = battery.percent?.let { "$it%" } ?: "--",
+                text = timeText,
                 color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.35f)),
+            )
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BatteryGlyph(
+                    percent = battery.percent,
+                    tint = palette.textOnDark,
+                    levelColor = if (battery.charging) palette.accentAmber else palette.accentCoral,
+                    width = 20.dp,
+                    height = 11.dp,
+                )
+                Text(
+                    text = battery.percent?.let { "$it%" } ?: "--",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                )
+            }
         }
     }
 }

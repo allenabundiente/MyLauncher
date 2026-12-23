@@ -96,6 +96,16 @@ object AppIndexLayouts {
     }
 }
 
+/** Cleaner screen toggles. Errors and permission messages are never hidden. */
+@Immutable
+data class RigelClean(
+    val hideTitles: Boolean = false,
+    val hideSubtitles: Boolean = false,
+    val hideControllerHelp: Boolean = false,
+    val hideStatusLabels: Boolean = false,
+    val hideAppNames: Boolean = false,
+)
+
 /** User-tweakable design choices. Stored in shared preferences, not in a pack. */
 @Immutable
 data class RigelDesign(
@@ -108,6 +118,11 @@ data class RigelDesign(
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
     val appIndexLayout: String = AppIndexLayouts.GRID,
     val appIndexShowIcons: Boolean = true,
+    val hideTitles: Boolean = false,
+    val hideSubtitles: Boolean = false,
+    val hideControllerHelp: Boolean = false,
+    val hideStatusLabels: Boolean = false,
+    val hideAppNames: Boolean = false,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

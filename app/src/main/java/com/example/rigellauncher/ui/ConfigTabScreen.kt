@@ -82,6 +82,7 @@ import com.example.rigellauncher.plugin.ThemeModes
 import com.example.rigellauncher.plugin.ThemeProfiles
 import com.example.rigellauncher.plugin.ThemeTones
 import com.example.rigellauncher.plugin.WallpaperStyles
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
@@ -108,6 +109,7 @@ fun ConfigTabScreen(
 ) {
     val palette = LocalRigelPalette.current
     val geometry = LocalRigelGeometry.current
+    val clean = LocalRigelClean.current
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
     val context = LocalContext.current
@@ -123,23 +125,29 @@ fun ConfigTabScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            Column {
-                Text(
-                    text = "CONFIG // TERMINAL",
-                    color = palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    letterSpacing = 1.2.sp,
-                )
-                Text(
-                    text = "SYSTEM LINKS",
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp,
-                )
+            if (!clean.hideTitles || !clean.hideSubtitles) {
+                Column {
+                    if (!clean.hideTitles) {
+                        Text(
+                            text = "CONFIG // TERMINAL",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            letterSpacing = 1.2.sp,
+                        )
+                    }
+                    if (!clean.hideSubtitles) {
+                        Text(
+                            text = "SYSTEM LINKS",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 1.sp,
+                        )
+                    }
+                }
             }
 
             EffectsSection(state = state, viewModel = viewModel)
@@ -358,6 +366,48 @@ fun ConfigTabScreen(
                         lineHeight = 14.sp,
                     )
                 }
+            }
+
+            SectionLabel("CLEANER SCREEN")
+
+            ConfigCard {
+                Text(
+                    text = "HIDE PARTS OF THE INTERFACE. ERROR AND PERMISSION MESSAGES STAY VISIBLE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                CleanToggle(
+                    title = "HIDE SCREEN TITLES",
+                    description = "Hide the main header of each tab.",
+                    checked = state.design.hideTitles,
+                    onChange = viewModel::setHideTitles,
+                )
+                CleanToggle(
+                    title = "HIDE SUBTITLES",
+                    description = "Hide the second line under each header.",
+                    checked = state.design.hideSubtitles,
+                    onChange = viewModel::setHideSubtitles,
+                )
+                CleanToggle(
+                    title = "HIDE CONTROLLER HELP BAR",
+                    description = "Hide the gamepad prompt bar and the tap or drag hint lines.",
+                    checked = state.design.hideControllerHelp,
+                    onChange = viewModel::setHideControllerHelp,
+                )
+                CleanToggle(
+                    title = "HIDE STATUS LABELS",
+                    description = "Hide small labels and chips such as LOCAL TIME, PLAYING, ARTIFACT_04 and app counts.",
+                    checked = state.design.hideStatusLabels,
+                    onChange = viewModel::setHideStatusLabels,
+                )
+                CleanToggle(
+                    title = "HIDE APP NAMES",
+                    description = "Hide app labels under icons and in lists. Title tiles keep their text.",
+                    checked = state.design.hideAppNames,
+                    onChange = viewModel::setHideAppNames,
+                )
             }
 
             SectionLabel("CONTROLLER PROMPTS")
@@ -675,6 +725,53 @@ fun ConfigTabScreen(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun CleanToggle(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val palette = LocalRigelPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onChange(!checked) }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = description,
+                color = palette.surfaceSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.accentCoral,
+                checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
+                uncheckedThumbColor = palette.surfaceSecondary,
+                uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
+            ),
+        )
     }
 }
 

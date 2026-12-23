@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
 import kotlinx.coroutines.delay
@@ -60,6 +61,7 @@ private data class StorageInfo(
 @Composable
 fun SystemTabScreen(modifier: Modifier = Modifier) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val geometry = LocalRigelGeometry.current
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
@@ -95,23 +97,29 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Column {
-            Text(
-                text = "SYSTEM // TELEMETRY",
-                color = palette.textOnDark,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                letterSpacing = 1.2.sp,
-            )
-            Text(
-                text = "LIVE READOUT",
-                color = palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp,
-            )
+        if (!clean.hideTitles || !clean.hideSubtitles) {
+            Column {
+                if (!clean.hideTitles) {
+                    Text(
+                        text = "SYSTEM // TELEMETRY",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.2.sp,
+                    )
+                }
+                if (!clean.hideSubtitles) {
+                    Text(
+                        text = "LIVE READOUT",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
         }
 
         // Clock card
@@ -121,14 +129,16 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                 .glass(palette.surfacePrimary, RoundedCornerShape(radius))
                 .padding(20.dp),
         ) {
-            Text(
-                text = "LOCAL TIME",
-                color = palette.textOnLight.copy(alpha = 0.6f),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp,
-            )
+            if (!clean.hideStatusLabels) {
+                Text(
+                    text = "LOCAL TIME",
+                    color = palette.textOnLight.copy(alpha = 0.6f),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                )
+            }
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = timeText,
@@ -166,14 +176,16 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     .glass(palette.surfaceContrast, RoundedCornerShape(radius))
                     .padding(16.dp),
             ) {
-                Text(
-                    text = "BATTERY",
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = "BATTERY",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = battery.percent?.let { "$it%" } ?: "--",
@@ -183,13 +195,15 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     lineHeight = 36.sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (battery.charging) "CHARGING" else "ON BATTERY",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.5.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = if (battery.charging) "CHARGING" else "ON BATTERY",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 LevelBar(
                     fraction = (battery.percent ?: 0) / 100f,
@@ -204,14 +218,16 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     .glass(palette.surfacePrimary, RoundedCornerShape(radius))
                     .padding(16.dp),
             ) {
-                Text(
-                    text = "STORAGE",
-                    color = palette.accentCoral,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = "STORAGE",
+                        color = palette.accentCoral,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "${storage.usedPercent}%",
@@ -221,14 +237,16 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     lineHeight = 36.sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${formatBytes(context, storage.totalBytes - storage.freeBytes)} / " +
-                        "${formatBytes(context, storage.totalBytes)} USED",
-                    color = palette.textOnLight.copy(alpha = 0.65f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.5.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = "${formatBytes(context, storage.totalBytes - storage.freeBytes)} / " +
+                            "${formatBytes(context, storage.totalBytes)} USED",
+                        color = palette.textOnLight.copy(alpha = 0.65f),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 LevelBar(
                     fraction = storage.usedPercent / 100f,
@@ -239,29 +257,31 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
         }
 
         // Offline-by-design reminder
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "NETWORK ACCESS",
-                color = palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                letterSpacing = 0.5.sp,
-            )
-            Text(
-                text = "DISABLED",
-                color = palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp,
-            )
+        if (!clean.hideStatusLabels) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "NETWORK ACCESS",
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp,
+                )
+                Text(
+                    text = "DISABLED",
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
     }

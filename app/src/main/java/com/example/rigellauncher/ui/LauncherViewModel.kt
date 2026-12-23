@@ -421,6 +421,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private fun setCleanFlag(
+        key: String,
+        hide: Boolean,
+        label: String,
+        transform: (RigelDesign) -> RigelDesign,
+    ) {
+        prefs.edit().putBoolean(key, hide).apply()
+        publish(
+            packs,
+            transform(_uiState.value.design),
+            message = "CLEANER SCREEN: $label ${if (hide) "HIDDEN" else "SHOWN"}",
+        )
+    }
+
+    fun setHideTitles(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_TITLES, hide, "TITLES") { it.copy(hideTitles = hide) }
+
+    fun setHideSubtitles(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_SUBTITLES, hide, "SUBTITLES") { it.copy(hideSubtitles = hide) }
+
+    fun setHideControllerHelp(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_HELP, hide, "HELP BAR") { it.copy(hideControllerHelp = hide) }
+
+    fun setHideStatusLabels(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_STATUS, hide, "STATUS LABELS") { it.copy(hideStatusLabels = hide) }
+
+    fun setHideAppNames(hide: Boolean) =
+        setCleanFlag(KEY_CLEAN_APP_NAMES, hide, "APP NAMES") { it.copy(hideAppNames = hide) }
+
     fun setCardRadius(value: Float) {
         val clean = ValueClamp.cardRadius(value)
         prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
@@ -545,6 +574,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_PROMPT_STYLE)
                 .remove(KEY_APP_INDEX_LAYOUT)
                 .remove(KEY_APP_INDEX_ICONS)
+                .remove(KEY_CLEAN_TITLES)
+                .remove(KEY_CLEAN_SUBTITLES)
+                .remove(KEY_CLEAN_HELP)
+                .remove(KEY_CLEAN_STATUS)
+                .remove(KEY_CLEAN_APP_NAMES)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -805,7 +839,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("promptFamily", design.promptFamily)
                             .put("promptStyle", design.promptStyle)
                             .put("appIndexLayout", design.appIndexLayout)
-                            .put("appIndexShowIcons", design.appIndexShowIcons),
+                            .put("appIndexShowIcons", design.appIndexShowIcons)
+                            .put("hideTitles", design.hideTitles)
+                            .put("hideSubtitles", design.hideSubtitles)
+                            .put("hideControllerHelp", design.hideControllerHelp)
+                            .put("hideStatusLabels", design.hideStatusLabels)
+                            .put("hideAppNames", design.hideAppNames),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -912,6 +951,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
             appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
             appIndexShowIcons = designObj?.optBoolean("appIndexShowIcons", current.design.appIndexShowIcons) ?: current.design.appIndexShowIcons,
+            hideTitles = designObj?.optBoolean("hideTitles", current.design.hideTitles) ?: current.design.hideTitles,
+            hideSubtitles = designObj?.optBoolean("hideSubtitles", current.design.hideSubtitles) ?: current.design.hideSubtitles,
+            hideControllerHelp = designObj?.optBoolean("hideControllerHelp", current.design.hideControllerHelp) ?: current.design.hideControllerHelp,
+            hideStatusLabels = designObj?.optBoolean("hideStatusLabels", current.design.hideStatusLabels) ?: current.design.hideStatusLabels,
+            hideAppNames = designObj?.optBoolean("hideAppNames", current.design.hideAppNames) ?: current.design.hideAppNames,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -922,6 +966,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
         prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
         prefsEdit.putBoolean(KEY_APP_INDEX_ICONS, design.appIndexShowIcons)
+        prefsEdit.putBoolean(KEY_CLEAN_TITLES, design.hideTitles)
+        prefsEdit.putBoolean(KEY_CLEAN_SUBTITLES, design.hideSubtitles)
+        prefsEdit.putBoolean(KEY_CLEAN_HELP, design.hideControllerHelp)
+        prefsEdit.putBoolean(KEY_CLEAN_STATUS, design.hideStatusLabels)
+        prefsEdit.putBoolean(KEY_CLEAN_APP_NAMES, design.hideAppNames)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -1001,6 +1050,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
             appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
             appIndexShowIcons = prefs.getBoolean(KEY_APP_INDEX_ICONS, true),
+            hideTitles = prefs.getBoolean(KEY_CLEAN_TITLES, false),
+            hideSubtitles = prefs.getBoolean(KEY_CLEAN_SUBTITLES, false),
+            hideControllerHelp = prefs.getBoolean(KEY_CLEAN_HELP, false),
+            hideStatusLabels = prefs.getBoolean(KEY_CLEAN_STATUS, false),
+            hideAppNames = prefs.getBoolean(KEY_CLEAN_APP_NAMES, false),
         )
     }
 
@@ -1040,6 +1094,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_PROMPT_STYLE)
             .remove(KEY_APP_INDEX_LAYOUT)
             .remove(KEY_APP_INDEX_ICONS)
+            .remove(KEY_CLEAN_TITLES)
+            .remove(KEY_CLEAN_SUBTITLES)
+            .remove(KEY_CLEAN_HELP)
+            .remove(KEY_CLEAN_STATUS)
+            .remove(KEY_CLEAN_APP_NAMES)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -1098,6 +1157,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_APP_INDEX_LAYOUT = "app_index_layout"
         const val KEY_APP_INDEX_ICONS = "app_index_show_icons"
+        const val KEY_CLEAN_TITLES = "clean_hide_titles"
+        const val KEY_CLEAN_SUBTITLES = "clean_hide_subtitles"
+        const val KEY_CLEAN_HELP = "clean_hide_controller_help"
+        const val KEY_CLEAN_STATUS = "clean_hide_status_labels"
+        const val KEY_CLEAN_APP_NAMES = "clean_hide_app_names"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

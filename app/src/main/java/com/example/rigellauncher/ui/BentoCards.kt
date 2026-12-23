@@ -75,6 +75,7 @@ import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.plugin.RigelPalette
 import com.example.rigellauncher.theme.LocalRigelCardOverrides
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
@@ -183,6 +184,7 @@ fun BentoMusicCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val effects = LocalRigelEffects.current
     val override = LocalRigelCardOverrides.current["music_widget"]
     val accent = override?.accent ?: palette.accentAmber
@@ -247,7 +249,7 @@ fun BentoMusicCard(
                             .clip(CircleShape)
                             .background(if (state.isPlaying) palette.accentCoral else accent),
                     )
-                    if (!compact || maxW >= 132.dp) {
+                    if ((!compact || maxW >= 132.dp) && !clean.hideStatusLabels) {
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (state.isPlaying) "PLAYING" else "STANDBY",
@@ -260,7 +262,7 @@ fun BentoMusicCard(
                         )
                     }
                 }
-                if (!compact) {
+                if (!compact && !clean.hideStatusLabels) {
                     Text(
                         text = "RIGEL // AUDIO",
                         color = palette.surfaceSecondary,
@@ -535,6 +537,7 @@ fun BentoHeroCard(
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val accent = LocalRigelCardOverrides.current["art_widget"]?.accent ?: palette.accentAmber
+    val clean = LocalRigelClean.current
 
     BoxWithConstraints(
         modifier = modifier.bentoCardClicks(editMode, onClick = onPickArt, onLongClick = onLongPress),
@@ -547,7 +550,7 @@ fun BentoHeroCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (!compact) {
+            if (!compact && (!clean.hideStatusLabels || !clean.hideControllerHelp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -567,20 +570,24 @@ fun BentoHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "ARTIFACT_04",
-                        color = Color.White,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.9.sp,
-                    )
-                    Text(
-                        text = "TAP TO CHANGE",
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "ARTIFACT_04",
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                        )
+                    }
+                    if (!clean.hideControllerHelp) {
+                        Text(
+                            text = "TAP TO CHANGE",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                        )
+                    }
                 }
             }
         } else {
@@ -590,28 +597,32 @@ fun BentoHeroCard(
             ) {
                 ArtifactPlaceholder(accent = accent, dot = palette.accentCoral)
                 if (!compact) {
-                    Text(
-                        text = "ARTIFACT_04",
-                        color = text.copy(alpha = 0.8f),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.9.sp,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp),
-                    )
-                    Text(
-                        text = "TAP TO PICK ART",
-                        color = accent,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(8.dp),
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "ARTIFACT_04",
+                            color = text.copy(alpha = 0.8f),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp),
+                        )
+                    }
+                    if (!clean.hideControllerHelp) {
+                        Text(
+                            text = "TAP TO PICK ART",
+                            color = accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -684,6 +695,7 @@ fun BentoClockCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
 
@@ -722,7 +734,7 @@ fun BentoClockCard(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (showLabel) {
+                if (showLabel && !clean.hideStatusLabels) {
                     Text(
                         text = "LOCAL TIME",
                         color = palette.surfaceSecondary,
@@ -762,7 +774,7 @@ fun BentoClockCard(
                     .padding(pad),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (showLabel) {
+                if (showLabel && !clean.hideStatusLabels) {
                     Text(
                         text = "LOCAL TIME",
                         color = palette.surfaceSecondary,
@@ -860,6 +872,7 @@ fun BentoBatteryCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val context = LocalContext.current
@@ -910,14 +923,16 @@ fun BentoBatteryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "BATTERY",
-                        color = palette.accentAmber,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.9.sp,
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "BATTERY",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                        )
+                    }
                     BatteryGlyph(
                         percent = reading.percent,
                         tint = text,
@@ -934,13 +949,15 @@ fun BentoBatteryCard(
                     lineHeight = (maxH.value * 0.30f).coerceIn(24f, 42f).sp * 1.05f,
                     maxLines = 1,
                 )
-                Text(
-                    text = if (reading.charging) "CHARGING" else "ON BATTERY",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.5.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = if (reading.charging) "CHARGING" else "ON BATTERY",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
             }
             Column {
                 Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
@@ -983,6 +1000,7 @@ fun BentoStorageCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val context = LocalContext.current
@@ -1011,14 +1029,16 @@ fun BentoStorageCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "STORAGE",
-                        color = palette.accentCoral,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.9.sp,
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "STORAGE",
+                            color = palette.accentCoral,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                        )
+                    }
                     Text(
                         text = "${reading.usedPercent}%",
                         color = text,
@@ -1027,14 +1047,16 @@ fun BentoStorageCard(
                     )
                 }
             } else {
-                Text(
-                    text = "STORAGE",
-                    color = palette.accentCoral,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.9.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = "STORAGE",
+                        color = palette.accentCoral,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                    )
+                }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = "${reading.usedPercent}%",
@@ -1043,16 +1065,18 @@ fun BentoStorageCard(
                         fontSize = (maxH.value * 0.30f).coerceIn(24f, 42f).sp,
                         lineHeight = (maxH.value * 0.30f).coerceIn(24f, 42f).sp * 1.05f,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${reading.usedText} / ${reading.totalText} USED",
-                        color = palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${reading.usedText} / ${reading.totalText} USED",
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
                 }
             }
             Column {
@@ -1103,6 +1127,7 @@ fun BentoFolderCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val override = card.folderId?.let { LocalRigelCardOverrides.current[it] }
@@ -1176,7 +1201,7 @@ fun BentoFolderCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (maxW >= 130.dp) {
+                    if (maxW >= 130.dp && !clean.hideStatusLabels) {
                         Text(
                             text = "${installed.size.toString().padStart(2, '0')} APPS",
                             color = accent,
@@ -1265,6 +1290,7 @@ fun BentoAppCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val app = remember(card.packageName, card.activityName, apps) {
@@ -1347,7 +1373,7 @@ fun BentoAppCard(
                         )
                     }
                 }
-                if (showLabel) {
+                if (showLabel && !clean.hideAppNames) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = app.label,
@@ -1518,6 +1544,7 @@ fun BentoNotesCard(
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val accent = LocalRigelCardOverrides.current["notes_widget"]?.accent ?: palette.accentAmber
+    val clean = LocalRigelClean.current
     val note = card.text
 
     BoxWithConstraints(
@@ -1534,35 +1561,39 @@ fun BentoNotesCard(
                 .padding(pad),
             verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(11.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(accent),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "NOTE",
-                    color = accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.9.sp,
-                    maxLines = 1,
-                )
+            if (!clean.hideStatusLabels) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(11.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accent),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "NOTE",
+                        color = accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                        maxLines = 1,
+                    )
+                }
             }
             if (note.isNullOrBlank()) {
-                Text(
-                    text = "TAP TO WRITE A NOTE",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                    maxLines = lineCount,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!clean.hideControllerHelp) {
+                    Text(
+                        text = "TAP TO WRITE A NOTE",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                        maxLines = lineCount,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 Text(
                     text = note,
@@ -1612,6 +1643,7 @@ fun BentoMemoryCard(
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val accent = LocalRigelCardOverrides.current["memory_widget"]?.accent ?: palette.accentAmber
+    val clean = LocalRigelClean.current
     val context = LocalContext.current
     var reading by remember { mutableStateOf(readMemoryReading(context)) }
     LaunchedEffect(Unit) {
@@ -1638,15 +1670,17 @@ fun BentoMemoryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "MEMORY",
-                        color = accent,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.9.sp,
-                        maxLines = 1,
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "MEMORY",
+                            color = accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.9.sp,
+                            maxLines = 1,
+                        )
+                    }
                     Text(
                         text = "${reading.usedPercent}%",
                         color = text,
@@ -1656,14 +1690,16 @@ fun BentoMemoryCard(
                     )
                 }
             } else {
-                Text(
-                    text = "MEMORY",
-                    color = accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.9.sp,
-                )
+                if (!clean.hideStatusLabels) {
+                    Text(
+                        text = "MEMORY",
+                        color = accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                    )
+                }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = "${reading.usedPercent}%",
@@ -1673,16 +1709,18 @@ fun BentoMemoryCard(
                         lineHeight = (maxH.value * 0.30f).coerceIn(24f, 42f).sp * 1.05f,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${reading.usedText} / ${reading.totalText} USED",
-                        color = palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${reading.usedText} / ${reading.totalText} USED",
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
                 }
             }
             Column {
@@ -1722,6 +1760,7 @@ fun BentoUptimeCard(
     val fill = bentoCardFill(card)
     val text = bentoCardText(card, fill)
     val accent = LocalRigelCardOverrides.current["uptime_widget"]?.accent ?: palette.accentCoral
+    val clean = LocalRigelClean.current
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (isActive) {
@@ -1748,15 +1787,17 @@ fun BentoUptimeCard(
                 .padding(pad),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "UPTIME",
-                color = accent,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 0.9.sp,
-                maxLines = 1,
-            )
+            if (!clean.hideStatusLabels) {
+                Text(
+                    text = "UPTIME",
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.9.sp,
+                    maxLines = 1,
+                )
+            }
             Text(
                 text = uptime,
                 color = text,
@@ -1766,15 +1807,17 @@ fun BentoUptimeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = detail,
-                color = palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = if (compact) 8.sp else 9.sp,
-                letterSpacing = 0.4.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (!clean.hideStatusLabels) {
+                Text(
+                    text = detail,
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (compact) 8.sp else 9.sp,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

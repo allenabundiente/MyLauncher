@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelEffects
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
@@ -82,6 +83,7 @@ fun MediaTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val geometry = LocalRigelGeometry.current
     val gap = geometry.gridGapDp.dp
     val sessions = state.sessions
@@ -93,38 +95,50 @@ fun MediaTabScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "MEDIA // CAROUSEL",
-                    color = palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    letterSpacing = 1.2.sp,
-                )
-                Text(
-                    text = "NOW PLAYING DECK",
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp,
-                )
-            }
-            if (sessions.isNotEmpty()) {
-                Text(
-                    text = "${(selectedIndex + 1).toString().padStart(2, '0')} / " +
-                        sessions.size.toString().padStart(2, '0'),
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
-                )
+        val showHeader = !clean.hideTitles || !clean.hideSubtitles
+        val showCounter = sessions.isNotEmpty() && !clean.hideStatusLabels
+        if (showHeader || showCounter) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                if (showHeader) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (!clean.hideTitles) {
+                            Text(
+                                text = "MEDIA // CAROUSEL",
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                letterSpacing = 1.2.sp,
+                            )
+                        }
+                        if (!clean.hideSubtitles) {
+                            Text(
+                                text = "NOW PLAYING DECK",
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.sp,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (showCounter) {
+                    Text(
+                        text = "${(selectedIndex + 1).toString().padStart(2, '0')} / " +
+                            sessions.size.toString().padStart(2, '0'),
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
             }
         }
 
@@ -526,6 +540,7 @@ private fun MediaPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val radius = LocalRigelGeometry.current.cardRadiusDp.dp
     val enabled = session != null
     val playing = session?.isPlaying == true
@@ -580,15 +595,17 @@ private fun MediaPlayerBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (playing) "PLAYING" else "STANDBY",
-                color = if (playing) palette.accentCoral else palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 1.sp,
-            )
+            if (!clean.hideStatusLabels) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (playing) "PLAYING" else "STANDBY",
+                    color = if (playing) palette.accentCoral else palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                )
+            }
         }
 
         Row(

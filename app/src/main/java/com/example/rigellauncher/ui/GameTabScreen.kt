@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rigellauncher.data.AppEntry
 import com.example.rigellauncher.feedback.LocalRigelFeedback
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
 
@@ -84,6 +85,7 @@ fun GameTabScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val geometry = LocalRigelGeometry.current
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
@@ -256,44 +258,56 @@ fun GameTabScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "GAME // ARCADE DECK",
-                        color = palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Text(
-                        text = "GAME MODE",
-                        color = palette.accentAmber,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.sp,
-                    )
-                }
-                val padConnected = gamepads.isNotEmpty()
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background((if (padConnected) palette.accentAmber else palette.surfaceSecondary).copy(alpha = 0.18f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+            val showHeader = !clean.hideTitles || !clean.hideSubtitles
+            val showPadChip = !clean.hideStatusLabels
+            if (showHeader || showPadChip) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (padConnected) "PAD CONNECTED" else "NO PAD · TOUCH OK",
-                        color = if (padConnected) palette.accentAmber else palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                    )
+                    if (showHeader) {
+                        Column {
+                            if (!clean.hideTitles) {
+                                Text(
+                                    text = "GAME // ARCADE DECK",
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 1.2.sp,
+                                )
+                            }
+                            if (!clean.hideSubtitles) {
+                                Text(
+                                    text = "GAME MODE",
+                                    color = palette.accentAmber,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.sp,
+                                )
+                            }
+                        }
+                    }
+                    val padConnected = gamepads.isNotEmpty()
+                    if (showPadChip) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background((if (padConnected) palette.accentAmber else palette.surfaceSecondary).copy(alpha = 0.18f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = if (padConnected) "PAD CONNECTED" else "NO PAD · TOUCH OK",
+                                color = if (padConnected) palette.accentAmber else palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.8.sp,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -309,15 +323,17 @@ fun GameTabScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CONTROLLER",
-                            color = palette.accentAmber,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
-                            letterSpacing = 1.sp,
-                        )
-                        Spacer(Modifier.height(3.dp))
+                        if (!clean.hideStatusLabels) {
+                            Text(
+                                text = "CONTROLLER",
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.sp,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                        }
                         Text(
                             text = if (gamepads.isEmpty()) "PLUG IN A GAMEPAD OR USE TOUCH" else gamepads.joinToString(" / ").take(34),
                             color = palette.textOnDark,
@@ -326,14 +342,16 @@ fun GameTabScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "LAST INPUT // $lastInput",
-                            color = palette.surfaceSecondary,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            letterSpacing = 0.5.sp,
-                        )
+                        if (!clean.hideStatusLabels) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "LAST INPUT // $lastInput",
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ModeChip("GAMES", selected = !showAll) { showAll = false; selectedIndex = 0 }
@@ -406,20 +424,22 @@ fun GameTabScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                PromptHintBar(
-                    hints = promptHints(prompts),
-                    family = prompts.resolvedFamily,
-                    style = prompts.style,
-                    modifier = Modifier.fillMaxWidth(),
-                    background = false,
-                )
+            if (!clean.hideControllerHelp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    PromptHintBar(
+                        hints = promptHints(prompts),
+                        family = prompts.resolvedFamily,
+                        style = prompts.style,
+                        modifier = Modifier.fillMaxWidth(),
+                        background = false,
+                    )
+                }
             }
         }
     }
@@ -459,6 +479,7 @@ private fun GameTile(
     onLongClick: () -> Unit = {},
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val radius = LocalRigelGeometry.current.cardRadiusDp.dp
     val icon = rememberAppIcon(app)
     val shape = RoundedCornerShape(radius)
@@ -484,14 +505,16 @@ private fun GameTile(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = index.plus(1).toString().padStart(2, '0'),
-                color = accent,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                letterSpacing = 0.8.sp,
-            )
+            if (!clean.hideStatusLabels) {
+                Text(
+                    text = index.plus(1).toString().padStart(2, '0'),
+                    color = accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+            }
             if (selected) {
                 Text(
                     text = "●",
@@ -525,54 +548,58 @@ private fun GameTile(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = app.label,
-            color = palette.textOnDark,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        val prompts = LocalControllerPrompts.current
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (selected) palette.accentCoral else accent.copy(alpha = 0.18f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected && prompts.lastInput != com.example.rigellauncher.plugin.ControllerPromptInput.TOUCH) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PromptGlyph(
-                        family = prompts.resolvedFamily,
-                        style = prompts.style,
-                        action = "confirm",
-                        size = 13.dp,
-                    )
+        if (!clean.hideAppNames) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = app.label,
+                color = palette.textOnDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (!clean.hideControllerHelp) {
+            Spacer(Modifier.height(8.dp))
+            val prompts = LocalControllerPrompts.current
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (selected) palette.accentCoral else accent.copy(alpha = 0.18f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected && prompts.lastInput != com.example.rigellauncher.plugin.ControllerPromptInput.TOUCH) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PromptGlyph(
+                            family = prompts.resolvedFamily,
+                            style = prompts.style,
+                            action = "confirm",
+                            size = 13.dp,
+                        )
+                        Text(
+                            text = "LAUNCH",
+                            color = palette.bg,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.8.sp,
+                        )
+                    }
+                } else {
                     Text(
-                        text = "LAUNCH",
-                        color = palette.bg,
+                        text = if (selected) "TAP TO OPEN" else "PLAY",
+                        color = if (selected) palette.bg else accent,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 8.sp,
                         letterSpacing = 0.8.sp,
                     )
                 }
-            } else {
-                Text(
-                    text = if (selected) "TAP TO OPEN" else "PLAY",
-                    color = if (selected) palette.bg else accent,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 8.sp,
-                    letterSpacing = 0.8.sp,
-                )
             }
         }
         Spacer(Modifier.height(2.dp))

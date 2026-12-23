@@ -53,6 +53,7 @@ import com.example.rigellauncher.plugin.BentoCardTypes
 import com.example.rigellauncher.plugin.BentoLayouts
 import com.example.rigellauncher.plugin.FolderSpec
 import com.example.rigellauncher.theme.LocalRigelCardOverrides
+import com.example.rigellauncher.theme.LocalRigelClean
 import com.example.rigellauncher.theme.LocalRigelGeometry
 import com.example.rigellauncher.theme.LocalRigelPalette
 
@@ -84,6 +85,7 @@ fun BentoHomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val feedback = LocalRigelFeedback.current
 
     var editMode by rememberSaveable { mutableStateOf(false) }
@@ -273,19 +275,21 @@ fun BentoHomeScreen(
                 )
             }
 
-            Text(
-                text = if (editMode) {
-                    "DRAG CARDS TO MOVE. DRAG THE CORNER TO RESIZE. TAP X TO REMOVE."
-                } else {
-                    "LONG PRESS A CARD OR THE GRID TO EDIT THE LAYOUT."
-                },
-                color = palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
-                letterSpacing = 0.4.sp,
-                lineHeight = 13.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            )
+            if (!clean.hideControllerHelp) {
+                Text(
+                    text = if (editMode) {
+                        "DRAG CARDS TO MOVE. DRAG THE CORNER TO RESIZE. TAP X TO REMOVE."
+                    } else {
+                        "LONG PRESS A CARD OR THE GRID TO EDIT THE LAYOUT."
+                    },
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp,
+                    lineHeight = 13.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
         }
 
         if (showAddCard) {
@@ -357,23 +361,29 @@ fun BentoHomeScreen(
 @Composable
 private fun HomeHeader() {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
+    if (clean.hideTitles && clean.hideSubtitles) return
     Column {
-        Text(
-            text = "RIGEL BENTO TERMINAL",
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            letterSpacing = 1.2.sp,
-        )
-        Text(
-            text = "HOME DECK",
-            color = palette.accentAmber,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 1.sp,
-        )
+        if (!clean.hideTitles) {
+            Text(
+                text = "RIGEL BENTO TERMINAL",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 1.2.sp,
+            )
+        }
+        if (!clean.hideSubtitles) {
+            Text(
+                text = "HOME DECK",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 1.sp,
+            )
+        }
     }
 }
 
@@ -436,6 +446,7 @@ private fun EditToolbar(
     onDone: () -> Unit,
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -444,16 +455,20 @@ private fun EditToolbar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "EDIT",
-            color = palette.accentAmber,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 1.sp,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
+        if (!clean.hideStatusLabels) {
+            Text(
+                text = "EDIT",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         EditChip(label = "+ ADD", bg = palette.accentCoral, fg = palette.bg, onClick = onAdd)
         EditChip(label = "RESET", bg = palette.surfaceSecondary.copy(alpha = 0.25f), fg = palette.textOnDark, onClick = onReset)
         EditChip(label = "DONE", bg = palette.accentAmber, fg = palette.bg, onClick = onDone)
@@ -956,6 +971,7 @@ private fun FolderDialogTile(
     onLongClick: () -> Unit = {},
 ) {
     val palette = LocalRigelPalette.current
+    val clean = LocalRigelClean.current
     val icon = rememberAppIcon(app)
     Column(
         modifier = modifier
@@ -993,14 +1009,16 @@ private fun FolderDialogTile(
                 )
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = app.label,
-            color = palette.textOnDark,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        if (!clean.hideAppNames) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = app.label,
+                color = palette.textOnDark,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import com.example.rigellauncher.plugin.CardOverride
+import com.example.rigellauncher.plugin.RigelClean
 import com.example.rigellauncher.plugin.RigelDesign
 import com.example.rigellauncher.plugin.RigelEffects
 import com.example.rigellauncher.plugin.RigelGeometry
@@ -19,6 +20,7 @@ val LocalRigelPalette = staticCompositionLocalOf { RigelPalette() }
 val LocalRigelGeometry = staticCompositionLocalOf { RigelGeometry() }
 val LocalRigelCardOverrides = staticCompositionLocalOf<Map<String, CardOverride>> { emptyMap() }
 val LocalRigelDesign = staticCompositionLocalOf { RigelDesign() }
+val LocalRigelClean = staticCompositionLocalOf { RigelClean() }
 val LocalRigelEffects = staticCompositionLocalOf { RigelEffects() }
 val LocalRigelWallpaperColors = staticCompositionLocalOf<List<androidx.compose.ui.graphics.Color>> { emptyList() }
 
@@ -58,11 +60,21 @@ fun RigelTheme(
     }
     val fallbackTilt = remember { mutableStateOf(Offset.Zero) }
     val tilt = gyroTilt ?: fallbackTilt
+    val clean = remember(design) {
+        RigelClean(
+            hideTitles = design.hideTitles,
+            hideSubtitles = design.hideSubtitles,
+            hideControllerHelp = design.hideControllerHelp,
+            hideStatusLabels = design.hideStatusLabels,
+            hideAppNames = design.hideAppNames,
+        )
+    }
     CompositionLocalProvider(
         LocalRigelPalette provides palette,
         LocalRigelGeometry provides geometry,
         LocalRigelCardOverrides provides cardOverrides,
         LocalRigelDesign provides design,
+        LocalRigelClean provides clean,
         LocalRigelEffects provides effects,
         LocalRigelGyroTilt provides tilt,
     ) {

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.rigellauncher.data.AppEntry
+import com.example.rigellauncher.plugin.AppIndexLayouts
 import com.example.rigellauncher.plugin.AppOverrides
 import com.example.rigellauncher.plugin.ControllerPromptFamilies
 import com.example.rigellauncher.plugin.ControllerPromptInput
@@ -283,6 +284,80 @@ fun ConfigTabScreen(
                     fg = palette.bg,
                     onClick = onPickWallpaper,
                 )
+            }
+
+            val performanceNow = LocalRigelEffects.current.performance
+            SectionLabel("APP INDEX")
+
+            ConfigCard {
+                FieldLabel("LAYOUT")
+                ChipRow {
+                    AppIndexLayouts.ALL.forEach { layout ->
+                        PillChip(
+                            label = AppIndexLayouts.label(layout),
+                            selected = state.design.appIndexLayout == layout,
+                        ) { viewModel.setAppIndexLayout(layout) }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "GRID: EVEN SQUARES WITH DRAG TO REORDER. " +
+                        "WATERFALL: STAGGERED TILES OF DIFFERENT HEIGHTS. " +
+                        "CAROUSEL: ONE LARGE CARD AT A TIME, LIKE A GAME CONSOLE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.setAppIndexShowIcons(!state.design.appIndexShowIcons) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SHOW APP ICONS",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.sp,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "When off, app tiles use their titles only, with a color fill from the theme.",
+                            color = palette.surfaceSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                    Switch(
+                        checked = state.design.appIndexShowIcons,
+                        onCheckedChange = viewModel::setAppIndexShowIcons,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.accentCoral,
+                            checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
+                            uncheckedThumbColor = palette.surfaceSecondary,
+                            uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
+                        ),
+                    )
+                }
+                if (performanceNow) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "PERFORMANCE MODE USES TITLES ONLY. YOUR ICON CHOICE COMES BACK WHEN CLEAR.",
+                        color = palette.accentCoral,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
             }
 
             SectionLabel("CONTROLLER PROMPTS")

@@ -76,6 +76,26 @@ object IconShapes {
     fun clean(raw: String): String = raw.lowercase().takeIf { it in ALL } ?: ROUND
 }
 
+/** Layout style of the APP INDEX screen. */
+object AppIndexLayouts {
+    const val GRID = "grid"
+    const val WATERFALL = "waterfall"
+    const val CAROUSEL = "carousel"
+
+    val ALL: List<String> = listOf(GRID, WATERFALL, CAROUSEL)
+
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        return if (value in ALL) value else GRID
+    }
+
+    fun label(id: String): String = when (clean(id)) {
+        WATERFALL -> "WATERFALL"
+        CAROUSEL -> "CAROUSEL"
+        else -> "GRID"
+    }
+}
+
 /** User-tweakable design choices. Stored in shared preferences, not in a pack. */
 @Immutable
 data class RigelDesign(
@@ -86,6 +106,8 @@ data class RigelDesign(
     val effectPreset: String = EffectPresets.DEFAULT,
     val promptFamily: String = ControllerPromptFamilies.AUTO,
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
+    val appIndexLayout: String = AppIndexLayouts.GRID,
+    val appIndexShowIcons: Boolean = true,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

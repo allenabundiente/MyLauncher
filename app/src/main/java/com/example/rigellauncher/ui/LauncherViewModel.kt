@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.rigellauncher.data.ArtStorage
 import com.example.rigellauncher.feedback.FeedbackEngine
+import com.example.rigellauncher.plugin.AppIndexLayouts
 import com.example.rigellauncher.plugin.AppOverride
 import com.example.rigellauncher.plugin.AppOverrides
 import com.example.rigellauncher.plugin.BentoCard
@@ -361,6 +362,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun setAppIndexLayout(id: String) {
+        val clean = AppIndexLayouts.clean(id)
+        prefs.edit().putString(KEY_APP_INDEX_LAYOUT, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(appIndexLayout = clean),
+            message = "APP INDEX: ${AppIndexLayouts.label(clean)}",
+        )
+    }
+
+    fun setAppIndexShowIcons(show: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_INDEX_ICONS, show).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(appIndexShowIcons = show),
+            message = if (show) "APP INDEX: ICONS ON" else "APP INDEX: TITLES ONLY",
+        )
+    }
+
     fun setCardRadius(value: Float) {
         val clean = ValueClamp.cardRadius(value)
         prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
@@ -482,6 +502,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_EFFECTS)
                 .remove(KEY_PROMPT_FAMILY)
                 .remove(KEY_PROMPT_STYLE)
+                .remove(KEY_APP_INDEX_LAYOUT)
+                .remove(KEY_APP_INDEX_ICONS)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -687,7 +709,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("iconShape", design.iconShape)
                             .put("effectPreset", design.effectPreset)
                             .put("promptFamily", design.promptFamily)
-                            .put("promptStyle", design.promptStyle),
+                            .put("promptStyle", design.promptStyle)
+                            .put("appIndexLayout", design.appIndexLayout)
+                            .put("appIndexShowIcons", design.appIndexShowIcons),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -791,6 +815,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
             promptFamily = designObj?.optString("promptFamily")?.let { ControllerPromptFamilies.clean(it) } ?: current.design.promptFamily,
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
+            appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
+            appIndexShowIcons = designObj?.optBoolean("appIndexShowIcons", current.design.appIndexShowIcons) ?: current.design.appIndexShowIcons,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -799,6 +825,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
         prefsEdit.putString(KEY_PROMPT_FAMILY, design.promptFamily)
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
+        prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
+        prefsEdit.putBoolean(KEY_APP_INDEX_ICONS, design.appIndexShowIcons)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -864,6 +892,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
             promptFamily = ControllerPromptFamilies.clean(prefs.getString(KEY_PROMPT_FAMILY, null) ?: defaults.promptFamily),
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
+            appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
+            appIndexShowIcons = prefs.getBoolean(KEY_APP_INDEX_ICONS, true),
         )
     }
 
@@ -901,6 +931,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_EFFECTS)
             .remove(KEY_PROMPT_FAMILY)
             .remove(KEY_PROMPT_STYLE)
+            .remove(KEY_APP_INDEX_LAYOUT)
+            .remove(KEY_APP_INDEX_ICONS)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -956,6 +988,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_EFFECTS = "design_effect_preset"
         const val KEY_PROMPT_FAMILY = "controller_prompt_family"
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
+        const val KEY_APP_INDEX_LAYOUT = "app_index_layout"
+        const val KEY_APP_INDEX_ICONS = "app_index_show_icons"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

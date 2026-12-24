@@ -1,7 +1,10 @@
 package com.example.lynlauncher.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.view.KeyEvent
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -28,6 +31,9 @@ data class MediaUiState(
     val sessions: List<MediaSessionUi> = emptyList(),
     val selectedKey: String? = null,
     val hasAccess: Boolean = false,
+    /** Music app picked in the MEDIA panel. Used to start playback when no session is active. */
+    val musicAppPackage: String? = null,
+    val musicAppLabel: String? = null,
 ) {
     /** The session for the player bar and the HOME card. The user can pick it in the carousel. */
     val selected: MediaSessionUi?
@@ -37,10 +43,13 @@ data class MediaUiState(
 /**
  * Holds live media session state for HOME and MEDIA.
  * Reads active sessions through [LynNotificationListener]; needs notification access to work.
+ * Keeps a picked music app, so play, pause, next and previous work when the app has no session yet.
  */
 class MediaViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository = MediaSessionRepository(app.applicationContext)
+    private val appContext = app.applicationContext
+    private val repository = MediaSessionRepository(appContext)
+    private val prefs = appContext.getSharedPreferences("lyn_prefs", Context.MODE_PRIVATE)
     private val _uiState = MutableStateFlow(MediaUiState())
     val uiState: StateFlow<MediaUiState> = _uiState.asStateFlow()
 
@@ -48,6 +57,13 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
     private val artCache = HashMap<String, Pair<Bitmap, ImageBitmap>>()
 
     init {
+        val savedPackage = prefs.getString(KEY_MUSIC_APP, null)?.takeIf { it.isNotBlank() }
+        _uiState.update {
+            it.copy(
+                musicAppPackage = savedPackage,
+                musicAppLabel = savedPackage?.let { pkg -> labelFor(pkg) },
+            )
+        }
         repository.bind { refreshUi() }
     }
 
@@ -63,17 +79,70 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Saves the music app picked in the popup and opens it.
+     * If the app already has a session, play is sent to that session.
+     */
+    fun selectMusicApp(packageName: String, label: String) {
+        prefs.edit().putString(KEY_MUSIC_APP, packageName).apply()
+        _uiState.update { it.copy(musicAppPackage = packageName, musicAppLabel = label) }
+        if (!repository.playPackage(packageName)) {
+            launchMusicApp(packageName)
+        }
+    }
+
+    /** Starts play on the active session, or opens the picked music app when no session exists. */
     fun togglePlay() {
-        repository.togglePlay(_uiState.value.selectedKey)
+        val state = _uiState.value
+        val selected = state.selected
+        if (selected != null) {
+            repository.togglePlay(selected.key)
+            return
+        }
+        val pkg = state.musicAppPackage ?: return
+        if (!repository.playPackage(pkg)) launchMusicApp(pkg)
     }
 
     fun next() {
-        repository.skipNext(_uiState.value.selectedKey)
+        val state = _uiState.value
+        val selected = state.selected
+        if (selected != null) {
+            repository.skipNext(selected.key)
+        } else {
+            sendKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
     }
 
     fun previous() {
-        repository.skipPrevious(_uiState.value.selectedKey)
+        val state = _uiState.value
+        val selected = state.selected
+        if (selected != null) {
+            repository.skipPrevious(selected.key)
+        } else {
+            sendKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        }
     }
+
+    /** Sends a media key to the system. Works when the picked app is alive but has no session. */
+    private fun sendKey(keyCode: Int) {
+        if (_uiState.value.musicAppPackage == null && !_uiState.value.hasAccess) return
+        val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+    }
+
+    private fun launchMusicApp(packageName: String) {
+        val intent = appContext.packageManager.getLaunchIntentForPackage(packageName) ?: return
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        runCatching { appContext.startActivity(intent) }
+    }
+
+    private fun labelFor(packageName: String): String = runCatching {
+        val info = appContext.packageManager.getApplicationInfo(packageName, 0)
+        appContext.packageManager.getApplicationLabel(info).toString()
+    }.getOrNull() ?: packageName
 
     private fun refreshUi() {
         val access = repository.hasAccess()
@@ -114,5 +183,9 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         repository.unbind()
         super.onCleared()
+    }
+
+    private companion object {
+        const val KEY_MUSIC_APP = "media_music_app"
     }
 }

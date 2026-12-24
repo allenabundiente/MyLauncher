@@ -171,6 +171,7 @@ private fun LynTerminal(
                     mediaViewModel.next()
                 },
                 onSelectSession = mediaViewModel::select,
+                onSelectMusicApp = mediaViewModel::selectMusicApp,
                 onPickArt = openArtPicker,
                 onPickWallpaper = openWallpaperPicker,
                 onImportPack = openPackPicker,

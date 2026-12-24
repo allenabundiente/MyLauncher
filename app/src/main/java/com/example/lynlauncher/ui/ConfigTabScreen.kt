@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,6 +137,16 @@ fun ConfigTabScreen(
     var confirmReset by remember { mutableStateOf(false) }
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
+    var expandedSection by rememberSaveable { mutableStateOf<String?>("effects") }
+    var sectionQuery by rememberSaveable { mutableStateOf("") }
+    val toggleSection: (String) -> Unit = { id ->
+        if (sectionQuery.isNotBlank()) {
+            sectionQuery = ""
+            expandedSection = id
+        } else {
+            expandedSection = if (expandedSection == id) null else id
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -159,7 +170,7 @@ fun ConfigTabScreen(
                     }
                     if (!clean.hideSubtitles) {
                         Text(
-                            text = "SYSTEM LINKS",
+                            text = "SETTINGS",
                             color = palette.accentAmber,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -170,8 +181,75 @@ fun ConfigTabScreen(
                 }
             }
 
-            EffectsSection(state = state, viewModel = viewModel)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (sectionQuery.isEmpty()) {
+                    Text(
+                        text = "SEARCH SETTINGS",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+                BasicTextField(
+                    value = sectionQuery,
+                    onValueChange = { raw ->
+                        sectionQuery = raw.filter { !it.isISOControl() }.take(40)
+                    },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = "Search settings" },
+                )
+            }
+            if (sectionQuery.isNotBlank()) {
+                Text(
+                    text = if (configQueryHasMatch(sectionQuery)) {
+                        "SHOWING MATCHING SECTIONS. TAP A SECTION TITLE TO CLOSE SEARCH."
+                    } else {
+                        "NO SETTINGS MATCH \"" + sectionQuery.trim().uppercase() + "\""
+                    },
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp,
+                )
+            }
 
+            val hiddenApps = state.appOverrides.filterValues { it.hidden }
+            val performanceNow = LocalLynEffects.current.performance
+
+            ConfigSection(
+                id = "effects",
+                title = "EFFECTS // PRESET",
+                subtitle = "Performance, quality and IDGAF presets.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
+            EffectsSection(state = state, viewModel = viewModel)            }
+
+            ConfigSection(
+                id = "system",
+                title = "SYSTEM LINKS",
+                subtitle = "Default launcher and notification access.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
             ConfigRow(
                 title = "DEFAULT LAUNCHER",
                 description = "Set LYN Launcher as the home app.",
@@ -187,12 +265,30 @@ fun ConfigTabScreen(
                 radiusDp = geometry.cardRadiusDp,
                 onClick = { openSystemSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             )
+            }
 
-            SectionLabel("DESIGN // THEME")
-
+            ConfigSection(
+                id = "palette",
+                title = "PALETTE & THEME",
+                subtitle = "Palette, colors and custom themes.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
             ConfigCard {
                 PaletteEditor(state = state, viewModel = viewModel)
-                Spacer(Modifier.height(12.dp))
+            }
+            }
+
+            ConfigSection(
+                id = "glass_layout",
+                title = "ICON SHAPE & GLASS",
+                subtitle = "Icon shape, tablet dock, cards, blur, borders and shadows.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
+            ConfigCard {
 
                 FieldLabel("ICON SHAPE")
                 ChipRow {
@@ -298,8 +394,16 @@ fun ConfigTabScreen(
                     onCommit = viewModel::setShadowScale,
                 )
             }
+            }
 
-            SectionLabel("HOME PAGES")
+            ConfigSection(
+                id = "home_pages",
+                title = "HOME PAGES",
+                subtitle = "Scroll direction and page rules.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 FieldLabel("SCROLL DIRECTION")
@@ -321,8 +425,16 @@ fun ConfigTabScreen(
                     lineHeight = 15.sp,
                 )
             }
+            }
 
-            SectionLabel("KEY MAPPING")
+            ConfigSection(
+                id = "key_mapping",
+                title = "KEY MAPPING",
+                subtitle = "Controller and key buttons.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 Text(
@@ -407,8 +519,16 @@ fun ConfigTabScreen(
                     }
                 }
             }
+            }
 
-            SectionLabel("GAME INTRO")
+            ConfigSection(
+                id = "game_intro",
+                title = "GAME INTRO",
+                subtitle = "Startup animation, color, speed and video.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             val gameIntro = state.gameIntro
             ConfigCard {
@@ -512,8 +632,16 @@ fun ConfigTabScreen(
                     lineHeight = 15.sp,
                 )
             }
+            }
 
-            SectionLabel("GLASS ICONS")
+            ConfigSection(
+                id = "glass_icons",
+                title = "GLASS ICONS",
+                subtitle = "Glass tile icons, layer, color and per-app override.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             val glassPerformance = LocalLynEffects.current.performance
 
@@ -628,8 +756,16 @@ fun ConfigTabScreen(
                     }
                 }
             }
+            }
 
-            SectionLabel("WALLPAPER")
+            ConfigSection(
+                id = "wallpaper",
+                title = "WALLPAPER",
+                subtitle = "Style, strength and custom image.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 FieldLabel("STYLE")
@@ -667,9 +803,16 @@ fun ConfigTabScreen(
                     onClick = onPickWallpaper,
                 )
             }
+            }
 
-            val performanceNow = LocalLynEffects.current.performance
-            SectionLabel("APP INDEX")
+            ConfigSection(
+                id = "app_index",
+                title = "APP INDEX",
+                subtitle = "Layout and app icons in APPS.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 FieldLabel("LAYOUT")
@@ -742,8 +885,16 @@ fun ConfigTabScreen(
                     )
                 }
             }
+            }
 
-            SectionLabel("CLEANER SCREEN")
+            ConfigSection(
+                id = "cleaner",
+                title = "CLEANER SCREEN",
+                subtitle = "Hide titles, labels and help bars.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 Text(
@@ -784,12 +935,28 @@ fun ConfigTabScreen(
                     onChange = viewModel::setHideAppNames,
                 )
             }
+            }
 
-            SectionLabel("CONTROLLER PROMPTS")
+            ConfigSection(
+                id = "prompts",
+                title = "CONTROLLER PROMPTS",
+                subtitle = "Prompt family, style and preview.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ControllerPromptsSection(state = state, viewModel = viewModel)
+            }
 
-            SectionLabel("ARTIFACT IMAGE")
+            ConfigSection(
+                id = "artifact",
+                title = "ARTIFACT IMAGE",
+                subtitle = "Default hero image.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigRow(
                 title = "DEFAULT HERO IMAGE",
@@ -808,8 +975,88 @@ fun ConfigTabScreen(
                     onClick = viewModel::onRemoveArt,
                 )
             }
+            }
 
-            SectionLabel("PACKS // SAFE MODE")
+            ConfigSection(
+                id = "media_wave",
+                title = "MEDIA WAVE",
+                subtitle = "Sound wave background in the MEDIA panel.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
+            ConfigCard {
+                MediaWaveControls(state = state, viewModel = viewModel)
+            }
+            }
+
+            ConfigSection(
+                id = "sound",
+                title = "SOUND // FEEDBACK",
+                subtitle = "Tap volume and haptics.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
+
+            ConfigCard {
+                ConfigSlider(
+                    label = "VOLUME",
+                    value = state.soundVolume,
+                    range = 0f..1f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setVolume,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navFocus(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { viewModel.setHaptics(!state.hapticsEnabled) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HAPTICS",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.sp,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "Short tick on dock, folder, media and game taps.",
+                            color = palette.surfaceSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                    Switch(
+                        checked = state.hapticsEnabled,
+                        onCheckedChange = viewModel::setHaptics,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.accentCoral,
+                            checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
+                            uncheckedThumbColor = palette.surfaceSecondary,
+                            uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
+                        ),
+                    )
+                }
+            }
+            }
+
+            ConfigSection(
+                id = "packs",
+                title = "PACKS // SAFE MODE",
+                subtitle = "Active pack files, import, reset and last message.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 FieldLabel("ACTIVE PACK FILES")
@@ -884,8 +1131,16 @@ fun ConfigTabScreen(
                     lineHeight = 17.sp,
                 )
             }
+            }
 
-            SectionLabel("BACKUP")
+            ConfigSection(
+                id = "backup",
+                title = "BACKUP",
+                subtitle = "Export and import a backup file.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigRow(
                 title = "EXPORT BACKUP",
@@ -902,8 +1157,16 @@ fun ConfigTabScreen(
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportBackup,
             )
+            }
 
-            SectionLabel("FOLDERS")
+            ConfigSection(
+                id = "folders",
+                title = "FOLDERS",
+                subtitle = "Home folders and apps.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 FieldLabel("HOME FOLDERS // ${state.folders.size} OF 8")
@@ -957,9 +1220,16 @@ fun ConfigTabScreen(
                     lineHeight = 15.sp,
                 )
             }
+            }
 
-            val hiddenApps = state.appOverrides.filterValues { it.hidden }
-            SectionLabel("HIDDEN APPS // ${hiddenApps.size}")
+            ConfigSection(
+                id = "hidden",
+                title = "HIDDEN APPS // ${hiddenApps.size}",
+                subtitle = "Hidden apps list.",
+                expanded = expandedSection,
+                onToggle = toggleSection,
+                query = sectionQuery,
+            ) {
 
             ConfigCard {
                 if (hiddenApps.isEmpty()) {
@@ -1013,56 +1283,6 @@ fun ConfigTabScreen(
                     }
                 }
             }
-
-            SectionLabel("SOUND // FEEDBACK")
-
-            ConfigCard {
-                ConfigSlider(
-                    label = "VOLUME",
-                    value = state.soundVolume,
-                    range = 0f..1f,
-                    format = { "${(it * 100).roundToInt()}%" },
-                    onCommit = viewModel::setVolume,
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navFocus(RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { viewModel.setHaptics(!state.hapticsEnabled) }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "HAPTICS",
-                            color = palette.textOnDark,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "Short tick on dock, folder, media and game taps.",
-                            color = palette.surfaceSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                        )
-                    }
-                    Switch(
-                        checked = state.hapticsEnabled,
-                        onCheckedChange = viewModel::setHaptics,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.accentCoral,
-                            checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
-                            uncheckedThumbColor = palette.surfaceSecondary,
-                            uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
-                        ),
-                    )
-                }
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -1522,7 +1742,6 @@ private fun EffectsSection(
     val chosenLabel = EffectPresets.label(state.design.effectPreset)
     var confirmForce by remember { mutableStateOf(false) }
 
-    SectionLabel("EFFECTS // PRESET")
     ConfigCard {
         FieldLabel("PRESET")
         ChipRow {
@@ -2170,6 +2389,112 @@ private fun KeyCaptureDialog(
 }
 
 // ---- building blocks ----
+
+/** Search index for the CONFIG sections: id to title and keywords. */
+private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
+    "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation",
+    "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
+    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos",
+    "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card border width shadow depth",
+    "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
+    "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",
+    "game_intro" to "GAME INTRO startup animation effect color speed angle custom video",
+    "glass_icons" to "GLASS ICONS layer color per app override mono foreground",
+    "wallpaper" to "WALLPAPER style strength pick image",
+    "app_index" to "APP INDEX apps layout grid waterfall carousel show icons",
+    "cleaner" to "CLEANER SCREEN hide titles subtitles controller help bar status labels app names",
+    "prompts" to "CONTROLLER PROMPTS family style live state preview hints gamepad",
+    "artifact" to "ARTIFACT IMAGE default hero image remove art",
+    "media_wave" to "MEDIA WAVE sound background animation style color speed height album",
+    "sound" to "SOUND // FEEDBACK tap volume haptics vibrate",
+    "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
+    "backup" to "BACKUP export import save load restore",
+    "folders" to "FOLDERS home add edit apps",
+    "hidden" to "HIDDEN APPS unhide show",
+)
+
+private fun configSectionMatches(id: String, needle: String): Boolean {
+    if (needle.isBlank()) return false
+    val text = ConfigSectionSearch.firstOrNull { it.first == id }?.second ?: id
+    val query = needle.trim().lowercase()
+    // Each word must match, so "wave height" and "height wave" both find the wave section.
+    return query.split(' ').filter { it.isNotBlank() }.all { word -> text.contains(word) }
+}
+
+private fun configQueryHasMatch(query: String): Boolean =
+    ConfigSectionSearch.any { configSectionMatches(it.first, query) }
+
+/** One collapsible CONFIG section. Only the open section shows its content. */
+@Composable
+private fun ConfigSection(
+    id: String,
+    title: String,
+    subtitle: String,
+    expanded: String?,
+    onToggle: (String) -> Unit,
+    query: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val needle = query.trim().lowercase()
+    val searching = needle.isNotEmpty()
+    if (searching && !configSectionMatches(id, needle)) return
+    val open = if (searching) true else expanded == id
+    val palette = LocalLynPalette.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navFocus(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClickLabel = if (open) "Hide $title" else "Show $title") { onToggle(id) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                )
+                if (!open) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = palette.surfaceSecondary,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (open) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (open) "HIDE" else "OPEN",
+                    color = if (open) palette.bg else palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+        }
+        if (open) {
+            Spacer(Modifier.height(4.dp))
+            content()
+        }
+    }
+}
 
 @Composable
 private fun SectionLabel(text: String) {

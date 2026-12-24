@@ -251,6 +251,13 @@ class MediaSessionRepository(private val context: Context) {
         runCatching { target(key)?.transportControls?.skipToPrevious() }
     }
 
+    /** Sends play to the active session of [packageName]. Returns false when that app has no session. */
+    fun playPackage(packageName: String): Boolean {
+        val controller = entries.values.firstOrNull { it.controller.packageName == packageName }?.controller
+            ?: return false
+        return runCatching { controller.transportControls.play() }.isSuccess
+    }
+
     private fun target(key: String?): MediaController? {
         if (key != null) entries[key]?.let { return it.controller }
         return entries.values.firstOrNull { it.controller.playbackState?.state == PlaybackState.STATE_PLAYING }?.controller

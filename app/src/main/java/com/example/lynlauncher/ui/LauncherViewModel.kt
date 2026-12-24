@@ -49,6 +49,7 @@ import com.example.lynlauncher.plugin.LynGameIntro
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
+import com.example.lynlauncher.plugin.MediaWaves
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
@@ -90,6 +91,11 @@ data class LauncherUiState(
     val wallpaperVersion: Int = 0,
     val soundVolume: Float = 0.65f,
     val hapticsEnabled: Boolean = true,
+    val mediaWaveEnabled: Boolean = true,
+    val mediaWaveStyle: String = MediaWaves.WAVE,
+    val mediaWaveColor: String = MediaWaves.COLOR_THEME,
+    val mediaWaveSpeed: Float = 1f,
+    val mediaWaveHeight: Float = 0.7f,
     val gameIntro: LynGameIntro = LynGameIntro(),
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
@@ -119,6 +125,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val savedVolume = prefs.getFloat(KEY_VOLUME, Float.NaN)
         val volume = if (savedVolume.isNaN()) loaded.sound.globalVolume else ValueClamp.volume(savedVolume)
         val haptics = prefs.getBoolean(KEY_HAPTICS, true)
+        val mediaWaveEnabled = prefs.getBoolean(KEY_WAVE_ENABLED, true)
+        val mediaWaveStyle = MediaWaves.cleanStyle(prefs.getString(KEY_WAVE_STYLE, null))
+        val mediaWaveColor = MediaWaves.cleanColor(prefs.getString(KEY_WAVE_COLOR, null))
+        val mediaWaveSpeed = MediaWaves.cleanSpeed(prefFloat(KEY_WAVE_SPEED, 1f))
+        val mediaWaveHeight = MediaWaves.cleanHeight(prefFloat(KEY_WAVE_HEIGHT, 0.7f))
         val artPath = prefs.getString(KEY_ART, null)?.takeIf { File(it).isFile }
         val heroArts = HeroArts.decodePrefs(prefs.getString(KEY_HERO_ARTS, null))
             .filterValues { path -> File(path).isFile && File(path).parentFile == appContext.filesDir }
@@ -157,6 +168,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             wallpaperPath = wallpaperPath,
             soundVolume = volume,
             hapticsEnabled = haptics,
+            mediaWaveEnabled = mediaWaveEnabled,
+            mediaWaveStyle = mediaWaveStyle,
+            mediaWaveColor = mediaWaveColor,
+            mediaWaveSpeed = mediaWaveSpeed,
+            mediaWaveHeight = mediaWaveHeight,
             gameIntro = gameIntro,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
@@ -623,6 +639,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(hapticsEnabled = enabled) }
     }
 
+    // ---- MEDIA tab sound wave ----
+
+    fun setMediaWaveEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WAVE_ENABLED, enabled).apply()
+        _uiState.update { it.copy(mediaWaveEnabled = enabled) }
+    }
+
+    fun setMediaWaveStyle(style: String) {
+        val clean = MediaWaves.cleanStyle(style)
+        prefs.edit().putString(KEY_WAVE_STYLE, clean).apply()
+        _uiState.update { it.copy(mediaWaveStyle = clean) }
+    }
+
+    fun setMediaWaveColor(color: String) {
+        val clean = MediaWaves.cleanColor(color)
+        prefs.edit().putString(KEY_WAVE_COLOR, clean).apply()
+        _uiState.update { it.copy(mediaWaveColor = clean) }
+    }
+
+    fun setMediaWaveSpeed(speed: Float) {
+        val clean = MediaWaves.cleanSpeed(speed)
+        prefs.edit().putFloat(KEY_WAVE_SPEED, clean).apply()
+        _uiState.update { it.copy(mediaWaveSpeed = clean) }
+    }
+
+    fun setMediaWaveHeight(height: Float) {
+        val clean = MediaWaves.cleanHeight(height)
+        prefs.edit().putFloat(KEY_WAVE_HEIGHT, clean).apply()
+        _uiState.update { it.copy(mediaWaveHeight = clean) }
+    }
+
     // ---- game mode intro ----
 
     fun setIntroEnabled(on: Boolean) {
@@ -789,6 +836,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_THEMES)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
+                .remove(KEY_WAVE_ENABLED)
+                .remove(KEY_WAVE_STYLE)
+                .remove(KEY_WAVE_COLOR)
+                .remove(KEY_WAVE_SPEED)
+                .remove(KEY_WAVE_HEIGHT)
                 .remove(KEY_INTRO_ENABLED)
                 .remove(KEY_INTRO_EFFECT)
                 .remove(KEY_INTRO_COLOR)
@@ -815,6 +867,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     customThemes = emptyList(),
                     soundVolume = loaded.sound.globalVolume,
                     hapticsEnabled = true,
+                    mediaWaveEnabled = true,
+                    mediaWaveStyle = MediaWaves.WAVE,
+                    mediaWaveColor = MediaWaves.COLOR_THEME,
+                    mediaWaveSpeed = 1f,
+                    mediaWaveHeight = 0.7f,
                     gameIntro = LynGameIntro(),
                 )
             }
@@ -1296,6 +1353,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     root.put("homePages", BentoPages.encode(state.homePages))
                     root.put("homeOrientation", state.homeOrientation)
                     root.put("keyMapping", KeyMappingsCodec.encode(state.keyMappings))
+                    root.put(
+                        "mediaWave",
+                        JSONObject()
+                            .put("enabled", state.mediaWaveEnabled)
+                            .put("style", state.mediaWaveStyle)
+                            .put("color", state.mediaWaveColor)
+                            .put("speed", state.mediaWaveSpeed.toDouble())
+                            .put("height", state.mediaWaveHeight.toDouble()),
+                    )
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
@@ -1474,6 +1540,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             current.keyMappings
         }
+        val waveObj = settings.optJSONObject("mediaWave")
+        val waveEnabled = waveObj?.optBoolean("enabled", current.mediaWaveEnabled) ?: current.mediaWaveEnabled
+        val waveStyle = waveObj?.optString("style")?.let { MediaWaves.cleanStyle(it) } ?: current.mediaWaveStyle
+        val waveColor = waveObj?.optString("color")?.let { MediaWaves.cleanColor(it) } ?: current.mediaWaveColor
+        val waveSpeed = waveObj?.optDouble("speed", Double.NaN)?.takeIf { it.isFinite() }
+            ?.let { MediaWaves.cleanSpeed(it.toFloat()) } ?: current.mediaWaveSpeed
+        val waveHeight = waveObj?.optDouble("height", Double.NaN)?.takeIf { it.isFinite() }
+            ?.let { MediaWaves.cleanHeight(it.toFloat()) } ?: current.mediaWaveHeight
+        prefsEdit.putBoolean(KEY_WAVE_ENABLED, waveEnabled)
+        prefsEdit.putString(KEY_WAVE_STYLE, waveStyle)
+        prefsEdit.putString(KEY_WAVE_COLOR, waveColor)
+        prefsEdit.putFloat(KEY_WAVE_SPEED, waveSpeed)
+        prefsEdit.putFloat(KEY_WAVE_HEIGHT, waveHeight)
         val heroObj = settings.optJSONObject("heroArts")
         val heroArts = if (heroObj != null) {
             val decoded = HeroArts.decode(heroObj).filterValues { path ->
@@ -1526,6 +1605,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 soundVolume = volume,
                 hapticsEnabled = haptics,
+                mediaWaveEnabled = waveEnabled,
+                mediaWaveStyle = waveStyle,
+                mediaWaveColor = waveColor,
+                mediaWaveSpeed = waveSpeed,
+                mediaWaveHeight = waveHeight,
                 design = design,
                 customThemes = customThemes,
                 homePages = homePages,
@@ -1729,6 +1813,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
         const val KEY_GEO_DOCK = "geo_dock_mode"
+        const val KEY_WAVE_ENABLED = "media_wave_enabled"
+        const val KEY_WAVE_STYLE = "media_wave_style"
+        const val KEY_WAVE_COLOR = "media_wave_color"
+        const val KEY_WAVE_SPEED = "media_wave_speed"
+        const val KEY_WAVE_HEIGHT = "media_wave_height"
         const val KEY_INTRO_ENABLED = "game_intro_enabled"
         const val KEY_INTRO_EFFECT = "game_intro_effect"
         const val KEY_INTRO_COLOR = "game_intro_color"

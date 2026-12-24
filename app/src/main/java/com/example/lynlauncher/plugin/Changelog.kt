@@ -1,0 +1,53 @@
+package com.example.lynlauncher.plugin
+
+/** One release entry for the changelog at the bottom of CONFIG. */
+data class ChangelogEntry(
+    val version: String,
+    val title: String,
+    val items: List<String>,
+)
+
+/** App changelog. Newest first. */
+object Changelog {
+    val ENTRIES: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "0.4.0",
+            title = "PAGE TRANSITIONS & SUPER PERFORMANCE",
+            items = listOf(
+                "PAGE TRANSITIONS FOR DOCK PAGE CHANGES: EFFECT, SPEED AND QUALITY SETTINGS.",
+                "SUPER PERFORMANCE MODE: STOPS HEAVY ANIMATIONS, TURNS PAGE TRANSITIONS OFF AND FREES CACHED IMAGES TO SAVE BATTERY AND MEMORY.",
+                "CHANGELOG: RELEASE NOTES AT THE BOTTOM OF CONFIG.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "0.3.0",
+            title = "MEDIA PANEL & SETTINGS",
+            items = listOf(
+                "MUSIC APP PICKER POPUP: OPEN A CHOSEN MUSIC APP AND SEND PLAY, PAUSE, NEXT AND PREVIOUS.",
+                "SOUND WAVE BACKGROUND WITH STYLE, COLOR, SPEED AND HEIGHT SETTINGS.",
+                "MEDIA VOLUME SLIDER FOR THE MEDIA STREAM.",
+                "NEW SETTINGS LAYOUT: SIDEBAR, SEARCH FIELD, GROUPED SECTIONS AND REFERENCE CONTROLS.",
+                "SEARCH STAYS CLOSED ON TAB VISITS. LEAVING SEARCH FOCUSES THE FIRST RESULT.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "0.2.0",
+            title = "HOME, WORLD & CONTROLLER",
+            items = listOf(
+                "HOME PAGES: ADD, REMOVE, REORDER AND SCROLL DIRECTION.",
+                "FOLDER APP PICKER, WIDGET LOOK, RICH NOTES AND RESIZABLE CONTROL PANEL.",
+                "FULL CONTROLLER SUPPORT WITH KEY MAPPING, CONFLICT HANDLING AND RESET.",
+                "GLASS ICON TILES, EFFECT PRESETS, CLEANER SCREEN TOGGLES AND APP INDEX LAYOUTS.",
+                "GAME MODE INTRO ANIMATION WITH CUSTOM VIDEO.",
+            ),
+        ),
+        ChangelogEntry(
+            version = "0.1.0",
+            title = "FIRST BUILD",
+            items = listOf(
+                "GLASS SHELL, BENTO HOME, APP INDEX, MEDIA CAROUSEL AND GAME MODE.",
+                "PACKS, THEME EDITOR, BACKUP EXPORT AND IMPORT.",
+            ),
+        ),
+    )
+}

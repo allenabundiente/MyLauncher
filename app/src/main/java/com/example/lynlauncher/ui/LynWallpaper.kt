@@ -49,6 +49,14 @@ object LynWallpaper {
         return if (source === blurSource && blurStrength == clean) blurResult else null
     }
 
+    /** Drops the cached blurred wallpaper to free memory. The next blur request builds it again. */
+    @Synchronized
+    fun clearBlurCache() {
+        blurSource = null
+        blurResult = null
+        blurStrength = 1f
+    }
+
     /**
      * One cached blurred wallpaper shared by all panels in QUALITY.
      * Downscales to 160 px wide, runs a small box blur, and keeps the small result.

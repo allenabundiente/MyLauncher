@@ -220,6 +220,12 @@ data class LynDesign(
     val effectPreset: String = EffectPresets.DEFAULT,
     /** Keeps the chosen preset even when battery saver or heat asks for PERFORMANCE. */
     val effectForce: Boolean = false,
+    /** Saves battery and memory: forces PERFORMANCE, stops heavy motion and frees caches. */
+    val superPerformance: Boolean = false,
+    /** Page transition when changing dock pages. See [PageTransitions]. */
+    val pageTransitionEffect: String = PageTransitions.DEFAULT_EFFECT,
+    val pageTransitionSpeedMs: Float = PageTransitions.DEFAULT_SPEED_MS,
+    val pageTransitionQuality: String = PageTransitions.DEFAULT_QUALITY,
     val promptFamily: String = ControllerPromptFamilies.AUTO,
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
     val appIndexLayout: String = AppIndexLayouts.GRID,

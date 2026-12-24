@@ -103,6 +103,7 @@ fun BentoHomeScreen(
     val clean = LocalLynClean.current
     val feedback = LocalLynFeedback.current
     val bridge = LocalControllerBridge.current
+    val bridgeOwner = remember { Any() }
 
     var editMode by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -145,47 +146,53 @@ fun BentoHomeScreen(
             viewModel.resizeBentoCard(variant, id, card.colSpan + dw, card.rowSpan + dh)
             true
         }
-        bridge.backHandler = back@{
-            when {
-                deletePageTarget != null -> { deletePageTarget = null; true }
-                showAddCard -> { showAddCard = false; true }
-                styleCard != null -> { styleCard = null; true }
-                noteCard != null -> { noteCard = null; true }
-                lookCard != null -> { lookCard = null; true }
-                controlsCard != null -> { controlsCard = null; true }
-                optionsCard != null -> { optionsCard = null; true }
-                pageManager -> { pageManager = false; true }
-                openFolder != null -> { openFolder = null; true }
-                editMode -> { editMode = false; selectedId = null; true }
-                else -> false
-            }
-        }
-        bridge.contextHandler = context@{
-            if (showAddCard || styleCard != null || noteCard != null || lookCard != null ||
-                controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null ||
-                openFolder != null
-            ) {
-                return@context false
-            }
-            val targetId = selectedId ?: focusedCardId
-            val card = targetId?.let { id -> cards.firstOrNull { it.id == id } }
-            if (card != null) {
-                optionsCard = card
-                true
-            } else if (!editMode) {
-                // No card focused: CONTEXT opens edit mode so a page or new widgets can be added.
-                editMode = true
-                selectedId = null
-                true
-            } else {
-                false
-            }
-        }
+        bridge.setBack(
+            bridgeOwner,
+            back@{
+                when {
+                    deletePageTarget != null -> { deletePageTarget = null; true }
+                    showAddCard -> { showAddCard = false; true }
+                    styleCard != null -> { styleCard = null; true }
+                    noteCard != null -> { noteCard = null; true }
+                    lookCard != null -> { lookCard = null; true }
+                    controlsCard != null -> { controlsCard = null; true }
+                    optionsCard != null -> { optionsCard = null; true }
+                    pageManager -> { pageManager = false; true }
+                    openFolder != null -> { openFolder = null; true }
+                    editMode -> { editMode = false; selectedId = null; true }
+                    else -> false
+                }
+            },
+        )
+        bridge.setContext(
+            bridgeOwner,
+            context@{
+                if (showAddCard || styleCard != null || noteCard != null || lookCard != null ||
+                    controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null ||
+                    openFolder != null
+                ) {
+                    return@context false
+                }
+                val targetId = selectedId ?: focusedCardId
+                val card = targetId?.let { id -> cards.firstOrNull { it.id == id } }
+                if (card != null) {
+                    optionsCard = card
+                    true
+                } else if (!editMode) {
+                    // No card focused: CONTEXT opens edit mode so a page or new widgets can be added.
+                    editMode = true
+                    selectedId = null
+                    true
+                } else {
+                    false
+                }
+            },
+        )
     }
-    DisposableEffect(bridge) {
+    DisposableEffect(bridge, bridgeOwner) {
         onDispose {
-            bridge.backHandler = null
-            bridge.contextHandler = null
+            bridge.setBack(bridgeOwner, null)
+            bridge.setContext(bridgeOwner, null)
             bridge.editMove = null
             bridge.editResize = null
             bridge.editing = false

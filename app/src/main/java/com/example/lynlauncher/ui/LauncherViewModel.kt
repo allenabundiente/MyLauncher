@@ -50,6 +50,7 @@ import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.MediaWaves
+import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
@@ -67,6 +68,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.math.roundToInt
 
 /** State from packs, design choices, folders, art, wallpaper and sound settings. */
 @Immutable
@@ -437,6 +439,51 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.value.design.copy(effectForce = on),
             message = if (on) "FORCE EFFECTS: ON" else "FORCE EFFECTS: OFF",
         )
+    }
+
+    /** Saves super performance mode. Turning it on frees cached images to lower memory use. */
+    fun setSuperPerformance(on: Boolean) {
+        prefs.edit().putBoolean(KEY_SUPER_PERFORMANCE, on).apply()
+        if (on) {
+            clearAppIconCaches()
+            LynWallpaper.clearBlurCache()
+        }
+        publish(
+            packs,
+            _uiState.value.design.copy(superPerformance = on),
+            message = if (on) "SUPER PERFORMANCE: ON" else "SUPER PERFORMANCE: OFF",
+        )
+    }
+
+    fun setPageTransitionEffect(id: String) {
+        val clean = PageTransitions.cleanEffect(id)
+        prefs.edit().putString(KEY_PAGE_TRANSITION_EFFECT, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(pageTransitionEffect = clean),
+            message = "PAGE TRANSITION: ${PageTransitions.label(clean)}",
+        )
+    }
+
+    fun setPageTransitionQuality(id: String) {
+        val clean = PageTransitions.cleanQuality(id)
+        prefs.edit().putString(KEY_PAGE_TRANSITION_QUALITY, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(pageTransitionQuality = clean),
+            message = "PAGE TRANSITION QUALITY: ${PageTransitions.qualityLabel(clean)}",
+        )
+    }
+
+    fun setPageTransitionSpeed(ms: Float) {
+        val clean = PageTransitions.cleanSpeed(ms)
+        prefs.edit().putFloat(KEY_PAGE_TRANSITION_SPEED, clean).apply()
+        _uiState.update {
+            it.copy(
+                design = it.design.copy(pageTransitionSpeedMs = clean),
+                message = "PAGE TRANSITION SPEED: ${clean.roundToInt()} MS",
+            )
+        }
     }
 
     fun setPromptFamily(id: String) {
@@ -847,6 +894,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_INTRO_SPEED)
                 .remove(KEY_INTRO_ANGLE)
                 .remove(KEY_INTRO_VIDEO)
+                .remove(KEY_SUPER_PERFORMANCE)
+                .remove(KEY_PAGE_TRANSITION_EFFECT)
+                .remove(KEY_PAGE_TRANSITION_SPEED)
+                .remove(KEY_PAGE_TRANSITION_QUALITY)
                 .apply()
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
@@ -1320,6 +1371,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("iconShape", design.iconShape)
                             .put("effectPreset", design.effectPreset)
                             .put("effectForce", design.effectForce)
+                            .put("superPerformance", design.superPerformance)
+                            .put("pageTransitionEffect", design.pageTransitionEffect)
+                            .put("pageTransitionSpeedMs", design.pageTransitionSpeedMs.toDouble())
+                            .put("pageTransitionQuality", design.pageTransitionQuality)
                             .put("promptFamily", design.promptFamily)
                             .put("promptStyle", design.promptStyle)
                             .put("appIndexLayout", design.appIndexLayout)
@@ -1460,6 +1515,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
             effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
             effectForce = designObj?.optBoolean("effectForce", current.design.effectForce) ?: current.design.effectForce,
+            superPerformance = designObj?.optBoolean("superPerformance", current.design.superPerformance) ?: current.design.superPerformance,
+            pageTransitionEffect = designObj?.optString("pageTransitionEffect")?.let { PageTransitions.cleanEffect(it) } ?: current.design.pageTransitionEffect,
+            pageTransitionSpeedMs = designObj?.optDouble("pageTransitionSpeedMs", Double.NaN)?.takeIf { it.isFinite() }
+                ?.let { PageTransitions.cleanSpeed(it.toFloat()) } ?: current.design.pageTransitionSpeedMs,
+            pageTransitionQuality = designObj?.optString("pageTransitionQuality")?.let { PageTransitions.cleanQuality(it) } ?: current.design.pageTransitionQuality,
             promptFamily = designObj?.optString("promptFamily")?.let { ControllerPromptFamilies.clean(it) } ?: current.design.promptFamily,
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
             appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
@@ -1480,6 +1540,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
         prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
         prefsEdit.putBoolean(KEY_EFFECT_FORCE, design.effectForce)
+        prefsEdit.putBoolean(KEY_SUPER_PERFORMANCE, design.superPerformance)
+        prefsEdit.putString(KEY_PAGE_TRANSITION_EFFECT, design.pageTransitionEffect)
+        prefsEdit.putFloat(KEY_PAGE_TRANSITION_SPEED, design.pageTransitionSpeedMs)
+        prefsEdit.putString(KEY_PAGE_TRANSITION_QUALITY, design.pageTransitionQuality)
         prefsEdit.putString(KEY_PROMPT_FAMILY, design.promptFamily)
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
         prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
@@ -1648,6 +1712,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
             effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
             effectForce = prefs.getBoolean(KEY_EFFECT_FORCE, false),
+            superPerformance = prefs.getBoolean(KEY_SUPER_PERFORMANCE, false),
+            pageTransitionEffect = PageTransitions.cleanEffect(prefs.getString(KEY_PAGE_TRANSITION_EFFECT, null)),
+            pageTransitionSpeedMs = PageTransitions.cleanSpeed(prefFloat(KEY_PAGE_TRANSITION_SPEED, PageTransitions.DEFAULT_SPEED_MS)),
+            pageTransitionQuality = PageTransitions.cleanQuality(prefs.getString(KEY_PAGE_TRANSITION_QUALITY, null)),
             promptFamily = ControllerPromptFamilies.clean(prefs.getString(KEY_PROMPT_FAMILY, null) ?: defaults.promptFamily),
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
             appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
@@ -1790,6 +1858,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_ICON_SHAPE = "design_icon_shape"
         const val KEY_EFFECTS = "design_effect_preset"
         const val KEY_EFFECT_FORCE = "design_effect_force"
+        const val KEY_SUPER_PERFORMANCE = "design_super_performance"
+        const val KEY_PAGE_TRANSITION_EFFECT = "page_transition_effect"
+        const val KEY_PAGE_TRANSITION_SPEED = "page_transition_speed"
+        const val KEY_PAGE_TRANSITION_QUALITY = "page_transition_quality"
         const val KEY_PROMPT_FAMILY = "controller_prompt_family"
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_APP_INDEX_LAYOUT = "app_index_layout"

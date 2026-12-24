@@ -41,6 +41,8 @@ val LocalKeyMappings = staticCompositionLocalOf { KeyMappings.DEFAULT }
  */
 @Stable
 class ControllerBridge {
+    private var backOwner: Any? = null
+    private var contextOwner: Any? = null
     var backHandler: (() -> Boolean)? = null
     var contextHandler: (() -> Boolean)? = null
     /** True while HOME edit mode is open, so PREV/NEXT page keys resize the selected card. */
@@ -52,6 +54,32 @@ class ControllerBridge {
 
     fun handleBack(): Boolean = backHandler?.invoke() ?: false
     fun handleContext(): Boolean = contextHandler?.invoke() ?: false
+
+    /** Sets the BACK handler for [owner]. A null handler clears it only while [owner] holds it. */
+    fun setBack(owner: Any, handler: (() -> Boolean)?) {
+        if (handler == null) {
+            if (backOwner === owner) {
+                backHandler = null
+                backOwner = null
+            }
+        } else {
+            backHandler = handler
+            backOwner = owner
+        }
+    }
+
+    /** Sets the CONTEXT handler for [owner]. A null handler clears it only while [owner] holds it. */
+    fun setContext(owner: Any, handler: (() -> Boolean)?) {
+        if (handler == null) {
+            if (contextOwner === owner) {
+                contextHandler = null
+                contextOwner = null
+            }
+        } else {
+            contextHandler = handler
+            contextOwner = owner
+        }
+    }
 }
 
 val LocalControllerBridge = staticCompositionLocalOf { ControllerBridge() }

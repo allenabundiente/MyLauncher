@@ -92,6 +92,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.Changelog
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
@@ -111,6 +112,7 @@ import com.example.lynlauncher.plugin.LynEffects
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
+import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
@@ -150,6 +152,7 @@ fun ConfigTabScreen(
     val radius = geometry.cardRadiusDp.dp
     val context = LocalContext.current
     val bridge = LocalControllerBridge.current
+    val bridgeOwner = remember { Any() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
@@ -203,8 +206,8 @@ fun ConfigTabScreen(
         runCatching { target.requestFocus() }
     }
     BackHandler(enabled = searchActive) { exitSearch() }
-    SideEffect { bridge.backHandler = back@{ exitSearch() } }
-    DisposableEffect(bridge) { onDispose { bridge.backHandler = null } }
+    SideEffect { bridge.setBack(bridgeOwner, back@{ exitSearch() }) }
+    DisposableEffect(bridge, bridgeOwner) { onDispose { bridge.setBack(bridgeOwner, null) } }
 
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -251,6 +254,15 @@ fun ConfigTabScreen(
                 activeId = activeSectionId,
             ) {
             EffectsSection(state = state, viewModel = viewModel)            }
+
+            ConfigSection(
+                id = "page_transitions",
+                title = "PAGE TRANSITIONS",
+                subtitle = "Effect, speed and quality for dock page changes.",
+                activeId = activeSectionId,
+            ) {
+            PageTransitionsSection(state = state, viewModel = viewModel)
+            }
 
             ConfigSection(
                 id = "system",
@@ -1240,6 +1252,15 @@ fun ConfigTabScreen(
                 }
             }
             }
+
+            ConfigSection(
+                id = "changelog",
+                title = "CHANGELOG",
+                subtitle = "Release notes for each update.",
+                activeId = activeSectionId,
+            ) {
+                ChangelogSection()
+            }
                     Spacer(Modifier.height(4.dp))
                 }
 
@@ -1779,6 +1800,41 @@ private fun EffectsSection(
         Spacer(Modifier.height(10.dp))
         EffectsPreview(effects = effects)
         Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navFocus(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .clickable { viewModel.setSuperPerformance(!state.design.superPerformance) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "SUPER PERFORMANCE MODE",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Saves battery and memory. Forces the PERFORMANCE look, stops heavy animations " +
+                        "and page transitions, and frees cached icon and blur images. " +
+                        "Android still controls the CPU and RAM.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            LynToggleSwitch(
+                checked = state.design.superPerformance,
+                onCheckedChange = viewModel::setSuperPerformance,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "PERFORMANCE: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
                 "QUALITY: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS AND SOFT SHADOWS. " +
@@ -1787,7 +1843,18 @@ private fun EffectsSection(
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
-        if (effects.forcedReason != null) {
+        if (effects.superPerformance) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "SUPER PERFORMANCE ON: PERFORMANCE IS ACTIVE AND PAGE TRANSITIONS ARE OFF. " +
+                    "THE SAVED PRESET AND TRANSITION SETTINGS COME BACK WHEN YOU TURN IT OFF.",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        } else if (effects.forcedReason != null) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "AUTO: PERFORMANCE (${effects.forcedReason}). YOUR CHOICE COMES BACK WHEN CLEAR.",
@@ -1806,7 +1873,7 @@ private fun EffectsSection(
                 ) { confirmForce = true }
             }
         }
-        if (effects.forceOverride) {
+        if (effects.forceOverride && !effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (effects.autoReason != null) {
@@ -1853,6 +1920,134 @@ private fun EffectsSection(
                 viewModel.setEffectForce(true)
             },
         )
+    }
+}
+
+/** Page transition effect, speed and quality for dock page changes. */
+@Composable
+private fun PageTransitionsSection(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
+    ConfigCard {
+        FieldLabel("EFFECT")
+        ChipRow {
+            PageTransitions.ALL.forEach { id ->
+                PillChip(
+                    label = PageTransitions.label(id),
+                    selected = state.design.pageTransitionEffect == id,
+                ) { viewModel.setPageTransitionEffect(id) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        ConfigSlider(
+            label = "SPEED",
+            value = state.design.pageTransitionSpeedMs,
+            range = PageTransitions.MIN_SPEED_MS..PageTransitions.MAX_SPEED_MS,
+            format = { "${it.roundToInt()} MS" },
+            onCommit = viewModel::setPageTransitionSpeed,
+        )
+        Spacer(Modifier.height(6.dp))
+        FieldLabel("QUALITY")
+        ChipRow {
+            PageTransitions.QUALITY_ALL.forEach { id ->
+                PillChip(
+                    label = PageTransitions.qualityLabel(id),
+                    selected = state.design.pageTransitionQuality == id,
+                ) { viewModel.setPageTransitionQuality(id) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "PLAYS WHEN YOU CHANGE DOCK PAGES (TABS). " +
+                "HIGH: FULL MOTION. BALANCED: LESS TRAVEL. LOW: SHORT FADE ONLY. NONE: NO ANIMATION.",
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+        if (effects.superPerformance) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "SUPER PERFORMANCE IS ON: PAGE TRANSITIONS ARE OFF UNTIL YOU TURN IT OFF.",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        } else if (effects.performance) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "PERFORMANCE IS ACTIVE: PAGE TRANSITIONS USE A QUICK LOW QUALITY FADE.",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        }
+    }
+}
+
+/** Release notes at the bottom of the settings list. */
+@Composable
+private fun ChangelogSection() {
+    val palette = LocalLynPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Changelog.ENTRIES.forEach { entry ->
+            ConfigCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "v${entry.version}",
+                        color = palette.accentCoral,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Text(
+                        text = entry.title,
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                entry.items.forEach { line ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = ">",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                        )
+                        Text(
+                            text = line,
+                            color = palette.textOnDark,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2416,7 +2611,8 @@ private fun KeyCaptureDialog(
 
 /** Search index for the CONFIG sections: id to title and keywords. */
 private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
-    "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation",
+    "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation super performance mode memory saver",
+    "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card border width shadow depth",
@@ -2435,6 +2631,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "backup" to "BACKUP export import save load restore",
     "folders" to "FOLDERS home add edit apps",
     "hidden" to "HIDDEN APPS unhide show",
+    "changelog" to "CHANGELOG release notes version updates history what is new",
 )
 
 private fun configSectionMatches(id: String, needle: String): Boolean {
@@ -2450,6 +2647,7 @@ private fun configQueryHasMatch(query: String): Boolean =
 
 private val ConfigSidebarLabels = mapOf(
     "effects" to "Effects",
+    "page_transitions" to "Page transitions",
     "system" to "System links",
     "palette" to "Palette & theme",
     "glass_layout" to "Shape & glass",
@@ -2468,6 +2666,7 @@ private val ConfigSidebarLabels = mapOf(
     "backup" to "Backup",
     "folders" to "Folders",
     "hidden" to "Hidden apps",
+    "changelog" to "Changelog",
 )
 
 private fun configSidebarLabel(id: String): String =
@@ -2753,7 +2952,7 @@ private fun SectionGlyph(
                 drawCircle(tint, radius = s * 0.06f, center = Offset(c.x - s * 0.14f, c.y - s * 0.02f))
                 drawCircle(tint, radius = s * 0.06f, center = Offset(c.x + s * 0.14f, c.y - s * 0.02f))
             }
-            "home_pages", "packs", "backup" -> {
+            "home_pages", "packs", "backup", "changelog" -> {
                 // Page rect with a second line.
                 drawRoundRect(
                     color = tint,

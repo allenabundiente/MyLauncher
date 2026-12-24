@@ -59,6 +59,7 @@ private fun LynTerminal(
     val effects = rememberEffectRuntime(
         chosen = launcherState.design.effectPreset,
         forceOverride = launcherState.design.effectForce,
+        superPerformance = launcherState.design.superPerformance,
     )
     val gyroTilt = rememberGyroTilt(effects.gyroShine)
     // Follow-system palettes resolve against the live system dark mode.

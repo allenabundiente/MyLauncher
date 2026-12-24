@@ -2,6 +2,22 @@ package com.example.lynlauncher.ui
 
 import android.view.InputDevice
 import android.view.MotionEvent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -45,6 +61,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.activity.compose.BackHandler
@@ -55,6 +72,7 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.LynGeometry
+import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.WallpaperStyles
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -63,6 +81,7 @@ import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.theme.LocalLynWallpaperColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlin.math.roundToInt
 
 /**
  * Adaptive liquid glass shell.
@@ -598,7 +617,44 @@ private fun TabContent(
     onSearch: () -> Unit,
     showWallpaperPrompt: Boolean,
 ) {
-    when (activeTab) {
+    val effects = LocalLynEffects.current
+    val design = launcherState.design
+    val savedEffect = PageTransitions.cleanEffect(design.pageTransitionEffect)
+    val transitionEffect = when {
+        effects.superPerformance -> PageTransitions.NONE
+        savedEffect == PageTransitions.NONE -> PageTransitions.NONE
+        effects.performance -> PageTransitions.FADE
+        else -> savedEffect
+    }
+    val transitionQuality = if (effects.performance) {
+        PageTransitions.QUALITY_LOW
+    } else {
+        PageTransitions.cleanQuality(design.pageTransitionQuality)
+    }
+    val transitionMs = if (effects.performance) {
+        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).coerceAtMost(140f).roundToInt()
+    } else {
+        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).roundToInt()
+    }
+    AnimatedContent(
+        targetState = activeTab,
+        transitionSpec = {
+            if (transitionEffect == PageTransitions.NONE) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                pageTransition(
+                    effect = transitionEffect,
+                    quality = transitionQuality,
+                    durationMs = transitionMs,
+                    forward = targetState.ordinal >= initialState.ordinal,
+                )
+            }
+        },
+        label = "dockPageTransition",
+        modifier = Modifier.fillMaxSize(),
+    ) { tab ->
+    Box(modifier = Modifier.fillMaxSize()) {
+    when (tab) {
         LynTab.HOME -> BentoHomeScreen(
             musicState = musicState,
             apps = apps,
@@ -664,5 +720,55 @@ private fun TabContent(
             onImportBackup = onImportBackup,
             onPickIntroVideo = onPickIntroVideo,
         )
+    }
+    }
+    }
+}
+
+/** Builds the enter and exit motion for a dock page change. */
+private fun pageTransition(
+    effect: String,
+    quality: String,
+    durationMs: Int,
+    forward: Boolean,
+): ContentTransform {
+    val low = PageTransitions.cleanQuality(quality) == PageTransitions.QUALITY_LOW
+    val easing = if (low) LinearEasing else FastOutSlowInEasing
+    val fadeSpec = tween<Float>(durationMillis = durationMs, easing = easing)
+    val offsetSpec = tween<IntOffset>(durationMillis = durationMs, easing = easing)
+    val travel = PageTransitions.travel(quality)
+    val dir = if (forward) 1 else -1
+    return when (PageTransitions.cleanEffect(effect)) {
+        PageTransitions.SLIDE -> (
+            slideInHorizontally(animationSpec = offsetSpec) { full ->
+                (dir * full * travel).roundToInt()
+            } + fadeIn(animationSpec = fadeSpec)
+            ) togetherWith (
+            slideOutHorizontally(animationSpec = offsetSpec) { full ->
+                (-dir * full * travel).roundToInt()
+            } + fadeOut(animationSpec = fadeSpec)
+            )
+        PageTransitions.ZOOM -> {
+            val start = PageTransitions.zoomScale(quality)
+            val end = 1f + (1f - start) * 0.6f
+            (
+                scaleIn(animationSpec = fadeSpec, initialScale = start) +
+                    fadeIn(animationSpec = fadeSpec)
+                ) togetherWith (
+                scaleOut(animationSpec = fadeSpec, targetScale = end) +
+                    fadeOut(animationSpec = fadeSpec)
+                )
+        }
+        PageTransitions.RISE -> (
+            slideInVertically(animationSpec = offsetSpec) { full ->
+                (full * 0.32f * travel).roundToInt()
+            } + fadeIn(animationSpec = fadeSpec)
+            ) togetherWith (
+            slideOutVertically(animationSpec = offsetSpec) { full ->
+                -(full * 0.12f * travel).roundToInt()
+            } + fadeOut(animationSpec = fadeSpec)
+            )
+        PageTransitions.FADE -> fadeIn(animationSpec = fadeSpec) togetherWith fadeOut(animationSpec = fadeSpec)
+        else -> EnterTransition.None togetherWith ExitTransition.None
     }
 }

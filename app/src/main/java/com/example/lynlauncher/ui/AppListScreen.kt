@@ -143,6 +143,7 @@ fun AppListScreen(
     val latestApps = rememberUpdatedState(apps)
     val latestOnAppLongPress = rememberUpdatedState(onAppLongPress)
     val bridge = LocalControllerBridge.current
+    val bridgeOwner = remember { Any() }
     var focusedApp by remember { mutableStateOf<AppEntry?>(null) }
     // Leaves the search field, hides the keyboard and focuses the first result tile.
     val exitSearch: () -> Boolean = exit@{
@@ -154,21 +155,24 @@ fun AppListScreen(
         true
     }
     SideEffect {
-        bridge.contextHandler = context@{
-            val target = focusedApp
-            if (target != null) {
-                latestOnAppLongPress.value(target)
-                true
-            } else {
-                false
-            }
-        }
-        bridge.backHandler = back@{ exitSearch() }
+        bridge.setContext(
+            bridgeOwner,
+            context@{
+                val target = focusedApp
+                if (target != null) {
+                    latestOnAppLongPress.value(target)
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+        bridge.setBack(bridgeOwner, back@{ exitSearch() })
     }
-    DisposableEffect(bridge) {
+    DisposableEffect(bridge, bridgeOwner) {
         onDispose {
-            bridge.contextHandler = null
-            bridge.backHandler = null
+            bridge.setContext(bridgeOwner, null)
+            bridge.setBack(bridgeOwner, null)
         }
     }
     BackHandler(enabled = searchActive) { exitSearch() }

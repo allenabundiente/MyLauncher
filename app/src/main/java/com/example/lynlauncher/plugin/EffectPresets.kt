@@ -38,9 +38,11 @@ data class LynEffects(
     val forcedReason: String? = null,
     val autoReason: String? = null,
     val forceOverride: Boolean = false,
+    /** Super performance mode is saved and on. It wins over every preset and force flag. */
+    val superPerformance: Boolean = false,
     val visible: Boolean = true,
 ) {
-    val performance: Boolean get() = effective == EffectPresets.PERFORMANCE
+    val performance: Boolean get() = superPerformance || effective == EffectPresets.PERFORMANCE
     val quality: Boolean get() = effective == EffectPresets.QUALITY
     val idgaf: Boolean get() = effective == EffectPresets.IDGAF
 

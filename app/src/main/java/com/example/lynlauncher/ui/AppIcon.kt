@@ -42,6 +42,12 @@ private val arcadeIconCache = LruCache<String, ImageBitmap>(96)
 private const val ICON_PX = 168
 private const val ARCADE_ICON_PX = 384
 
+/** Drops cached icon bitmaps to free memory. Icons reload when they are shown again. */
+internal fun clearAppIconCaches() {
+    iconCache.evictAll()
+    arcadeIconCache.evictAll()
+}
+
 /** What to draw on a glass tile. Null means show the plain app icon. */
 private data class GlassSpec(
     val mono: Boolean,

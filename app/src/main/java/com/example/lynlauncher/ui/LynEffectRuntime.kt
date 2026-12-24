@@ -46,10 +46,15 @@ import kotlin.math.min
  * The system state is read on listeners, on resume and every 15 seconds, so a missed thermal
  * callback cannot lock the launcher in PERFORMANCE.
  * [forceOverride] skips the battery saver and heat limits and runs [chosen] anyway.
+ * [superPerformance] wins over every preset and force flag and runs PERFORMANCE.
  * Listeners and sensors run only while the launcher is visible.
  */
 @Composable
-fun rememberEffectRuntime(chosen: String, forceOverride: Boolean = false): LynEffects {
+fun rememberEffectRuntime(
+    chosen: String,
+    forceOverride: Boolean = false,
+    superPerformance: Boolean = false,
+): LynEffects {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var visible by remember {
@@ -141,13 +146,19 @@ fun rememberEffectRuntime(chosen: String, forceOverride: Boolean = false): LynEf
 
     val clean = EffectPresets.clean(chosen)
     val auto = autoReason
-    val forced = auto != null && !forceOverride
+    val forcedBySystem = auto != null && !forceOverride
+    val forced = superPerformance || forcedBySystem
     return LynEffects(
         chosen = clean,
         effective = if (forced) EffectPresets.PERFORMANCE else clean,
-        forcedReason = if (forced) auto else null,
+        forcedReason = when {
+            superPerformance -> "SUPER PERFORMANCE"
+            forcedBySystem -> auto
+            else -> null
+        },
         autoReason = auto,
         forceOverride = forceOverride,
+        superPerformance = superPerformance,
         visible = visible,
     )
 }

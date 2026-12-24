@@ -121,6 +121,7 @@ fun MediaTabScreen(
     val palette = LocalLynPalette.current
     val clean = LocalLynClean.current
     val geometry = LocalLynGeometry.current
+    val effects = LocalLynEffects.current
     val gap = geometry.gridGapDp.dp
     val sessions = state.sessions
     val selectedIndex = sessions.indexOfFirst { it.key == state.selected?.key }.coerceAtLeast(0)
@@ -151,6 +152,7 @@ fun MediaTabScreen(
                 colors = waveColors,
                 speed = launcherState.mediaWaveSpeed,
                 heightScale = launcherState.mediaWaveHeight,
+                animate = !effects.superPerformance,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -285,9 +287,15 @@ private fun SoundWaveBackground(
     colors: List<Color>,
     speed: Float,
     heightScale: Float,
+    animate: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val phase by produceState(0f, playing, speed) {
+    // Super performance stops the frame loop and keeps one still wave shape.
+    val phase by produceState(0f, playing, speed, animate) {
+        if (!animate) {
+            value = 0.35f
+            return@produceState
+        }
         var last = 0L
         withFrameNanos { now ->
             last = now

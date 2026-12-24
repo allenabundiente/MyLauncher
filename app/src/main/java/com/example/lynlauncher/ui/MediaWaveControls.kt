@@ -1,6 +1,13 @@
 package com.example.lynlauncher.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,16 +85,7 @@ fun MediaWaveControls(
                     lineHeight = 17.sp,
                 )
             }
-            Switch(
-                checked = state.mediaWaveEnabled,
-                onCheckedChange = viewModel::setMediaWaveEnabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = palette.accentCoral,
-                    checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
-                    uncheckedThumbColor = palette.surfaceSecondary,
-                    uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
-                ),
-            )
+            LynToggleSwitch(checked = state.mediaWaveEnabled, onCheckedChange = viewModel::setMediaWaveEnabled)
         }
         if (state.mediaWaveEnabled) {
             Spacer(Modifier.height(8.dp))
@@ -267,6 +265,64 @@ internal fun MediaPill(
             fontSize = 9.sp,
             letterSpacing = 0.8.sp,
             maxLines = 1,
+        )
+    }
+}
+
+/** Pill toggle in the style of the reference image. Coral track when on, soft glow on the thumb. */
+@Composable
+internal fun LynToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = LocalLynPalette.current
+    val track by animateColorAsState(
+        targetValue = if (checked) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.28f),
+        label = "toggleTrack",
+    )
+    val thumbX by animateDpAsState(
+        targetValue = if (checked) 23.dp else 3.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        label = "toggleThumb",
+    )
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .size(width = 49.dp, height = 28.dp)
+            .clip(shape)
+            .background(track)
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.clickable(enabled = enabled, onClickLabel = if (checked) "Turn off" else "Turn on") {
+                        onCheckedChange(!checked)
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbX - 3.dp)
+                .size(22.dp)
+                .then(
+                    if (checked) {
+                        Modifier.shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            ambientColor = palette.accentCoral,
+                            spotColor = palette.accentCoral,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .clip(CircleShape)
+                .background(if (checked) Color(0xFFFFE9E4) else palette.surfaceSecondary),
         )
     }
 }

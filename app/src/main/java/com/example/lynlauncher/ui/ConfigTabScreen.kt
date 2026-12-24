@@ -12,6 +12,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -56,7 +65,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -137,98 +150,57 @@ fun ConfigTabScreen(
     var confirmReset by remember { mutableStateOf(false) }
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
-    var expandedSection by rememberSaveable { mutableStateOf<String?>("effects") }
+    var selectedSection by rememberSaveable { mutableStateOf("effects") }
     var sectionQuery by rememberSaveable { mutableStateOf("") }
-    val toggleSection: (String) -> Unit = { id ->
-        if (sectionQuery.isNotBlank()) {
-            sectionQuery = ""
-            expandedSection = id
-        } else {
-            expandedSection = if (expandedSection == id) null else id
-        }
+    val needle = sectionQuery.trim().lowercase()
+    val matchingIds = if (needle.isEmpty()) null else ConfigSectionSearch
+        .filter { configSectionMatches(it.first, needle) }
+        .map { it.first }
+    val activeSectionId = when {
+        matchingIds == null -> selectedSection
+        selectedSection in matchingIds -> selectedSection
+        else -> matchingIds.firstOrNull() ?: selectedSection
+    }
+    val selectSection: (String) -> Unit = { id ->
+        selectedSection = id
+        if (sectionQuery.isNotBlank()) sectionQuery = ""
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            if (!clean.hideTitles || !clean.hideSubtitles) {
-                Column {
-                    if (!clean.hideTitles) {
-                        Text(
-                            text = "CONFIG // TERMINAL",
-                            color = palette.textOnDark,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            letterSpacing = 1.2.sp,
-                        )
-                    }
-                    if (!clean.hideSubtitles) {
-                        Text(
-                            text = "SETTINGS",
-                            color = palette.accentAmber,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
-                            letterSpacing = 1.sp,
-                        )
-                    }
-                }
-            }
-
-            Box(
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 560.dp
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.surfaceSecondary.copy(alpha = 0.18f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (sectionQuery.isEmpty()) {
-                    Text(
-                        text = "SEARCH SETTINGS",
-                        color = palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    )
+                if (!clean.hideTitles || !clean.hideSubtitles) {
+                    Column {
+                        if (!clean.hideTitles) {
+                            Text(
+                                text = "CONFIG // TERMINAL",
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                letterSpacing = 1.2.sp,
+                            )
+                        }
+                        if (!clean.hideSubtitles) {
+                            Text(
+                                text = "SETTINGS",
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.sp,
+                            )
+                        }
+                    }
                 }
-                BasicTextField(
-                    value = sectionQuery,
-                    onValueChange = { raw ->
-                        sectionQuery = raw.filter { !it.isISOControl() }.take(40)
-                    },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                    ),
-                    cursorBrush = SolidColor(palette.accentAmber),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = "Search settings" },
-                )
-            }
-            if (sectionQuery.isNotBlank()) {
-                Text(
-                    text = if (configQueryHasMatch(sectionQuery)) {
-                        "SHOWING MATCHING SECTIONS. TAP A SECTION TITLE TO CLOSE SEARCH."
-                    } else {
-                        "NO SETTINGS MATCH \"" + sectionQuery.trim().uppercase() + "\""
-                    },
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    lineHeight = 14.sp,
-                )
-            }
 
+                val sectionContent: @Composable () -> Unit = {
             val hiddenApps = state.appOverrides.filterValues { it.hidden }
             val performanceNow = LocalLynEffects.current.performance
 
@@ -236,9 +208,7 @@ fun ConfigTabScreen(
                 id = "effects",
                 title = "EFFECTS // PRESET",
                 subtitle = "Performance, quality and IDGAF presets.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
             EffectsSection(state = state, viewModel = viewModel)            }
 
@@ -246,9 +216,7 @@ fun ConfigTabScreen(
                 id = "system",
                 title = "SYSTEM LINKS",
                 subtitle = "Default launcher and notification access.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
             ConfigRow(
                 title = "DEFAULT LAUNCHER",
@@ -271,9 +239,7 @@ fun ConfigTabScreen(
                 id = "palette",
                 title = "PALETTE & THEME",
                 subtitle = "Palette, colors and custom themes.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
             ConfigCard {
                 PaletteEditor(state = state, viewModel = viewModel)
@@ -284,9 +250,7 @@ fun ConfigTabScreen(
                 id = "glass_layout",
                 title = "ICON SHAPE & GLASS",
                 subtitle = "Icon shape, tablet dock, cards, blur, borders and shadows.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
             ConfigCard {
 
@@ -400,9 +364,7 @@ fun ConfigTabScreen(
                 id = "home_pages",
                 title = "HOME PAGES",
                 subtitle = "Scroll direction and page rules.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -431,9 +393,7 @@ fun ConfigTabScreen(
                 id = "key_mapping",
                 title = "KEY MAPPING",
                 subtitle = "Controller and key buttons.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -525,9 +485,7 @@ fun ConfigTabScreen(
                 id = "game_intro",
                 title = "GAME INTRO",
                 subtitle = "Startup animation, color, speed and video.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             val gameIntro = state.gameIntro
@@ -638,9 +596,7 @@ fun ConfigTabScreen(
                 id = "glass_icons",
                 title = "GLASS ICONS",
                 subtitle = "Glass tile icons, layer, color and per-app override.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             val glassPerformance = LocalLynEffects.current.performance
@@ -762,9 +718,7 @@ fun ConfigTabScreen(
                 id = "wallpaper",
                 title = "WALLPAPER",
                 subtitle = "Style, strength and custom image.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -809,9 +763,7 @@ fun ConfigTabScreen(
                 id = "app_index",
                 title = "APP INDEX",
                 subtitle = "Layout and app icons in APPS.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -862,16 +814,7 @@ fun ConfigTabScreen(
                             lineHeight = 17.sp,
                         )
                     }
-                    Switch(
-                        checked = state.design.appIndexShowIcons,
-                        onCheckedChange = viewModel::setAppIndexShowIcons,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.accentCoral,
-                            checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
-                            uncheckedThumbColor = palette.surfaceSecondary,
-                            uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
-                        ),
-                    )
+                    LynToggleSwitch(checked = state.design.appIndexShowIcons, onCheckedChange = viewModel::setAppIndexShowIcons)
                 }
                 if (performanceNow) {
                     Spacer(Modifier.height(4.dp))
@@ -891,9 +834,7 @@ fun ConfigTabScreen(
                 id = "cleaner",
                 title = "CLEANER SCREEN",
                 subtitle = "Hide titles, labels and help bars.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -941,9 +882,7 @@ fun ConfigTabScreen(
                 id = "prompts",
                 title = "CONTROLLER PROMPTS",
                 subtitle = "Prompt family, style and preview.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ControllerPromptsSection(state = state, viewModel = viewModel)
@@ -953,9 +892,7 @@ fun ConfigTabScreen(
                 id = "artifact",
                 title = "ARTIFACT IMAGE",
                 subtitle = "Default hero image.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigRow(
@@ -981,9 +918,7 @@ fun ConfigTabScreen(
                 id = "media_wave",
                 title = "MEDIA WAVE",
                 subtitle = "Sound wave background in the MEDIA panel.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
             ConfigCard {
                 MediaWaveControls(state = state, viewModel = viewModel)
@@ -994,9 +929,7 @@ fun ConfigTabScreen(
                 id = "sound",
                 title = "SOUND // FEEDBACK",
                 subtitle = "Tap volume and haptics.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -1035,16 +968,7 @@ fun ConfigTabScreen(
                             lineHeight = 17.sp,
                         )
                     }
-                    Switch(
-                        checked = state.hapticsEnabled,
-                        onCheckedChange = viewModel::setHaptics,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.accentCoral,
-                            checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
-                            uncheckedThumbColor = palette.surfaceSecondary,
-                            uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
-                        ),
-                    )
+                    LynToggleSwitch(checked = state.hapticsEnabled, onCheckedChange = viewModel::setHaptics)
                 }
             }
             }
@@ -1053,9 +977,7 @@ fun ConfigTabScreen(
                 id = "packs",
                 title = "PACKS // SAFE MODE",
                 subtitle = "Active pack files, import, reset and last message.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -1137,9 +1059,7 @@ fun ConfigTabScreen(
                 id = "backup",
                 title = "BACKUP",
                 subtitle = "Export and import a backup file.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigRow(
@@ -1163,9 +1083,7 @@ fun ConfigTabScreen(
                 id = "folders",
                 title = "FOLDERS",
                 subtitle = "Home folders and apps.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -1226,9 +1144,7 @@ fun ConfigTabScreen(
                 id = "hidden",
                 title = "HIDDEN APPS // ${hiddenApps.size}",
                 subtitle = "Hidden apps list.",
-                expanded = expandedSection,
-                onToggle = toggleSection,
-                query = sectionQuery,
+                activeId = activeSectionId,
             ) {
 
             ConfigCard {
@@ -1284,7 +1200,76 @@ fun ConfigTabScreen(
                 }
             }
             }
-            Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                if (wide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SettingsSidebar(
+                            matchingIds = matchingIds,
+                            selectedId = activeSectionId,
+                            onSelect = selectSection,
+                            modifier = Modifier
+                                .width(190.dp)
+                                .fillMaxHeight(),
+                        )
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            SettingsSearchField(
+                                value = sectionQuery,
+                                onValueChange = { raw ->
+                                    sectionQuery = raw.filter { !it.isISOControl() }.take(40)
+                                },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (needle.isNotEmpty() && matchingIds.isNullOrEmpty()) {
+                                    SettingsNoMatch(query = sectionQuery)
+                                }
+                                sectionContent()
+                            }
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        SettingsSearchField(
+                            value = sectionQuery,
+                            onValueChange = { raw ->
+                                sectionQuery = raw.filter { !it.isISOControl() }.take(40)
+                            },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SettingsChipRow(
+                            matchingIds = matchingIds,
+                            selectedId = activeSectionId,
+                            onSelect = selectSection,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (needle.isNotEmpty() && matchingIds.isNullOrEmpty()) {
+                                SettingsNoMatch(query = sectionQuery)
+                            }
+                            sectionContent()
+                        }
+                    }
+                }
+            }
         }
 
         folderDraft?.let { draft ->
@@ -1371,16 +1356,7 @@ private fun CleanToggle(
                 lineHeight = 17.sp,
             )
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.accentCoral,
-                checkedTrackColor = palette.accentCoral.copy(alpha = 0.4f),
-                uncheckedThumbColor = palette.surfaceSecondary,
-                uncheckedTrackColor = palette.surfaceSecondary.copy(alpha = 0.25f),
-            ),
-        )
+        LynToggleSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -2424,75 +2400,369 @@ private fun configSectionMatches(id: String, needle: String): Boolean {
 private fun configQueryHasMatch(query: String): Boolean =
     ConfigSectionSearch.any { configSectionMatches(it.first, query) }
 
-/** One collapsible CONFIG section. Only the open section shows its content. */
+private val ConfigSidebarLabels = mapOf(
+    "effects" to "Effects",
+    "system" to "System links",
+    "palette" to "Palette & theme",
+    "glass_layout" to "Shape & glass",
+    "home_pages" to "Home pages",
+    "key_mapping" to "Key mapping",
+    "game_intro" to "Game intro",
+    "glass_icons" to "Glass icons",
+    "wallpaper" to "Wallpaper",
+    "app_index" to "App index",
+    "cleaner" to "Cleaner screen",
+    "prompts" to "Controller prompts",
+    "artifact" to "Artifact image",
+    "media_wave" to "Media wave",
+    "sound" to "Sound & feedback",
+    "packs" to "Packs",
+    "backup" to "Backup",
+    "folders" to "Folders",
+    "hidden" to "Hidden apps",
+)
+
+private fun configSidebarLabel(id: String): String =
+    ConfigSidebarLabels[id] ?: id.replaceFirstChar { it.uppercase() }
+
+private fun configVisibleIds(matchingIds: List<String>?): List<String> =
+    ConfigSectionSearch.map { it.first }.filter { matchingIds == null || it in matchingIds }
+
+@Composable
+private fun SettingsNoMatch(query: String) {
+    val palette = LocalLynPalette.current
+    Text(
+        text = "NO SETTINGS MATCH \"" + query.trim().uppercase() + "\"",
+        color = palette.surfaceSecondary,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+}
+
+/** Search field in the style of the reference settings panel. */
+@Composable
+private fun SettingsSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.14f))
+            .border(1.dp, palette.surfaceSecondary.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SearchGlyph(tint = palette.surfaceSecondary, iconSize = 14.dp)
+        Box(modifier = Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(
+                    text = "Search settings",
+                    color = palette.surfaceSecondary,
+                    fontSize = 12.sp,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = palette.textOnDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                ),
+                cursorBrush = SolidColor(palette.accentCoral),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Search settings" },
+            )
+        }
+        if (value.isNotEmpty()) {
+            Text(
+                text = "CLEAR",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClickLabel = "Clear search") { onValueChange("") }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/** Left sidebar list, like the navigation column in the reference image. */
+@Composable
+private fun SettingsSidebar(
+    matchingIds: List<String>?,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val ids = configVisibleIds(matchingIds)
+    Column(
+        modifier = modifier
+            .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ids.forEach { id ->
+            val active = id == selectedId
+            val label = configSidebarLabel(id)
+            val shape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navFocus(shape)
+                    .clip(shape)
+                    .background(if (active) palette.accentCoral.copy(alpha = 0.18f) else Color.Transparent)
+                    .then(
+                        if (active) {
+                            Modifier.border(1.dp, palette.accentCoral.copy(alpha = 0.55f), shape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(onClickLabel = "Open $label") { onSelect(id) }
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                SectionGlyph(id = id, tint = if (active) palette.accentCoral else palette.surfaceSecondary)
+                Text(
+                    text = label,
+                    color = if (active) palette.textOnDark else palette.surfaceSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Compact section picker for phones and narrow windows. */
+@Composable
+private fun SettingsChipRow(
+    matchingIds: List<String>?,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val ids = configVisibleIds(matchingIds)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ids.forEach { id ->
+            val active = id == selectedId
+            val label = configSidebarLabel(id)
+            val shape = RoundedCornerShape(999.dp)
+            Row(
+                modifier = Modifier
+                    .navFocus(shape)
+                    .clip(shape)
+                    .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.18f))
+                    .clickable(onClickLabel = "Open $label") { onSelect(id) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SectionGlyph(
+                    id = id,
+                    tint = if (active) palette.bg else palette.surfaceSecondary,
+                    sizeDp = 13,
+                )
+                Text(
+                    text = label,
+                    color = if (active) palette.bg else palette.textOnDark,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Small line glyph per CONFIG section, in the style of the reference sidebar icons. */
+@Composable
+private fun SectionGlyph(
+    id: String,
+    tint: Color,
+    sizeDp: Int = 15,
+) {
+    Canvas(modifier = Modifier.size(sizeDp.dp)) {
+        val s = size.minDimension
+        val stroke = 1.4.dp.toPx().coerceAtMost(s * 0.14f)
+        val style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val c = Offset(size.width / 2f, size.height / 2f)
+        when (id) {
+            "effects" -> {
+                // Sparkle star.
+                val r = s * 0.42f
+                val path = Path()
+                path.moveTo(c.x, c.y - r)
+                path.lineTo(c.x + r * 0.30f, c.y - r * 0.30f)
+                path.lineTo(c.x + r, c.y)
+                path.lineTo(c.x + r * 0.30f, c.y + r * 0.30f)
+                path.lineTo(c.x, c.y + r)
+                path.lineTo(c.x - r * 0.30f, c.y + r * 0.30f)
+                path.lineTo(c.x - r, c.y)
+                path.lineTo(c.x - r * 0.30f, c.y - r * 0.30f)
+                path.close()
+                drawPath(path, tint, style = style)
+            }
+            "palette", "wallpaper", "artifact" -> {
+                drawCircle(tint, radius = s * 0.36f, center = c, style = style)
+                drawCircle(tint, radius = s * 0.11f, center = c)
+            }
+            "media_wave", "sound" -> {
+                // Wave line.
+                val path = Path()
+                val half = s * 0.42f
+                var first = true
+                for (i in 0..12) {
+                    val t = i / 12f
+                    val x = c.x - half + t * half * 2f
+                    val y = c.y + kotlin.math.sin(t * 2f * kotlin.math.PI.toFloat() * 1.5f) * s * 0.20f
+                    if (first) {
+                        path.moveTo(x, y)
+                        first = false
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                }
+                drawPath(path, tint, style = style)
+            }
+            "key_mapping", "prompts", "game_intro" -> {
+                // Small pad with two dots.
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(c.x - s * 0.42f, c.y - s * 0.24f),
+                    size = Size(s * 0.84f, s * 0.48f),
+                    cornerRadius = CornerRadius(s * 0.22f, s * 0.22f),
+                    style = style,
+                )
+                drawCircle(tint, radius = s * 0.06f, center = Offset(c.x - s * 0.14f, c.y - s * 0.02f))
+                drawCircle(tint, radius = s * 0.06f, center = Offset(c.x + s * 0.14f, c.y - s * 0.02f))
+            }
+            "home_pages", "packs", "backup" -> {
+                // Page rect with a second line.
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(c.x - s * 0.32f, c.y - s * 0.38f),
+                    size = Size(s * 0.64f, s * 0.76f),
+                    cornerRadius = CornerRadius(s * 0.12f, s * 0.12f),
+                    style = style,
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x - s * 0.16f, c.y - s * 0.10f),
+                    end = Offset(c.x + s * 0.16f, c.y - s * 0.10f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x - s * 0.16f, c.y + s * 0.10f),
+                    end = Offset(c.x + s * 0.10f, c.y + s * 0.10f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+            "cleaner", "hidden" -> {
+                // Eye.
+                drawOval(
+                    color = tint,
+                    topLeft = Offset(c.x - s * 0.42f, c.y - s * 0.24f),
+                    size = Size(s * 0.84f, s * 0.48f),
+                    style = style,
+                )
+                drawCircle(tint, radius = s * 0.10f, center = c)
+            }
+            "folders", "glass_icons" -> {
+                // Grid of four tiles.
+                val r = s * 0.15f
+                val d = s * 0.22f
+                listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1).forEach { (dx, dy) ->
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = Offset(c.x + dx * d - r, c.y + dy * d - r),
+                        size = Size(r * 2f, r * 2f),
+                        cornerRadius = CornerRadius(r * 0.45f, r * 0.45f),
+                        style = style,
+                    )
+                }
+            }
+            else -> {
+                // Sliders: two lines with knobs.
+                val half = s * 0.42f
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x - half, c.y - s * 0.16f),
+                    end = Offset(c.x + half, c.y - s * 0.16f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(tint, radius = s * 0.10f, center = Offset(c.x - s * 0.10f, c.y - s * 0.16f))
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x - half, c.y + s * 0.16f),
+                    end = Offset(c.x + half, c.y + s * 0.16f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(tint, radius = s * 0.10f, center = Offset(c.x + s * 0.12f, c.y + s * 0.16f))
+            }
+        }
+    }
+}
+
+/** One CONFIG section. Only the active section shows its content. */
 @Composable
 private fun ConfigSection(
     id: String,
     title: String,
     subtitle: String,
-    expanded: String?,
-    onToggle: (String) -> Unit,
-    query: String,
+    activeId: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val needle = query.trim().lowercase()
-    val searching = needle.isNotEmpty()
-    if (searching && !configSectionMatches(id, needle)) return
-    val open = if (searching) true else expanded == id
+    if (id != activeId) return
     val palette = LocalLynPalette.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navFocus(RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClickLabel = if (open) "Hide $title" else "Show $title") { onToggle(id) }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = palette.accentAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.sp,
-                )
-                if (!open) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        color = palette.surfaceSecondary,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (open) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (open) "HIDE" else "OPEN",
-                    color = if (open) palette.bg else palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.8.sp,
-                )
-            }
-        }
-        if (open) {
-            Spacer(Modifier.height(4.dp))
-            content()
-        }
+        Text(
+            text = configSidebarLabel(id),
+            color = palette.textOnDark,
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            color = palette.surfaceSecondary,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        content()
     }
 }
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -147,8 +148,42 @@ fun LynShell(
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
     val keyMappings = launcherState.keyMappings
+    // Controller focus starts on the active dock button, a full-size focus target never blocks movement.
+    var rootFocused by remember { mutableStateOf(false) }
+    val dockFocus = remember { FocusRequester() }
+    var dockFocusTick by remember { mutableIntStateOf(0) }
+    var focusDockOnTab by remember { mutableStateOf(false) }
     LaunchedEffect(activeTabId) {
-        runCatching { rootFocus.requestFocus() }
+        if (focusDockOnTab) {
+            focusDockOnTab = false
+            dockFocusTick += 1
+        } else {
+            runCatching { rootFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(dockFocusTick, activeTabId) {
+        if (dockFocusTick > 0) runCatching { dockFocus.requestFocus() }
+    }
+    val focusDock: () -> Unit = { dockFocusTick += 1 }
+    val navMove: (FocusDirection) -> Boolean = { direction ->
+        if (rootFocused) {
+            focusDock()
+            true
+        } else {
+            val moved = focusManager.moveFocus(direction)
+            if (!moved && direction == FocusDirection.Down) {
+                focusDock()
+                true
+            } else {
+                moved
+            }
+        }
+    }
+    val cycleTab: (Int) -> Unit = { step ->
+        val order = LynTab.entries
+        val next = order[((order.indexOf(activeTab) + step) % order.size + order.size) % order.size]
+        focusDockOnTab = true
+        selectTab(next)
     }
 
     val hazeState = remember { HazeState() }
@@ -264,6 +299,7 @@ fun LynShell(
                                 when {
                                     bridge.handleBack() -> true
                                     activeTab != LynTab.HOME -> {
+                                        focusDockOnTab = true
                                         activeTabId = LynTab.HOME.id
                                         true
                                     }
@@ -278,9 +314,9 @@ fun LynShell(
                                 if (repeat == 0 && bridge.handleContext()) true else false
                             }
                             ControlActions.PREV_PAGE, ControlActions.NEXT_PAGE -> {
+                                val step = if (action == ControlActions.PREV_PAGE) -1 else 1
                                 if (activeTab == LynTab.HOME) {
                                     if (repeat == 0) {
-                                        val step = if (action == ControlActions.PREV_PAGE) -1 else 1
                                         if (bridge.editing) {
                                             bridge.editResize?.invoke(step, 0)
                                         } else {
@@ -289,7 +325,9 @@ fun LynShell(
                                     }
                                     true
                                 } else {
-                                    false
+                                    // On other tabs the shoulder keys move between sections.
+                                    if (repeat == 0) cycleTab(step)
+                                    true
                                 }
                             }
                             ControlActions.MOVE_UP, ControlActions.MOVE_DOWN,
@@ -305,22 +343,48 @@ fun LynShell(
                                     ControlActions.MOVE_DOWN -> 1
                                     else -> 0
                                 }
+                                val direction = when (action) {
+                                    ControlActions.MOVE_UP -> FocusDirection.Up
+                                    ControlActions.MOVE_DOWN -> FocusDirection.Down
+                                    ControlActions.MOVE_LEFT -> FocusDirection.Left
+                                    else -> FocusDirection.Right
+                                }
+                                val isRawDpad = when (action) {
+                                    ControlActions.MOVE_UP -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                                    ControlActions.MOVE_DOWN -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                                    ControlActions.MOVE_LEFT -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                                    else -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                                }
                                 if (bridge.editing) {
-                                    if (repeat == 0) bridge.editMove?.invoke(dx, dy)
-                                    true
-                                } else {
-                                    val direction = when (action) {
-                                        ControlActions.MOVE_UP -> FocusDirection.Up
-                                        ControlActions.MOVE_DOWN -> FocusDirection.Down
-                                        ControlActions.MOVE_LEFT -> FocusDirection.Left
-                                        else -> FocusDirection.Right
+                                    if (repeat > 0) {
+                                        true
+                                    } else if (bridge.editMove?.invoke(dx, dy) == true) {
+                                        true
+                                    } else if (isRawDpad) {
+                                        // No card selected yet: let focus move to a card or the edit toolbar.
+                                        false
+                                    } else {
+                                        navMove(direction)
+                                        true
                                     }
-                                    focusManager.moveFocus(direction)
-                                    true
+                                } else if (isRawDpad) {
+                                    // From the shell frame, start at the active dock button. Else let Compose move focus
+                                    // so sliders, text fields and scrollable areas keep their native key behavior.
+                                    if (rootFocused) {
+                                        focusDock()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    if (repeat == 0) navMove(direction) else true
                                 }
                             }
                             ControlActions.SETTINGS -> {
-                                if (repeat == 0) selectTab(LynTab.CONFIG)
+                                if (repeat == 0) {
+                                    focusDockOnTab = true
+                                    selectTab(LynTab.CONFIG)
+                                }
                                 true
                             }
                             ControlActions.CONFIRM -> {
@@ -377,13 +441,14 @@ fun LynShell(
                                         dy > 0 -> FocusDirection.Down
                                         else -> FocusDirection.Up
                                     }
-                                    focusManager.moveFocus(direction)
+                                    navMove(direction)
                                 }
                             }
                         }
                         true
                     }
                     .focusRequester(rootFocus)
+                    .onFocusChanged { rootFocused = it.isFocused }
                     .focusable()
                     .statusBarsPadding()
                     .navigationBarsPadding()
@@ -402,6 +467,7 @@ fun LynShell(
                             activeTab = activeTab,
                             onSelectTab = selectTab,
                             modifier = Modifier.align(Alignment.CenterVertically),
+                            selectedFocusRequester = dockFocus,
                         )
                         Spacer(Modifier.width(gap))
                     }
@@ -455,6 +521,7 @@ fun LynShell(
                         activeTab = activeTab,
                         onSelectTab = selectTab,
                         modifier = Modifier.fillMaxWidth(),
+                        selectedFocusRequester = dockFocus,
                     )
                 }
             }

@@ -1,7 +1,10 @@
 package com.example.lynlauncher.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +19,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -52,17 +56,24 @@ class ControllerBridge {
 
 val LocalControllerBridge = staticCompositionLocalOf { ControllerBridge() }
 
-/** Visible focus highlight for controller and keyboard focus. */
+/**
+ * Visible focus highlight for controller and keyboard focus.
+ * The chain shape stays the same when focus changes, so the focus target never resets.
+ * A focused item scrolls into view inside a scrollable section or dialog.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
     val palette = LocalLynPalette.current
     var focused by remember { mutableStateOf(false) }
-    val mark = this.onFocusChanged { focused = it.isFocused }
-    return if (focused) {
-        mark.border(2.dp, palette.accentAmber, shape)
-    } else {
-        mark
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        if (focused) runCatching { bringIntoView.bringIntoView() }
     }
+    return this
+        .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .bringIntoViewRequester(bringIntoView)
+        .border(2.dp, if (focused) palette.accentAmber else Color.Transparent, shape)
 }
 
 /**
@@ -75,11 +86,17 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val view = LocalView.current
+    var selfFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+        runCatching {
+            focusRequester.requestFocus()
+            // Start on the first button, not on the dialog frame.
+            focusManager.moveFocus(FocusDirection.Next)
+        }
     }
     return this
         .focusRequester(focusRequester)
+        .onFocusChanged { selfFocused = it.isFocused }
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val native = event.nativeKeyEvent
@@ -115,6 +132,11 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
                         ControlActions.MOVE_LEFT -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
                         else -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
                     }
+                    // From the dialog frame, enter at the first button.
+                    if (selfFocused) {
+                        if (repeat == 0) focusManager.moveFocus(FocusDirection.Next)
+                        return@onPreviewKeyEvent true
+                    }
                     if (isDpad) return@onPreviewKeyEvent false
                     if (repeat == 0) {
                         val direction = when (action) {
@@ -123,7 +145,9 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
                             ControlActions.MOVE_LEFT -> FocusDirection.Left
                             else -> FocusDirection.Right
                         }
-                        focusManager.moveFocus(direction)
+                        if (!focusManager.moveFocus(direction)) {
+                            focusManager.moveFocus(FocusDirection.Next)
+                        }
                     }
                     true
                 }

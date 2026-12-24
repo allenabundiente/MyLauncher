@@ -2324,6 +2324,7 @@ private fun ConfigSlider(
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .navFocus(RoundedCornerShape(12.dp))
             .semantics { contentDescription = label },
     )
 }

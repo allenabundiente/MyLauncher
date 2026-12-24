@@ -1,6 +1,7 @@
 package com.example.lynlauncher.ui
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -155,6 +159,21 @@ fun Modifier.appGridItemGestures(
 ): Modifier {
     val indication = LocalIndication.current
     return this
+        // Focus target for controller and keyboard navigation. Center or enter opens the app.
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val code = event.nativeKeyEvent.keyCode
+            if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                code == android.view.KeyEvent.KEYCODE_ENTER ||
+                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            ) {
+                if (event.nativeKeyEvent.repeatCount == 0) onTap()
+                true
+            } else {
+                false
+            }
+        }
+        .focusable(interactionSource = interactionSource)
         .indication(interactionSource, indication)
         .pointerInput(appKey, canReorder) {
             while (true) {

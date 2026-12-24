@@ -44,9 +44,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -131,6 +133,10 @@ fun bentoCardText(card: BentoCard, fill: Color): Color {
     return override ?: if (fill.luminance() > 0.5f) palette.textOnLight else palette.textOnDark
 }
 
+/** Card id and focus reporter provided by the grid, so the shell can target the focused card. */
+val LocalBentoCardId = staticCompositionLocalOf<String?> { null }
+val LocalBentoCardFocus = staticCompositionLocalOf<(String, Boolean) -> Unit> { { _, _ -> } }
+
 /** Tap and long press for view mode. Edit mode leaves gestures to the grid frame. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -140,7 +146,15 @@ fun Modifier.bentoCardClicks(
     onLongClick: (() -> Unit)? = null,
 ): Modifier {
     if (editMode) return this
+    val cardId = LocalBentoCardId.current
+    val reportFocus = LocalBentoCardFocus.current
     val focused = navFocus(RoundedCornerShape(bentoCardRadius()))
+        .onFocusChanged { state ->
+            if (cardId != null) {
+                val active = state.isFocused || state.hasFocus
+                if (active || !state.hasFocus) reportFocus(cardId, active)
+            }
+        }
     return if (onLongClick != null) {
         focused.combinedClickable(
             onClick = { onClick?.invoke() },
@@ -288,6 +302,7 @@ fun BentoMusicCard(
                     Box(
                         modifier = Modifier
                             .size(artSize)
+                            .navFocus(CircleShape)
                             .clip(CircleShape)
                             .background(Color(0xFF0E0C0B))
                             .semantics { contentDescription = "Record: $title" }
@@ -515,6 +530,7 @@ private fun TransportButton(
     Box(
         modifier = modifier
             .height(height)
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }
@@ -635,6 +651,7 @@ fun BentoHeroCard(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
+                    .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(accent.copy(alpha = 0.92f))
                     .clickable(onClickLabel = "Change hero image") { onPickArt() }
@@ -1517,6 +1534,7 @@ private fun MonthArrow(glyph: String, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(18.dp)
+            .navFocus(CircleShape)
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = 0.20f))
             .semantics { contentDescription = label }

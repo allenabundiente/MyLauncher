@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +93,7 @@ fun BentoGrid(
     val mappings = LocalKeyMappings.current
     val bridge = LocalControllerBridge.current
 
+    var focusFocusedCardId by remember { mutableStateOf<String?>(null) }
     var dragCardId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var resizeCardId by remember { mutableStateOf<String?>(null) }
@@ -285,7 +287,20 @@ fun BentoGrid(
                         )
                         .then(editGestures),
                 ) {
-                    content(card)
+                    CompositionLocalProvider(
+                        LocalBentoCardId provides card.id,
+                        LocalBentoCardFocus provides focus@ { id, gained ->
+                            if (gained) {
+                                focusFocusedCardId = id
+                                currentOnFocus(id)
+                            } else if (focusFocusedCardId == id) {
+                                focusFocusedCardId = null
+                                currentOnFocus(null)
+                            }
+                        },
+                    ) {
+                        content(card)
+                    }
 
                     if (editMode && selected) {
                         Box(

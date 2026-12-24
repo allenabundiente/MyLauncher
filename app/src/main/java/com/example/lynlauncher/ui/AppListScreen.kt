@@ -65,6 +65,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -251,6 +254,42 @@ fun AppListScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val code = event.nativeKeyEvent.keyCode
+                if (code != android.view.KeyEvent.KEYCODE_DPAD_UP && code != android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+                    return@onPreviewKeyEvent false
+                }
+                val focused = focusedApp ?: return@onPreviewKeyEvent false
+                if (dragState.active || layout == AppIndexLayouts.CAROUSEL) return@onPreviewKeyEvent false
+                val index = apps.indexOfFirst { appKey(it) == appKey(focused) }
+                if (index < 0) return@onPreviewKeyEvent false
+                val down = code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                if (layout == AppIndexLayouts.WATERFALL) {
+                    val visible = waterfallState.layoutInfo.visibleItemsInfo
+                    if (visible.isEmpty()) return@onPreviewKeyEvent false
+                    val atEdge = if (down) index >= visible.last().index - 2 else index <= visible.first().index + 2
+                    if (!atEdge) return@onPreviewKeyEvent false
+                    val amount = with(density) { 160.dp.toPx() }
+                    scope.launch { waterfallState.scrollBy(if (down) amount else -amount) }
+                    return@onPreviewKeyEvent true
+                }
+                val info = gridState.layoutInfo
+                val visible = info.visibleItemsInfo
+                if (visible.isEmpty()) return@onPreviewKeyEvent false
+                // Scroll the grid when focus is on the first or last visible row, so controller users can reach every app.
+                val columns = (info.viewportSize.width / with(density) { 106.dp.toPx() }.coerceAtLeast(1f))
+                    .toInt().coerceAtLeast(1)
+                val atEdge = if (down) {
+                    index > visible.last().index - columns
+                } else {
+                    index < visible.first().index + columns
+                }
+                if (!atEdge) return@onPreviewKeyEvent false
+                val amount = info.viewportSize.height * 0.6f
+                scope.launch { gridState.scrollBy(if (down) amount else -amount) }
+                true
+            }
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 12.dp),
     ) {
@@ -286,6 +325,7 @@ fun AppListScreen(
             value = query,
             onValueChange = viewModel::onQueryChange,
             focusRequester = focusRequester,
+            onSearchFocus = { focusedApp = null },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(14.dp))
@@ -317,6 +357,7 @@ fun AppListScreen(
                     onLaunch = viewModel::launch,
                     onLongPress = { latestOnAppLongPress.value(it) },
                     onFocus = { focusedApp = it },
+                    onBlur = { if (focusedApp == it) focusedApp = null },
                 )
 
                 AppIndexLayouts.CAROUSEL -> CarouselApps(
@@ -329,6 +370,7 @@ fun AppListScreen(
                     onLaunch = viewModel::launch,
                     onLongPress = { latestOnAppLongPress.value(it) },
                     onFocus = { focusedApp = it },
+                    onBlur = { if (focusedApp == it) focusedApp = null },
                 )
 
                 else -> Box(
@@ -360,6 +402,7 @@ fun AppListScreen(
                                 titlesOnly = titlesOnly,
                                 accent = tileAccent(index, palette.accentCoral, palette.accentAmber, palette.accentRose),
                                 onFocused = { focusedApp = app },
+                                onBlur = { if (focusedApp == app) focusedApp = null },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(
@@ -459,6 +502,7 @@ private fun WaterfallApps(
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onFocus: (AppEntry) -> Unit = {},
+    onBlur: (AppEntry) -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val heights = listOf(138.dp, 112.dp, 164.dp, 126.dp, 150.dp, 118.dp)
@@ -482,6 +526,7 @@ private fun WaterfallApps(
                 tileHeight = heights[index % heights.size],
                 index = index,
                 onFocused = { onFocus(app) },
+                onBlur = { onBlur(app) },
                 modifier = Modifier.fillMaxWidth(),
                 gestureModifier = Modifier.appGridItemGestures(
                     appKey = appKey(app),
@@ -509,6 +554,7 @@ private fun CarouselApps(
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     onFocus: (AppEntry) -> Unit = {},
+    onBlur: (AppEntry) -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
@@ -564,7 +610,10 @@ private fun CarouselApps(
                     showControllerPrompt = isCentered && prompts.lastInput != ControllerPromptInput.TOUCH,
                     modifier = Modifier
                         .navFocus(RoundedCornerShape(28.dp))
-                        .onFocusChanged { if (it.isFocused) onFocus(app) }
+                        .onFocusChanged {
+                            if (it.isFocused) onFocus(app)
+                            else if (!it.hasFocus) onBlur(app)
+                        }
                         .width(cardWidth)
                         .height(286.dp)
                         .graphicsLayer {
@@ -804,6 +853,7 @@ private fun SearchPill(
     value: String,
     onValueChange: (String) -> Unit,
     focusRequester: FocusRequester,
+    onSearchFocus: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -842,7 +892,8 @@ private fun SearchPill(
                 cursorBrush = SolidColor(palette.accentAmber),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { if (it.isFocused) onSearchFocus() },
             )
         }
         if (value.isNotEmpty()) {
@@ -872,6 +923,7 @@ private fun AppTile(
     tileHeight: Dp? = null,
     index: Int = 0,
     onFocused: () -> Unit = {},
+    onBlur: () -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val clean = LocalLynClean.current
@@ -882,7 +934,10 @@ private fun AppTile(
         Column(
             modifier = modifier
                 .then(heightModifier)
-                .onFocusChanged { if (it.isFocused) onFocused() }
+                .onFocusChanged {
+                    if (it.isFocused) onFocused()
+                    else if (!it.hasFocus) onBlur()
+                }
                 .navFocus(shape)
                 .heightIn(min = if (tileHeight == null) 112.dp else 0.dp)
                 .clip(shape)
@@ -928,7 +983,10 @@ private fun AppTile(
     Column(
         modifier = modifier
             .then(heightModifier)
-            .onFocusChanged { if (it.isFocused) onFocused() }
+            .onFocusChanged {
+                if (it.isFocused) onFocused()
+                else if (!it.hasFocus) onBlur()
+            }
             .navFocus(RoundedCornerShape(22.dp))
             .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = elevation)
             .then(gestureModifier)

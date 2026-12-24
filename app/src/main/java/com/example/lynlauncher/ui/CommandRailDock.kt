@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -35,6 +37,7 @@ fun CommandRailDock(
     activeTab: LynTab,
     onSelectTab: (LynTab) -> Unit,
     modifier: Modifier = Modifier,
+    selectedFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
@@ -52,6 +55,13 @@ fun CommandRailDock(
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    .then(
+                        if (isSelected && selectedFocusRequester != null) {
+                            Modifier.focusRequester(selectedFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (isSelected) palette.accentCoral else Color.Transparent)
@@ -85,6 +95,7 @@ fun SplitPillDock(
     activeTab: LynTab,
     onSelectTab: (LynTab) -> Unit,
     modifier: Modifier = Modifier,
+    selectedFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
@@ -102,6 +113,13 @@ fun SplitPillDock(
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
+                    .then(
+                        if (isSelected && selectedFocusRequester != null) {
+                            Modifier.focusRequester(selectedFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (isSelected) palette.accentCoral else Color.Transparent)

@@ -1,5 +1,6 @@
 package com.example.lynlauncher.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -47,11 +48,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +73,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
@@ -125,6 +129,10 @@ fun AppListScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var searchActive by remember { mutableStateOf(false) }
+    val firstResultFocus = remember { FocusRequester() }
+    var exitSearchTick by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -136,6 +144,15 @@ fun AppListScreen(
     val latestOnAppLongPress = rememberUpdatedState(onAppLongPress)
     val bridge = LocalControllerBridge.current
     var focusedApp by remember { mutableStateOf<AppEntry?>(null) }
+    // Leaves the search field, hides the keyboard and focuses the first result tile.
+    val exitSearch: () -> Boolean = exit@{
+        if (!searchActive) return@exit false
+        searchActive = false
+        keyboard?.hide()
+        focusManager.clearFocus()
+        exitSearchTick += 1
+        true
+    }
     SideEffect {
         bridge.contextHandler = context@{
             val target = focusedApp
@@ -146,10 +163,15 @@ fun AppListScreen(
                 false
             }
         }
+        bridge.backHandler = back@{ exitSearch() }
     }
     DisposableEffect(bridge) {
-        onDispose { bridge.contextHandler = null }
+        onDispose {
+            bridge.contextHandler = null
+            bridge.backHandler = null
+        }
     }
+    BackHandler(enabled = searchActive) { exitSearch() }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
     val reorderEnabled = query.isBlank()
     val latestReorderEnabled = rememberUpdatedState(reorderEnabled)
@@ -158,11 +180,35 @@ fun AppListScreen(
     // Titles only when the user turns icons off, or in PERFORMANCE mode.
     val titlesOnly = !design.appIndexShowIcons || effects.performance
 
+    // Only an explicit search action opens the search field. A normal tab switch keeps it closed.
     LaunchedEffect(focusRequest) {
-        if (focusRequest > 0) {
-            focusRequester.requestFocus()
+        if (focusRequest > 0) searchActive = true
+    }
+
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            runCatching { focusRequester.requestFocus() }
             keyboard?.show()
         }
+    }
+
+    // After search, focus the first app that the query shows.
+    LaunchedEffect(exitSearchTick) {
+        if (exitSearchTick == 0) return@LaunchedEffect
+        val hasResult = latestApps.value.isNotEmpty()
+        if (hasResult) {
+            runCatching {
+                when (layout) {
+                    AppIndexLayouts.WATERFALL -> waterfallState.scrollToItem(0)
+                    AppIndexLayouts.CAROUSEL -> carouselState.scrollToItem(0)
+                    else -> gridState.scrollToItem(0)
+                }
+            }
+        }
+        withFrameNanos { }
+        withFrameNanos { }
+        val target = if (hasResult) firstResultFocus else focusRequester
+        runCatching { target.requestFocus() }
     }
 
     // Clear a drag when the layout changes, so no lifted tile stays on screen.
@@ -324,6 +370,8 @@ fun AppListScreen(
         SearchPill(
             value = query,
             onValueChange = viewModel::onQueryChange,
+            active = searchActive,
+            onActivate = { searchActive = true },
             focusRequester = focusRequester,
             onSearchFocus = { focusedApp = null },
             modifier = Modifier.fillMaxWidth(),
@@ -358,6 +406,7 @@ fun AppListScreen(
                     onLongPress = { latestOnAppLongPress.value(it) },
                     onFocus = { focusedApp = it },
                     onBlur = { if (focusedApp == it) focusedApp = null },
+                    firstFocusRequester = firstResultFocus,
                 )
 
                 AppIndexLayouts.CAROUSEL -> CarouselApps(
@@ -371,6 +420,7 @@ fun AppListScreen(
                     onLongPress = { latestOnAppLongPress.value(it) },
                     onFocus = { focusedApp = it },
                     onBlur = { if (focusedApp == it) focusedApp = null },
+                    firstFocusRequester = firstResultFocus,
                 )
 
                 else -> Box(
@@ -405,6 +455,13 @@ fun AppListScreen(
                                 onBlur = { if (focusedApp == app) focusedApp = null },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(
+                                        if (index == 0) {
+                                            Modifier.focusRequester(firstResultFocus)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .animateItem(
                                         fadeInSpec = null,
                                         fadeOutSpec = null,
@@ -503,6 +560,7 @@ private fun WaterfallApps(
     onLongPress: (AppEntry) -> Unit,
     onFocus: (AppEntry) -> Unit = {},
     onBlur: (AppEntry) -> Unit = {},
+    firstFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalLynPalette.current
     val heights = listOf(138.dp, 112.dp, 164.dp, 126.dp, 150.dp, 118.dp)
@@ -527,7 +585,15 @@ private fun WaterfallApps(
                 index = index,
                 onFocused = { onFocus(app) },
                 onBlur = { onBlur(app) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (index == 0 && firstFocusRequester != null) {
+                            Modifier.focusRequester(firstFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 gestureModifier = Modifier.appGridItemGestures(
                     appKey = appKey(app),
                     interactionSource = interactionSource,
@@ -555,6 +621,7 @@ private fun CarouselApps(
     onLongPress: (AppEntry) -> Unit,
     onFocus: (AppEntry) -> Unit = {},
     onBlur: (AppEntry) -> Unit = {},
+    firstFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
@@ -609,6 +676,13 @@ private fun CarouselApps(
                     selected = isCentered,
                     showControllerPrompt = isCentered && prompts.lastInput != ControllerPromptInput.TOUCH,
                     modifier = Modifier
+                        .then(
+                            if (index == 0 && firstFocusRequester != null) {
+                                Modifier.focusRequester(firstFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .navFocus(RoundedCornerShape(28.dp))
                         .onFocusChanged {
                             if (it.isFocused) onFocus(app)
@@ -852,14 +926,28 @@ private fun DraggedAppOverlay(
 private fun SearchPill(
     value: String,
     onValueChange: (String) -> Unit,
+    active: Boolean,
+    onActivate: () -> Unit,
     focusRequester: FocusRequester,
     onSearchFocus: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
-            .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
+            .glass(palette.surfaceContrast, shape, elevation = 8.dp)
+            .then(
+                if (active) {
+                    Modifier
+                } else {
+                    Modifier
+                        .focusRequester(focusRequester)
+                        .navFocus(shape)
+                        .clip(shape)
+                        .clickable(onClickLabel = "Open app search") { onActivate() }
+                },
+            )
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -872,29 +960,41 @@ private fun SearchPill(
         )
         Spacer(Modifier.size(10.dp))
         Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
+            if (active) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "SEARCH APPS",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) onSearchFocus() },
+                )
+            } else {
                 Text(
-                    text = "SEARCH APPS",
-                    color = palette.surfaceSecondary,
+                    text = value.ifEmpty { "SEARCH APPS" },
+                    color = if (value.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
+                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                    fontSize = if (value.isEmpty()) 12.sp else 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                ),
-                cursorBrush = SolidColor(palette.accentAmber),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { if (it.isFocused) onSearchFocus() },
-            )
         }
         if (value.isNotEmpty()) {
             Text(

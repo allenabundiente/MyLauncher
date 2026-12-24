@@ -155,6 +155,8 @@ fun LynShell(
     var dockFocusTick by remember { mutableIntStateOf(0) }
     var focusDockOnTab by remember { mutableStateOf(false) }
     LaunchedEffect(activeTabId) {
+        // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
+        if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0
         if (focusDockOnTab) {
             focusDockOnTab = false
             dockFocusTick += 1

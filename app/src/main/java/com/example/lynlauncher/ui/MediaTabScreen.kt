@@ -61,6 +61,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -494,6 +497,15 @@ private fun MusicAppPickerDialog(
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     val iconShape = rememberIconShape()
     var query by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            runCatching { searchFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
     val needle = query.trim()
     val shown = remember(apps, needle) {
         if (needle.isEmpty()) {
@@ -530,36 +542,62 @@ private fun MusicAppPickerDialog(
                 lineHeight = 15.sp,
             )
             Spacer(Modifier.height(10.dp))
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
+                    .then(
+                        if (searchActive) {
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                        } else {
+                            Modifier
+                                .focusRequester(searchFocus)
+                                .navFocus(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(onClickLabel = "Search music apps") { searchActive = true }
+                        },
+                    )
                     .background(palette.surfaceSecondary.copy(alpha = 0.18f))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (query.isEmpty()) {
+                if (searchActive) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "SEARCH APPS",
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { raw -> query = raw.filter { !it.isISOControl() }.take(32) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            ),
+                            cursorBrush = SolidColor(palette.accentAmber),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocus)
+                                .semantics { contentDescription = "Search music apps" },
+                        )
+                    }
+                } else {
                     Text(
-                        text = "SEARCH APPS",
-                        color = palette.surfaceSecondary,
+                        text = query.ifEmpty { "SEARCH APPS" },
+                        color = if (query.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                        fontSize = if (query.isEmpty()) 11.sp else 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { raw -> query = raw.filter { !it.isISOControl() }.take(32) },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                    ),
-                    cursorBrush = SolidColor(palette.accentAmber),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = "Search music apps" },
-                )
             }
             Spacer(Modifier.height(10.dp))
             if (shown.isEmpty()) {

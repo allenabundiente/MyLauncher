@@ -1,5 +1,6 @@
 package com.example.lynlauncher.ui
 
+import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -44,24 +45,25 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,6 +77,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -145,6 +149,13 @@ fun ConfigTabScreen(
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
     val context = LocalContext.current
+    val bridge = LocalControllerBridge.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
+    val firstResultFocus = remember { FocusRequester() }
+    var searchActive by remember { mutableStateOf(false) }
+    var exitSearchTick by remember { mutableIntStateOf(0) }
 
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -161,10 +172,39 @@ fun ConfigTabScreen(
         selectedSection in matchingIds -> selectedSection
         else -> matchingIds.firstOrNull() ?: selectedSection
     }
+    // Leaves the search field, hides the keyboard and focuses the first result that shows.
+    val exitSearch: () -> Boolean = exit@{
+        if (!searchActive) return@exit false
+        searchActive = false
+        keyboard?.hide()
+        focusManager.clearFocus()
+        exitSearchTick += 1
+        true
+    }
     val selectSection: (String) -> Unit = { id ->
         selectedSection = id
         if (sectionQuery.isNotBlank()) sectionQuery = ""
+        if (searchActive) {
+            searchActive = false
+            keyboard?.hide()
+        }
     }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            runCatching { searchFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+    LaunchedEffect(exitSearchTick) {
+        if (exitSearchTick == 0) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        val target = if (configVisibleIds(matchingIds).isEmpty()) searchFocus else firstResultFocus
+        runCatching { target.requestFocus() }
+    }
+    BackHandler(enabled = searchActive) { exitSearch() }
+    SideEffect { bridge.backHandler = back@{ exitSearch() } }
+    DisposableEffect(bridge) { onDispose { bridge.backHandler = null } }
 
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1214,6 +1254,7 @@ fun ConfigTabScreen(
                             matchingIds = matchingIds,
                             selectedId = activeSectionId,
                             onSelect = selectSection,
+                            firstFocusRequester = firstResultFocus,
                             modifier = Modifier
                                 .width(190.dp)
                                 .fillMaxHeight(),
@@ -1224,6 +1265,9 @@ fun ConfigTabScreen(
                                 onValueChange = { raw ->
                                     sectionQuery = raw.filter { !it.isISOControl() }.take(40)
                                 },
+                                active = searchActive,
+                                onActivate = { searchActive = true },
+                                focusRequester = searchFocus,
                             )
                             Spacer(Modifier.height(8.dp))
                             Column(
@@ -1247,12 +1291,16 @@ fun ConfigTabScreen(
                             onValueChange = { raw ->
                                 sectionQuery = raw.filter { !it.isISOControl() }.take(40)
                             },
+                            active = searchActive,
+                            onActivate = { searchActive = true },
+                            focusRequester = searchFocus,
                         )
                         Spacer(Modifier.height(8.dp))
                         SettingsChipRow(
                             matchingIds = matchingIds,
                             selectedId = activeSectionId,
                             onSelect = selectSection,
+                            firstFocusRequester = firstResultFocus,
                         )
                         Spacer(Modifier.height(8.dp))
                         Column(
@@ -2441,11 +2489,14 @@ private fun SettingsNoMatch(query: String) {
     )
 }
 
-/** Search field in the style of the reference settings panel. */
+/** Search field in the style of the reference settings panel. Tap it or press it to type. */
 @Composable
 private fun SettingsSearchField(
     value: String,
     onValueChange: (String) -> Unit,
+    active: Boolean,
+    onActivate: () -> Unit,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -2453,7 +2504,17 @@ private fun SettingsSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
+            .then(
+                if (active) {
+                    Modifier.clip(shape)
+                } else {
+                    Modifier
+                        .focusRequester(focusRequester)
+                        .navFocus(shape)
+                        .clip(shape)
+                        .clickable(onClickLabel = "Search settings") { onActivate() }
+                },
+            )
             .background(palette.surfaceSecondary.copy(alpha = 0.14f))
             .border(1.dp, palette.surfaceSecondary.copy(alpha = 0.18f), shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -2462,27 +2523,39 @@ private fun SettingsSearchField(
     ) {
         SearchGlyph(tint = palette.surfaceSecondary, iconSize = 14.dp)
         Box(modifier = Modifier.weight(1f)) {
-            if (value.isEmpty()) {
+            if (active) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "Search settings",
+                        color = palette.surfaceSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentCoral),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .semantics { contentDescription = "Search settings" },
+                )
+            } else {
                 Text(
-                    text = "Search settings",
-                    color = palette.surfaceSecondary,
-                    fontSize = 12.sp,
+                    text = value.ifEmpty { "Search settings" },
+                    color = if (value.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
+                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                    fontSize = if (value.isEmpty()) 12.sp else 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = palette.textOnDark,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                ),
-                cursorBrush = SolidColor(palette.accentCoral),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = "Search settings" },
-            )
         }
         if (value.isNotEmpty()) {
             Text(
@@ -2507,6 +2580,7 @@ private fun SettingsSidebar(
     matchingIds: List<String>?,
     selectedId: String,
     onSelect: (String) -> Unit,
+    firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -2519,13 +2593,20 @@ private fun SettingsSidebar(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        ids.forEach { id ->
+        ids.forEachIndexed { index, id ->
             val active = id == selectedId
             val label = configSidebarLabel(id)
             val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (index == 0 && firstFocusRequester != null) {
+                            Modifier.focusRequester(firstFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .navFocus(shape)
                     .clip(shape)
                     .background(if (active) palette.accentCoral.copy(alpha = 0.18f) else Color.Transparent)
@@ -2561,6 +2642,7 @@ private fun SettingsChipRow(
     matchingIds: List<String>?,
     selectedId: String,
     onSelect: (String) -> Unit,
+    firstFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalLynPalette.current
     val ids = configVisibleIds(matchingIds)
@@ -2571,12 +2653,19 @@ private fun SettingsChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ids.forEach { id ->
+        ids.forEachIndexed { index, id ->
             val active = id == selectedId
             val label = configSidebarLabel(id)
             val shape = RoundedCornerShape(999.dp)
             Row(
                 modifier = Modifier
+                    .then(
+                        if (index == 0 && firstFocusRequester != null) {
+                            Modifier.focusRequester(firstFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .navFocus(shape)
                     .clip(shape)
                     .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.18f))

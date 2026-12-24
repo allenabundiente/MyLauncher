@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.4.1",
+            title = "UNIVERSAL SELECT & PAGE BACK",
+            items = listOf(
+                "SELECT BUTTON WORKS EVERYWHERE: DOCK PAGES, HOME CARDS, APP TILES, SETTINGS, SLIDERS AND DIALOGS.",
+                "BACK BUTTON GOES ONE PAGE BACK TO THE PAGE YOU CAME FROM, NOT STRAIGHT TO HOME.",
+                "FOCUS STARTS ON THE ACTIVE DOCK PAGE AND SLIDERS MOVE WITH THE D-PAD.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.4.0",
             title = "PAGE TRANSITIONS & SUPER PERFORMANCE",
             items = listOf(

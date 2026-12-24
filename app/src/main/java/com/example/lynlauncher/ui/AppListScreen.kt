@@ -949,7 +949,7 @@ private fun SearchPill(
                         .focusRequester(focusRequester)
                         .navFocus(shape)
                         .clip(shape)
-                        .clickable(onClickLabel = "Open app search") { onActivate() }
+                        .navClickable(onClickLabel = "Open app search") { onActivate() }
                 },
             )
             .padding(horizontal = 18.dp, vertical = 14.dp),

@@ -267,7 +267,7 @@ private fun CardOptionRow(title: String, subtitle: String, accent: Color, onClic
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = title) { onClick() }
+            .navClickable(onClickLabel = title) { onClick() }
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -308,7 +308,7 @@ internal fun CloseChip(onClick: () -> Unit) {
             .clip(RoundedCornerShape(999.dp))
             .background(palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = "Close" }
-            .clickable(onClickLabel = "Close") { onClick() }
+            .navClickable(onClickLabel = "Close") { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -331,7 +331,7 @@ internal fun DialogChip(label: String, bg: Color, fg: Color, onClick: () -> Unit
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -355,7 +355,7 @@ private fun LookToggleRow(title: String, value: String, active: Boolean, onClick
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = title) { onClick() }
+            .navClickable(onClickLabel = title) { onClick() }
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -426,6 +426,7 @@ private fun LookSlider(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .navSlider(value.coerceIn(range.start, range.endInclusive), range, onChange)
                 .semantics { contentDescription = label },
         )
     }

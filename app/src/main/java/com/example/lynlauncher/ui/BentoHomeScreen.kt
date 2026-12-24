@@ -663,7 +663,7 @@ private fun WallpaperPromptCard(
     Row(
         modifier = modifier
             .glass(palette.surfacePrimary, RoundedCornerShape(radius))
-            .clickable(onClickLabel = "Pick custom wallpaper image") { onClick() }
+            .navClickable(onClickLabel = "Pick custom wallpaper image") { onClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -741,7 +741,7 @@ private fun PageBar(
                             contentDescription = "Page ${index + 1}, ${page.cards.size} cards"
                             selected = active
                         }
-                        .clickable(onClickLabel = "Open page ${index + 1}") { onSelect(index) }
+                        .navClickable(onClickLabel = "Open page ${index + 1}") { onSelect(index) }
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -773,7 +773,7 @@ private fun PageArrow(glyph: String, label: String, enabled: Boolean, onClick: (
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = if (enabled) 0.22f else 0.10f))
             .semantics { contentDescription = label }
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() },
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -977,7 +977,7 @@ private fun EditChip(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 9.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1003,7 +1003,7 @@ private fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = "Close" }
-            .clickable(onClickLabel = "Close") { onClick() },
+            .navClickable(onClickLabel = "Close") { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         CloseGlyph(tint = palette.textOnDark, iconSize = 13.dp)
@@ -1190,7 +1190,7 @@ private fun DialogRow(
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = title) { onClick() }
+            .navClickable(onClickLabel = title) { onClick() }
             .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1501,7 +1501,7 @@ private fun FolderAppPicker(
                                 contentDescription = "$label, ${if (checked) "checked" else "not checked"}"
                                 this.selected = checked
                             }
-                            .clickable(onClickLabel = if (checked) "Remove $label" else "Add $label") {
+                            .navClickable(onClickLabel = if (checked) "Remove $label" else "Add $label") {
                                 selected = if (checked) selected - pkg else selected + pkg
                             }
                             .padding(horizontal = 6.dp, vertical = 7.dp),
@@ -1579,7 +1579,7 @@ private fun FolderDialogTile(
         modifier = modifier
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
+            .navCombinedClickable(
                 onClickLabel = "Open ${app.label}",
                 onLongClickLabel = "App actions",
                 onLongClick = onLongClick,

@@ -121,7 +121,7 @@ fun GameModeIntro(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer { alpha = fade.value }
-            .clickable(onClickLabel = "Skip intro") { done() },
+            .navClickable(onClickLabel = "Skip intro") { done() },
     ) {
         GameIntroArt(
             intro = intro,
@@ -452,7 +452,7 @@ private fun VideoIntro(
             .fillMaxSize()
             .background(Color.Black)
             .semantics { contentDescription = "Game mode intro video" }
-            .clickable(onClickLabel = "Skip intro") { finish() },
+            .navClickable(onClickLabel = "Skip intro") { finish() },
         contentAlignment = Alignment.Center,
     ) {
         val ratio = if (aspect > 0f) aspect else 16f / 9f

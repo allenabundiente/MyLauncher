@@ -241,7 +241,7 @@ fun NoteEditorDialog(
                                 contentDescription = "Text color $hex"
                                 selected = colorHex?.uppercase() == hex.uppercase()
                             }
-                            .clickable(onClickLabel = "Text color $hex") { colorHex = hex },
+                            .navClickable(onClickLabel = "Text color $hex") { colorHex = hex },
                     )
                 }
             }
@@ -414,7 +414,7 @@ fun NoteEditorDialog(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (item.checked) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f))
                                 .semantics { contentDescription = if (item.checked) "Checked item" else "Unchecked item" }
-                                .clickable(onClickLabel = "Toggle item") {
+                                .navClickable(onClickLabel = "Toggle item") {
                                     items = items.mapIndexed { i, old ->
                                         if (i == index) old.copy(checked = !old.checked) else old
                                     }
@@ -578,7 +578,7 @@ private fun NoteChip(label: String, selected: Boolean, color: Color, onClick: ()
                 contentDescription = label
                 this.selected = selected
             }
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -604,7 +604,7 @@ private fun NoteStyleChip(label: String, bold: Boolean = false, italic: Boolean 
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = "Style $label"; selected = active }
-            .clickable(onClickLabel = "Style $label") { onClick() },
+            .navClickable(onClickLabel = "Style $label") { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -627,7 +627,7 @@ private fun NoteMiniChip(label: String, enabled: Boolean, onClick: () -> Unit) {
             .navFocus(RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
             .background(palette.surfaceSecondary.copy(alpha = if (enabled) 0.22f else 0.10f))
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() }
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() }
             .padding(horizontal = 6.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {

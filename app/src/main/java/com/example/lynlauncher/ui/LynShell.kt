@@ -40,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -156,23 +157,37 @@ fun LynShell(
     var activeTabId by rememberSaveable { mutableStateOf(LynTab.HOME.id) }
     val activeTab = LynTab.fromId(activeTabId)
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
-
-    // Back returns to HOME from any other tab, and never leaves HOME.
-    BackHandler(enabled = activeTab != LynTab.HOME) { activeTabId = LynTab.HOME.id }
-    BackHandler(enabled = activeTab == LynTab.HOME) { }
-
-    val selectTab: (LynTab) -> Unit = { activeTabId = it.id }
+    // Page history for BACK: each entry is the tab the user came from.
+    val backStack = remember { mutableStateListOf<String>() }
+    // Controller focus starts on the active dock button, a full-size focus target never blocks movement.
+    var rootFocused by remember { mutableStateOf(false) }
+    val dockFocus = remember { FocusRequester() }
+    var dockFocusTick by remember { mutableIntStateOf(0) }
+    var focusDockOnTab by remember { mutableStateOf(true) }
+    // Saves the current tab so BACK can return to the page the user came from.
+    val pushHistory: () -> Unit = {
+        if (backStack.lastOrNull() != activeTabId) {
+            if (backStack.size >= 24) backStack.removeAt(0)
+            backStack.add(activeTabId)
+        }
+    }
+    val selectTab: (LynTab) -> Unit = { tab ->
+        if (tab.id != activeTabId) {
+            pushHistory()
+            focusDockOnTab = true
+        }
+        activeTabId = tab.id
+    }
     val openCommand: () -> Unit = {
+        if (activeTabId != LynTab.APPS.id) {
+            pushHistory()
+            focusDockOnTab = false
+        }
         activeTabId = LynTab.APPS.id
         searchFocusRequest += 1
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
     val keyMappings = launcherState.keyMappings
-    // Controller focus starts on the active dock button, a full-size focus target never blocks movement.
-    var rootFocused by remember { mutableStateOf(false) }
-    val dockFocus = remember { FocusRequester() }
-    var dockFocusTick by remember { mutableIntStateOf(0) }
-    var focusDockOnTab by remember { mutableStateOf(false) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
         if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0
@@ -204,7 +219,6 @@ fun LynShell(
     val cycleTab: (Int) -> Unit = { step ->
         val order = LynTab.entries
         val next = order[((order.indexOf(activeTab) + step) % order.size + order.size) % order.size]
-        focusDockOnTab = true
         selectTab(next)
     }
 
@@ -282,6 +296,31 @@ fun LynShell(
         val useRail = isTablet && geometry.dockMode != LynGeometry.DOCK_BOTTOM_SPLIT
         val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
 
+        // BACK goes one page back: topmost dialog or edit mode first, then the page history,
+        // then HOME, then the previous HOME page. It never jumps straight to HOME.
+        val goBackPage: () -> Boolean = back@{
+            if (bridge.handleBack()) return@back true
+            while (backStack.isNotEmpty()) {
+                val prev = backStack.removeAt(backStack.lastIndex)
+                if (prev != activeTabId) {
+                    focusDockOnTab = true
+                    activeTabId = prev
+                    return@back true
+                }
+            }
+            if (activeTab != LynTab.HOME) {
+                focusDockOnTab = true
+                activeTabId = LynTab.HOME.id
+                return@back true
+            }
+            if (launcherViewModel.pageIndexFor(bentoVariant) > 0) {
+                launcherViewModel.shiftHomePage(bentoVariant, -1)
+                return@back true
+            }
+            false
+        }
+        BackHandler(enabled = true) { goBackPage() }
+
         CompositionLocalProvider(
             LocalLynHaze provides hazeState,
             LocalLynWallpaperColors provides wallpaperSwatches,
@@ -318,15 +357,10 @@ fun LynShell(
                         when (action) {
                             ControlActions.BACK -> {
                                 if (repeat > 0) return@onPreviewKeyEvent true
-                                when {
-                                    bridge.handleBack() -> true
-                                    activeTab != LynTab.HOME -> {
-                                        focusDockOnTab = true
-                                        activeTabId = LynTab.HOME.id
-                                        true
-                                    }
-                                    else -> true
-                                }
+                                // One page back: dialog or edit mode first, then the page history.
+                                // The controller BACK key never leaves the launcher.
+                                goBackPage()
+                                true
                             }
                             ControlActions.SEARCH -> {
                                 if (repeat == 0) openCommand()
@@ -404,13 +438,12 @@ fun LynShell(
                             }
                             ControlActions.SETTINGS -> {
                                 if (repeat == 0) {
-                                    focusDockOnTab = true
                                     selectTab(LynTab.CONFIG)
                                 }
                                 true
                             }
                             ControlActions.CONFIRM -> {
-                                // Game and edit mode handle SELECT themselves. Else turn the mapped key into a click.
+                                // GAME and HOME edit mode handle SELECT themselves.
                                 if (activeTab == LynTab.GAME || bridge.editing) return@onPreviewKeyEvent false
                                 if (repeat > 0) return@onPreviewKeyEvent true
                                 when (native.keyCode) {
@@ -418,13 +451,16 @@ fun LynShell(
                                     android.view.KeyEvent.KEYCODE_ENTER,
                                     android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> return@onPreviewKeyEvent false
                                     else -> {
-                                        rootView.dispatchKeyEvent(
-                                            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER),
-                                        )
-                                        rootView.dispatchKeyEvent(
-                                            android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER),
-                                        )
-                                        true
+                                        // No focused control yet: start on the active dock button.
+                                        if (rootFocused) {
+                                            focusDock()
+                                            true
+                                        } else {
+                                            // True when the focused control handled the click. When false,
+                                            // the mapped key continues so controls with their own SELECT
+                                            // handler (cards, app tiles) still run once.
+                                            dispatchCenterClick(rootView)
+                                        }
                                     }
                                 }
                             }
@@ -532,6 +568,7 @@ fun LynShell(
                                 onAppLongPress = { appMenuTarget = it },
                                 onSelectTab = selectTab,
                                 onSearch = openCommand,
+                                onBack = { goBackPage() },
                                 showWallpaperPrompt = wallpaper.customMissing,
                             )
                         }
@@ -615,6 +652,7 @@ private fun TabContent(
     onAppLongPress: (AppEntry) -> Unit,
     onSelectTab: (LynTab) -> Unit,
     onSearch: () -> Unit,
+    onBack: () -> Unit,
     showWallpaperPrompt: Boolean,
 ) {
     val effects = LocalLynEffects.current
@@ -706,7 +744,7 @@ private fun TabContent(
             onSetFavorite = { app, favorite ->
                 launcherViewModel.setAppFavorite(app.packageName, app.activityName, favorite)
             },
-            onGoHome = { onSelectTab(LynTab.HOME) },
+            onBack = onBack,
             onSelectTab = onSelectTab,
         )
         LynTab.CONFIG -> ConfigTabScreen(

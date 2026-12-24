@@ -463,7 +463,7 @@ fun ConfigTabScreen(
                             .fillMaxWidth()
                             .navFocus(RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClickLabel = "Map ${ControlActions.label(action)}") {
+                            .navClickable(onClickLabel = "Map ${ControlActions.label(action)}") {
                                 keyCapture = action
                             }
                             .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -1705,7 +1705,7 @@ private fun IntroColorSwatch(color: Color, selected: Boolean, onClick: () -> Uni
                 contentDescription = "Intro color"
                 this.selected = selected
             }
-            .clickable(onClickLabel = "Use intro color") { onClick() },
+            .navClickable(onClickLabel = "Use intro color") { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
@@ -1729,7 +1729,7 @@ private fun ColorSwatch(color: Color, label: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(color)
             .semantics { contentDescription = label }
-            .clickable(onClickLabel = label) { onClick() },
+            .navClickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1750,7 +1750,7 @@ private fun ComboChip(combo: ThemeCombo, selected: Boolean, onClick: () -> Unit)
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = combo.label }
-            .clickable(onClickLabel = combo.label) { onClick() }
+            .navClickable(onClickLabel = combo.label) { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2362,7 +2362,7 @@ private fun FolderEditorDialog(
                                 .navFocus(RoundedCornerShape(12.dp))
                                 .clip(RoundedCornerShape(12.dp))
                                 .semantics { this.selected = checked }
-                                .clickable(onClickLabel = if (checked) "Remove ${app.label}" else "Add ${app.label}") {
+                                .navClickable(onClickLabel = if (checked) "Remove ${app.label}" else "Add ${app.label}") {
                                     selected = when {
                                         checked -> selected - app.packageName
                                         selected.size >= 12 -> selected
@@ -2711,7 +2711,7 @@ private fun SettingsSearchField(
                         .focusRequester(focusRequester)
                         .navFocus(shape)
                         .clip(shape)
-                        .clickable(onClickLabel = "Search settings") { onActivate() }
+                        .navClickable(onClickLabel = "Search settings") { onActivate() }
                 },
             )
             .background(palette.surfaceSecondary.copy(alpha = 0.14f))
@@ -2766,7 +2766,7 @@ private fun SettingsSearchField(
                 letterSpacing = 0.8.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClickLabel = "Clear search") { onValueChange("") }
+                    .navClickable(onClickLabel = "Clear search") { onValueChange("") }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
@@ -2816,7 +2816,7 @@ private fun SettingsSidebar(
                             Modifier
                         },
                     )
-                    .clickable(onClickLabel = "Open $label") { onSelect(id) }
+                    .navClickable(onClickLabel = "Open $label") { onSelect(id) }
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -2868,7 +2868,7 @@ private fun SettingsChipRow(
                     .navFocus(shape)
                     .clip(shape)
                     .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.18f))
-                    .clickable(onClickLabel = "Open $label") { onSelect(id) }
+                    .navClickable(onClickLabel = "Open $label") { onSelect(id) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3119,7 +3119,7 @@ private fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 contentDescription = label
                 this.selected = selected
             }
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -3147,7 +3147,7 @@ private fun PillButton(
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (enabled) bg else bg.copy(alpha = 0.2f))
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() }
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -3208,6 +3208,10 @@ private fun ConfigSlider(
         modifier = Modifier
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(12.dp))
+            .navSlider(local, range) { next ->
+                local = next
+                onCommit(next)
+            }
             .semantics { contentDescription = label },
     )
 }
@@ -3226,7 +3230,7 @@ private fun ConfigRow(
             .fillMaxWidth()
             .glass(palette.surfaceContrast, RoundedCornerShape(radiusDp.dp))
             .navFocus(RoundedCornerShape(radiusDp.dp))
-            .clickable(onClickLabel = title) { onClick() }
+            .navClickable(onClickLabel = title) { onClick() }
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

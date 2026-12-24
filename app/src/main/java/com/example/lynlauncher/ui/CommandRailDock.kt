@@ -69,7 +69,7 @@ fun CommandRailDock(
                         contentDescription = "${pin.label} tab"
                         selected = isSelected
                     }
-                    .clickable(onClickLabel = "Open ${pin.label} tab") {
+                    .navClickable(onClickLabel = "Open ${pin.label} tab") {
                         feedback?.dockTap()
                         onSelectTab(tab)
                     },
@@ -127,7 +127,7 @@ fun SplitPillDock(
                         contentDescription = "${pin.label} tab"
                         selected = isSelected
                     }
-                    .clickable(onClickLabel = "Open ${pin.label} tab") {
+                    .navClickable(onClickLabel = "Open ${pin.label} tab") {
                         feedback?.dockTap()
                         onSelectTab(tab)
                     },

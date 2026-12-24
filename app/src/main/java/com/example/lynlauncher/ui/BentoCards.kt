@@ -156,13 +156,13 @@ fun Modifier.bentoCardClicks(
             }
         }
     return if (onLongClick != null) {
-        focused.combinedClickable(
+        focused.navCombinedClickable(
             onClick = { onClick?.invoke() },
             onLongClickLabel = "Edit layout",
             onLongClick = onLongClick,
         )
     } else if (onClick != null) {
-        focused.clickable(onClick = onClick)
+        focused.navClickable(onClick = onClick)
     } else {
         focused.focusable()
     }
@@ -306,7 +306,7 @@ fun BentoMusicCard(
                             .clip(CircleShape)
                             .background(Color(0xFF0E0C0B))
                             .semantics { contentDescription = "Record: $title" }
-                            .clickable(enabled = !editMode, onClickLabel = if (state.isPlaying) "Pause" else "Play") {
+                            .navClickable(enabled = !editMode, onClickLabel = if (state.isPlaying) "Pause" else "Play") {
                                 onTogglePlay()
                             },
                         contentAlignment = Alignment.Center,
@@ -534,7 +534,7 @@ private fun TransportButton(
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() },
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -654,7 +654,7 @@ fun BentoHeroCard(
                     .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(accent.copy(alpha = 0.92f))
-                    .clickable(onClickLabel = "Change hero image") { onPickArt() }
+                    .navClickable(onClickLabel = "Change hero image") { onPickArt() }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1538,7 +1538,7 @@ private fun MonthArrow(glyph: String, label: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = 0.20f))
             .semantics { contentDescription = label }
-            .clickable(onClickLabel = label) { onClick() },
+            .navClickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -48,7 +48,7 @@ object ControlActions {
 
     fun hint(action: String): String = when (action) {
         CONFIRM -> "Open the focused item or press the focused button"
-        BACK -> "Close a dialog, leave edit mode or go HOME"
+        BACK -> "Close a dialog, leave edit mode or go back one page"
         CONTEXT -> "Open the context menu of the focused item"
         SEARCH -> "Open APPS and focus the search field"
         PREV_PAGE, NEXT_PAGE -> "Change HOME page"

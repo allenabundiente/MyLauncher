@@ -145,7 +145,7 @@ fun AppActionDialog(
                         .clip(CircleShape)
                         .background(palette.surfaceSecondary.copy(alpha = 0.22f))
                         .semantics { contentDescription = "Close" }
-                        .clickable(onClickLabel = "Close") { onDismiss() },
+                        .navClickable(onClickLabel = "Close") { onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     CloseGlyph(tint = palette.textOnDark, iconSize = 13.dp)
@@ -265,7 +265,7 @@ private fun ActionRow(
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = title) { onClick() }
+            .navClickable(onClickLabel = title) { onClick() }
             .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -318,7 +318,7 @@ private fun ActionChip(
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -561,7 +561,7 @@ private fun MusicAppPickerDialog(
                                 .focusRequester(searchFocus)
                                 .navFocus(RoundedCornerShape(999.dp))
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClickLabel = "Search music apps") { searchActive = true }
+                                .navClickable(onClickLabel = "Search music apps") { searchActive = true }
                         },
                     )
                     .background(palette.surfaceSecondary.copy(alpha = 0.18f))
@@ -629,7 +629,7 @@ private fun MusicAppPickerDialog(
                                 .fillMaxWidth()
                                 .navFocus(RoundedCornerShape(12.dp))
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClickLabel = "Use ${app.label} for music") { onPick(app) }
+                                .navClickable(onClickLabel = "Use ${app.label} for music") { onPick(app) }
                                 .padding(horizontal = 4.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -865,7 +865,7 @@ private fun CoverCard(
             .glass(fill, shape, elevation = 14.dp)
             .navFocus(shape)
             .semantics { contentDescription = "Media card: ${session.title}" }
-            .clickable(
+            .navClickable(
                 onClickLabel = if (showArt) "Play or pause ${session.title}" else "Select ${session.title}",
             ) { onTap() }
             .padding(10.dp),
@@ -1193,6 +1193,17 @@ private fun MediaVolumeSlider(modifier: Modifier = Modifier) {
         }
     }
 
+    val setVolume: (Float) -> Unit = { raw ->
+        local = raw.coerceIn(0f, 1f)
+        val step = (local * maxVolume).roundToInt().coerceIn(0, maxVolume)
+        if (step != current) {
+            current = step
+            runCatching {
+                audio?.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+            }
+        }
+    }
+
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1217,16 +1228,7 @@ private fun MediaVolumeSlider(modifier: Modifier = Modifier) {
         }
         Slider(
             value = local,
-            onValueChange = { raw ->
-                local = raw.coerceIn(0f, 1f)
-                val step = (local * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                if (step != current) {
-                    current = step
-                    runCatching {
-                        audio?.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                    }
-                }
-            },
+            onValueChange = setVolume,
             valueRange = 0f..1f,
             colors = SliderDefaults.colors(
                 thumbColor = palette.accentCoral,
@@ -1236,6 +1238,7 @@ private fun MediaVolumeSlider(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .navFocus(RoundedCornerShape(12.dp))
+                .navSlider(local, 0f..1f, setVolume)
                 .semantics { contentDescription = "Media volume" },
         )
     }
@@ -1257,7 +1260,7 @@ private fun IconTransport(
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() },
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         content()

@@ -317,7 +317,7 @@ fun BentoGrid(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(palette.accentAmber)
                                     .semantics { contentDescription = optionLabel }
-                                    .clickable(onClickLabel = optionLabel) { currentOnOptions?.invoke(card) }
+                                    .navClickable(onClickLabel = optionLabel) { currentOnOptions?.invoke(card) }
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -340,7 +340,7 @@ fun BentoGrid(
                                 .clip(CircleShape)
                                 .background(palette.accentRose)
                                 .semantics { contentDescription = "Remove card" }
-                                .clickable(onClickLabel = "Remove card") { currentOnRemove(card.id) },
+                                .navClickable(onClickLabel = "Remove card") { currentOnRemove(card.id) },
                             contentAlignment = Alignment.Center,
                         ) {
                             CloseGlyph(tint = palette.bg, iconSize = 13.dp)

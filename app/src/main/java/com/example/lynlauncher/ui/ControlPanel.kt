@@ -390,7 +390,7 @@ private fun ControlTile(
             .background(
                 if (active) accent.copy(alpha = 0.24f) else palette.surfaceSecondary.copy(alpha = 0.14f),
             )
-            .combinedClickable(
+            .navCombinedClickable(
                 enabled = enabled,
                 onClickLabel = ControlTiles.label(id),
                 onLongClickLabel = if (id == ControlTiles.VOLUME) "Lower volume" else null,
@@ -531,7 +531,7 @@ fun ControlTilesDialog(
                         .fillMaxWidth()
                         .navFocus(RoundedCornerShape(12.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(onClickLabel = "Add ${ControlTiles.label(id)}") {
+                        .navCombinedClickable(onClickLabel = "Add ${ControlTiles.label(id)}") {
                             chosen = chosen + id
                         }
                         .padding(vertical = 7.dp, horizontal = 4.dp),

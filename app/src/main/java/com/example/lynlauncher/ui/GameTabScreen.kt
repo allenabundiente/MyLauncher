@@ -102,7 +102,7 @@ private val ArcadeGreenInk = Color(0xFF1A2410)
  * shrink, tilt back and fade. The selected app shows its name in a pill under the icon.
  * The last card, ADD MORE GAMES, opens a picker for apps Android does not mark as games.
  * Controller: D-pad or stick moves, A launches, X changes view (GAMES/ALL), Y toggles favorite,
- * B or BACK goes HOME, L1/R1 change tabs. Touch: swipe the deck, tap a tile to launch it.
+ * B or BACK goes back one page, L1/R1 change tabs. Touch: swipe the deck, tap a tile to launch it.
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -112,7 +112,7 @@ fun GameTabScreen(
     keyMappings: KeyMappings = KeyMappings.DEFAULT,
     onSearch: () -> Unit = {},
     onLaunchApp: (AppEntry) -> Unit,
-    onGoHome: () -> Unit,
+    onBack: () -> Unit,
     onSelectTab: (LynTab) -> Unit,
     onSetGame: (AppEntry, Boolean) -> Unit = { _, _ -> },
     onSetFavorite: (AppEntry, Boolean) -> Unit = { _, _ -> },
@@ -273,7 +273,7 @@ fun GameTabScreen(
                             if (repeat == 0) {
                                 lastInput = "PAD: BACK"
                                 feedback?.dockTap()
-                                onGoHome()
+                                onBack()
                             }
                             true
                         }
@@ -620,7 +620,7 @@ private fun ArcadeTile(
                         contentDescription = app.label
                         this.selected = selected
                     }
-                    .combinedClickable(
+                    .navCombinedClickable(
                         onClickLabel = "Launch ${app.label}",
                         onLongClickLabel = "App actions",
                         onLongClick = onLongClick,
@@ -653,7 +653,7 @@ private fun ArcadeTile(
                         .clip(CircleShape)
                         .background(ArcadeGreen)
                         .semantics { contentDescription = if (app.favorite) "Favorite" else "Not favorite" }
-                        .clickable(onClickLabel = "Toggle favorite") { onToggleFavorite() },
+                        .navClickable(onClickLabel = "Toggle favorite") { onToggleFavorite() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -745,7 +745,7 @@ private fun ArcadeAddTile(
                         contentDescription = "Add more games"
                         this.selected = selected
                     }
-                    .clickable(onClickLabel = "Add more games") { onClick() },
+                    .navClickable(onClickLabel = "Add more games") { onClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -892,7 +892,7 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.2f))
             .semantics { this.selected = selected }
-            .clickable(onClickLabel = "Show $label") { onClick() }
+            .navClickable(onClickLabel = "Show $label") { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(
@@ -951,7 +951,7 @@ private fun AddGamesDialog(
                         .clip(CircleShape)
                         .background(palette.surfaceSecondary.copy(alpha = 0.22f))
                         .semantics { contentDescription = "Close" }
-                        .clickable(onClickLabel = "Close") { onDismiss() },
+                        .navClickable(onClickLabel = "Close") { onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     CloseGlyph(tint = palette.textOnDark, iconSize = 13.dp)
@@ -993,7 +993,7 @@ private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = "Add ${app.label} to games") { onAdd() }
+            .navClickable(onClickLabel = "Add ${app.label} to games") { onAdd() }
             .padding(horizontal = 6.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -2,6 +2,8 @@ package com.example.lynlauncher.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -85,6 +88,107 @@ class ControllerBridge {
 val LocalControllerBridge = staticCompositionLocalOf { ControllerBridge() }
 
 /**
+ * Turns SELECT into a center-key click on the focused control.
+ * Returns true when the focused control consumed it. When it returns false, the caller lets
+ * the original mapped key pass through, so controls that handle SELECT themselves still work.
+ */
+internal fun dispatchCenterClick(view: android.view.View): Boolean {
+    val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+    val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+    val handled = view.dispatchKeyEvent(down)
+    view.dispatchKeyEvent(up)
+    return handled
+}
+
+/**
+ * Runs [onConfirm] when the focused item gets SELECT: the mapped key, or a native
+ * D-pad center / enter key. Press and release are consumed, so a clickable under this
+ * modifier never fires a second time.
+ */
+@Composable
+fun Modifier.navConfirm(enabled: Boolean = true, onConfirm: () -> Unit): Modifier {
+    val mappings = LocalKeyMappings.current
+    if (!enabled) return this
+    return this.onPreviewKeyEvent { event ->
+        val native = event.nativeKeyEvent
+        val code = native.keyCode
+        val action = mappings.actionFor(code)
+        val isCenter = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+            code == android.view.KeyEvent.KEYCODE_ENTER ||
+            code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (action == ControlActions.CONFIRM || isCenter) {
+            if (event.type == KeyEventType.KeyDown && native.repeatCount == 0) onConfirm()
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/** Clickable that also reacts to SELECT everywhere: dock pages, cards, chips, rows and dialogs. */
+@Composable
+fun Modifier.navClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier = this
+    .navConfirm(enabled = enabled, onConfirm = onClick)
+    .clickable(enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick)
+
+/** Combined clickable with the same universal SELECT support. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.navCombinedClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+): Modifier = this
+    .navConfirm(enabled = enabled, onConfirm = onClick)
+    .combinedClickable(
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onLongClickLabel = onLongClickLabel,
+        onLongClick = onLongClick,
+        onDoubleClick = onDoubleClick,
+        onClick = onClick,
+    )
+
+/**
+ * Makes a slider reachable with the controller. Left and right on the D-pad change the value.
+ */
+@Composable
+fun Modifier.navSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+): Modifier {
+    val mappings = LocalKeyMappings.current
+    return this
+        .focusable()
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val native = event.nativeKeyEvent
+            val code = native.keyCode
+            val action = mappings.actionFor(code)
+            val left = action == ControlActions.MOVE_LEFT || code == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+            val right = action == ControlActions.MOVE_RIGHT || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            if (!left && !right) return@onPreviewKeyEvent false
+            val span = range.endInclusive - range.start
+            if (span <= 0f) return@onPreviewKeyEvent true
+            val step = span / 20f
+            val next = (value + if (right) step else -step).coerceIn(range.start, range.endInclusive)
+            if (next != value) onValueChange(next)
+            true
+        }
+}
+
+/**
  * Visible focus highlight for controller and keyboard focus.
  * The chain shape stays the same when focus changes, so the focus target never resets.
  * A focused item scrolls into view inside a scrollable section or dialog.
@@ -144,13 +248,7 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
                     ) {
                         return@onPreviewKeyEvent false
                     }
-                    view.dispatchKeyEvent(
-                        android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_CENTER),
-                    )
-                    view.dispatchKeyEvent(
-                        android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER),
-                    )
-                    true
+                    dispatchCenterClick(view)
                 }
                 ControlActions.MOVE_UP, ControlActions.MOVE_DOWN,
                 ControlActions.MOVE_LEFT, ControlActions.MOVE_RIGHT -> {

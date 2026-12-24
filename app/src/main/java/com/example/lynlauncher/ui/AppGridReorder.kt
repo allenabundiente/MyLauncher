@@ -159,20 +159,8 @@ fun Modifier.appGridItemGestures(
 ): Modifier {
     val indication = LocalIndication.current
     return this
-        // Focus target for controller and keyboard navigation. Center or enter opens the app.
-        .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            val code = event.nativeKeyEvent.keyCode
-            if (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
-                code == android.view.KeyEvent.KEYCODE_ENTER ||
-                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
-            ) {
-                if (event.nativeKeyEvent.repeatCount == 0) onTap()
-                true
-            } else {
-                false
-            }
-        }
+        // Focus target for controller and keyboard navigation. SELECT, center or enter opens the app.
+        .navConfirm(onConfirm = onTap)
         .focusable(interactionSource = interactionSource)
         .indication(interactionSource, indication)
         .pointerInput(appKey, canReorder) {

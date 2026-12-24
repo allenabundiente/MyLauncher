@@ -172,7 +172,7 @@ private fun WaveChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 contentDescription = label
                 this.selected = selected
             }
-            .clickable(onClickLabel = label) { onClick() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -233,6 +233,10 @@ private fun WaveSlider(
         modifier = Modifier
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(12.dp))
+            .navSlider(local, range) { next ->
+                local = next
+                onCommit(next)
+            }
             .semantics { contentDescription = label },
     )
 }
@@ -253,7 +257,7 @@ internal fun MediaPill(
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (enabled) bg else bg.copy(alpha = 0.25f))
-            .clickable(enabled = enabled, onClickLabel = label) { onClick() }
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -295,7 +299,7 @@ internal fun LynToggleSwitch(
             .background(track)
             .then(
                 if (onCheckedChange != null) {
-                    Modifier.clickable(enabled = enabled, onClickLabel = if (checked) "Turn off" else "Turn on") {
+                    Modifier.navClickable(enabled = enabled, onClickLabel = if (checked) "Turn off" else "Turn on") {
                         onCheckedChange(!checked)
                     }
                 } else {

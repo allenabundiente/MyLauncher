@@ -88,6 +88,7 @@ fun LynTopBar(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .navFocus(RoundedCornerShape(999.dp))
                 .clip(RoundedCornerShape(999.dp))
                 .clickable(onClickLabel = "Open app search") {
                     feedback?.dockTap()

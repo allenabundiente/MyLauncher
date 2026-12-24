@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +75,7 @@ import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.LynPalette
+import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -131,22 +133,24 @@ fun bentoCardText(card: BentoCard, fill: Color): Color {
 
 /** Tap and long press for view mode. Edit mode leaves gestures to the grid frame. */
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun Modifier.bentoCardClicks(
     editMode: Boolean,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ): Modifier {
     if (editMode) return this
+    val focused = navFocus(RoundedCornerShape(bentoCardRadius()))
     return if (onLongClick != null) {
-        combinedClickable(
+        focused.combinedClickable(
             onClick = { onClick?.invoke() },
             onLongClickLabel = "Edit layout",
             onLongClick = onLongClick,
         )
     } else if (onClick != null) {
-        clickable(onClick = onClick)
+        focused.clickable(onClick = onClick)
     } else {
-        this
+        focused.focusable()
     }
 }
 
@@ -1545,7 +1549,7 @@ fun BentoNotesCard(
     val text = bentoCardText(card, fill)
     val accent = LocalLynCardOverrides.current["notes_widget"]?.accent ?: palette.accentAmber
     val clean = LocalLynClean.current
-    val note = card.text
+    val doc = remember(card.text, card.note) { NoteDocs.fromCard(card.text, card.note) }
 
     BoxWithConstraints(
         modifier = modifier.bentoCardClicks(editMode, onClick = onOpen, onLongClick = onLongPress),
@@ -1582,7 +1586,7 @@ fun BentoNotesCard(
                     )
                 }
             }
-            if (note.isNullOrBlank()) {
+            if (doc.isEmpty) {
                 if (!clean.hideControllerHelp) {
                     Text(
                         text = "TAP TO WRITE A NOTE",
@@ -1595,13 +1599,14 @@ fun BentoNotesCard(
                     )
                 }
             } else {
-                Text(
-                    text = note,
-                    color = text,
-                    fontSize = if (maxW >= 200.dp) 12.sp else 11.sp,
-                    lineHeight = 15.sp,
-                    maxLines = lineCount,
-                    overflow = TextOverflow.Ellipsis,
+                NotePreview(
+                    doc = doc,
+                    fallbackColor = text,
+                    accent = accent,
+                    lineBudget = lineCount,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
                 )
             }
         }

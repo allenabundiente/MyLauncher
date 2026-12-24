@@ -71,6 +71,7 @@ fun AppActionDialog(
     onRename: (String?) -> Unit,
     onHide: () -> Unit,
     onPin: () -> Boolean,
+    onFavorite: (() -> Unit)? = null,
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
@@ -84,6 +85,7 @@ fun AppActionDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(16.dp),
         ) {
@@ -161,6 +163,13 @@ fun AppActionDialog(
                 ActionRow("PIN TO HOME", "Add an app shortcut card to the HOME grid", palette.accentCoral) {
                     val ok = onPin()
                     if (!ok) error = "COULD NOT PIN. THE HOME GRID HAS NO FREE SPACE."
+                }
+                if (onFavorite != null) {
+                    ActionRow(
+                        if (app.favorite) "REMOVE FAVORITE" else "ADD FAVORITE",
+                        "Mark this app as a favorite in GAME mode",
+                        palette.accentAmber,
+                    ) { onFavorite() }
                 }
                 ActionRow("HIDE APP", "Hide it from APPS, folders, GAME and HOME shortcuts", palette.accentRose) {
                     onHide()
@@ -254,6 +263,7 @@ private fun ActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClickLabel = title) { onClick() }
             .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -305,6 +315,7 @@ private fun ActionChip(
 ) {
     Box(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClickLabel = label) { onClick() }

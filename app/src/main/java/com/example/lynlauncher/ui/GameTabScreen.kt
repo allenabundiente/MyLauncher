@@ -81,6 +81,8 @@ import androidx.compose.ui.zIndex
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.KeyMappings
 import com.example.lynlauncher.plugin.LynGameIntro
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -107,6 +109,8 @@ private val ArcadeGreenInk = Color(0xFF1A2410)
 fun GameTabScreen(
     apps: List<AppEntry>,
     intro: LynGameIntro = LynGameIntro(),
+    keyMappings: KeyMappings = KeyMappings.DEFAULT,
+    onSearch: () -> Unit = {},
     onLaunchApp: (AppEntry) -> Unit,
     onGoHome: () -> Unit,
     onSelectTab: (LynTab) -> Unit,
@@ -247,54 +251,69 @@ fun GameTabScreen(
                     }
                     val code = event.nativeKeyEvent.keyCode
                     val repeat = event.nativeKeyEvent.repeatCount
-                    when (code) {
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> {
+                    val action = keyMappings.actionFor(code)
+                    when {
+                        action == ControlActions.MOVE_LEFT || action == ControlActions.MOVE_UP ||
+                            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP -> {
                             moveSelection(-1); lastInput = "PAD: D-PAD"; true
                         }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        action == ControlActions.MOVE_RIGHT || action == ControlActions.MOVE_DOWN ||
+                            code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
                             moveSelection(1); lastInput = "PAD: D-PAD"; true
                         }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-                        KeyEvent.KEYCODE_BUTTON_A -> {
+                        action == ControlActions.CONFIRM || code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                            code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                             if (repeat == 0) {
-                                lastInput = "PAD: A / OK"
+                                lastInput = "PAD: SELECT"
                                 launchAt(safeIndex)
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> {
+                        action == ControlActions.BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK -> {
                             if (repeat == 0) {
-                                lastInput = if (code == KeyEvent.KEYCODE_BACK) "PAD: BACK" else "PAD: B"
+                                lastInput = "PAD: BACK"
                                 feedback?.dockTap()
                                 onGoHome()
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_L1 -> {
+                        action == ControlActions.CONTEXT -> {
                             if (repeat == 0) {
-                                lastInput = "PAD: L1"
+                                val app = listed.getOrNull(safeIndex)
+                                if (app != null) {
+                                    lastInput = "PAD: CONTEXT"
+                                    onAppLongPress(app)
+                                } else if (showAddCard && safeIndex == listed.size) {
+                                    addDialog = true
+                                }
+                            }
+                            true
+                        }
+                        action == ControlActions.SEARCH -> {
+                            if (repeat == 0) {
+                                lastInput = "PAD: SEARCH"
+                                onSearch()
+                            }
+                            true
+                        }
+                        action == ControlActions.PREV_PAGE -> {
+                            if (repeat == 0) {
+                                lastInput = "PAD: PREV"
                                 cycleTab(-1)
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START -> {
+                        action == ControlActions.NEXT_PAGE -> {
                             if (repeat == 0) {
-                                lastInput = if (code == KeyEvent.KEYCODE_BUTTON_START) "PAD: START" else "PAD: R1"
+                                lastInput = "PAD: NEXT"
                                 cycleTab(1)
                             }
                             true
                         }
-                        KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                        action == ControlActions.SETTINGS -> {
                             if (repeat == 0) {
-                                lastInput = "PAD: X"
-                                showAll = !showAll
-                            }
-                            true
-                        }
-                        KeyEvent.KEYCODE_BUTTON_Y -> {
-                            if (repeat == 0) {
-                                lastInput = "PAD: Y"
-                                toggleFavoriteAt(safeIndex)
+                                lastInput = "PAD: SETTINGS"
+                                onSelectTab(LynTab.CONFIG)
                             }
                             true
                         }
@@ -869,6 +888,7 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalLynPalette.current
     Box(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.2f))
             .semantics { this.selected = selected }
@@ -898,6 +918,7 @@ private fun AddGamesDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(16.dp),
         ) {
@@ -926,6 +947,7 @@ private fun AddGamesDialog(
                 Box(
                     modifier = Modifier
                         .size(30.dp)
+                        .navFocus(CircleShape)
                         .clip(CircleShape)
                         .background(palette.surfaceSecondary.copy(alpha = 0.22f))
                         .semantics { contentDescription = "Close" }
@@ -969,6 +991,7 @@ private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClickLabel = "Add ${app.label} to games") { onAdd() }
             .padding(horizontal = 6.dp, vertical = 7.dp),

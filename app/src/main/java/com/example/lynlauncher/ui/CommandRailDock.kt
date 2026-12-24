@@ -52,6 +52,7 @@ fun CommandRailDock(
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (isSelected) palette.accentCoral else Color.Transparent)
                     .semantics {
@@ -101,6 +102,7 @@ fun SplitPillDock(
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp)
+                    .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (isSelected) palette.accentCoral else Color.Transparent)
                     .semantics {

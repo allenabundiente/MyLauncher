@@ -367,6 +367,7 @@ private fun CoverCard(
     Column(
         modifier = modifier
             .glass(fill, shape, elevation = 14.dp)
+            .navFocus(shape)
             .semantics { contentDescription = "Media card: ${session.title}" }
             .clickable(
                 onClickLabel = if (showArt) "Play or pause ${session.title}" else "Select ${session.title}",
@@ -650,6 +651,7 @@ private fun IconTransport(
     Box(
         modifier = modifier
             .height(42.dp)
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }

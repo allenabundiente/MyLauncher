@@ -3,6 +3,10 @@
 
     <!-- Tactile ticks on dock and folder taps. No INTERNET permission by design. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Control panel: read Wi-Fi state (normal permission). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Control panel: Do Not Disturb direct toggle, granted by the user in system settings. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <!-- Android 11+ package visibility, needed to list launchable apps. -->
     <queries>

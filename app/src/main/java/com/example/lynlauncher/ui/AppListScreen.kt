@@ -42,7 +42,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -128,6 +131,22 @@ fun AppListScreen(
     val dragState = remember { AppGridDragState() }
     val latestApps = rememberUpdatedState(apps)
     val latestOnAppLongPress = rememberUpdatedState(onAppLongPress)
+    val bridge = LocalControllerBridge.current
+    var focusedApp by remember { mutableStateOf<AppEntry?>(null) }
+    SideEffect {
+        bridge.contextHandler = context@{
+            val target = focusedApp
+            if (target != null) {
+                latestOnAppLongPress.value(target)
+                true
+            } else {
+                false
+            }
+        }
+    }
+    DisposableEffect(bridge) {
+        onDispose { bridge.contextHandler = null }
+    }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
     val reorderEnabled = query.isBlank()
     val latestReorderEnabled = rememberUpdatedState(reorderEnabled)
@@ -297,6 +316,7 @@ fun AppListScreen(
                         .weight(1f),
                     onLaunch = viewModel::launch,
                     onLongPress = { latestOnAppLongPress.value(it) },
+                    onFocus = { focusedApp = it },
                 )
 
                 AppIndexLayouts.CAROUSEL -> CarouselApps(
@@ -308,6 +328,7 @@ fun AppListScreen(
                         .weight(1f),
                     onLaunch = viewModel::launch,
                     onLongPress = { latestOnAppLongPress.value(it) },
+                    onFocus = { focusedApp = it },
                 )
 
                 else -> Box(
@@ -338,6 +359,7 @@ fun AppListScreen(
                                 app = app,
                                 titlesOnly = titlesOnly,
                                 accent = tileAccent(index, palette.accentCoral, palette.accentAmber, palette.accentRose),
+                                onFocused = { focusedApp = app },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(
@@ -436,6 +458,7 @@ private fun WaterfallApps(
     modifier: Modifier = Modifier,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onFocus: (AppEntry) -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val heights = listOf(138.dp, 112.dp, 164.dp, 126.dp, 150.dp, 118.dp)
@@ -458,6 +481,7 @@ private fun WaterfallApps(
                 accent = tileAccent(index, palette.accentCoral, palette.accentAmber, palette.accentRose),
                 tileHeight = heights[index % heights.size],
                 index = index,
+                onFocused = { onFocus(app) },
                 modifier = Modifier.fillMaxWidth(),
                 gestureModifier = Modifier.appGridItemGestures(
                     appKey = appKey(app),
@@ -484,6 +508,7 @@ private fun CarouselApps(
     modifier: Modifier = Modifier,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onFocus: (AppEntry) -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
@@ -538,6 +563,8 @@ private fun CarouselApps(
                     selected = isCentered,
                     showControllerPrompt = isCentered && prompts.lastInput != ControllerPromptInput.TOUCH,
                     modifier = Modifier
+                        .navFocus(RoundedCornerShape(28.dp))
+                        .onFocusChanged { if (it.isFocused) onFocus(app) }
                         .width(cardWidth)
                         .height(286.dp)
                         .graphicsLayer {
@@ -844,6 +871,7 @@ private fun AppTile(
     gestureModifier: Modifier = Modifier,
     tileHeight: Dp? = null,
     index: Int = 0,
+    onFocused: () -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val clean = LocalLynClean.current
@@ -854,6 +882,8 @@ private fun AppTile(
         Column(
             modifier = modifier
                 .then(heightModifier)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .navFocus(shape)
                 .heightIn(min = if (tileHeight == null) 112.dp else 0.dp)
                 .clip(shape)
                 .background(
@@ -898,6 +928,8 @@ private fun AppTile(
     Column(
         modifier = modifier
             .then(heightModifier)
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .navFocus(RoundedCornerShape(22.dp))
             .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = elevation)
             .then(gestureModifier)
             .padding(horizontal = 8.dp, vertical = 14.dp),

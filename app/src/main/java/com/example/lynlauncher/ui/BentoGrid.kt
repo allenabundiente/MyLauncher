@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -25,12 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +49,7 @@ import androidx.compose.ui.zIndex
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 import kotlin.math.roundToInt
@@ -68,6 +74,7 @@ fun BentoGrid(
     modifier: Modifier = Modifier,
     optionsLabel: (BentoCard) -> String? = { null },
     onOptions: ((BentoCard) -> Unit)? = null,
+    onCardFocus: (String?) -> Unit = {},
     content: @Composable (BentoCard) -> Unit,
 ) {
     val palette = LocalLynPalette.current
@@ -81,6 +88,9 @@ fun BentoGrid(
     val currentOnResize by rememberUpdatedState(onResize)
     val currentOnRemove by rememberUpdatedState(onRemove)
     val currentOnOptions by rememberUpdatedState(onOptions)
+    val currentOnFocus by rememberUpdatedState(onCardFocus)
+    val mappings = LocalKeyMappings.current
+    val bridge = LocalControllerBridge.current
 
     var dragCardId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -146,13 +156,67 @@ fun BentoGrid(
                 val x = cellW * card.col + gap * card.col
                 val y = rowH * card.row + gap * card.row
                 val selected = editMode && selectedId == card.id
-                val shape = RoundedCornerShape(geometry.cardRadiusDp.coerceIn(0f, 40f).dp)
+                val radius = (card.cornerRadiusDp ?: geometry.cardRadiusDp).coerceIn(0f, 40f)
+                val shape = RoundedCornerShape(radius.dp)
                 val fill = bentoCardFill(card)
 
                 val editGestures = if (!editMode) {
                     Modifier
                 } else {
                     Modifier
+                        .navFocus(shape)
+                        .onFocusChanged { state ->
+                            if (state.isFocused) currentOnFocus(card.id)
+                            else if (state.hasFocus) currentOnFocus(card.id)
+                        }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val repeat = event.nativeKeyEvent.repeatCount
+                            when (mappings.actionFor(event.nativeKeyEvent.keyCode)) {
+                                ControlActions.MOVE_LEFT -> {
+                                    currentOnMove(card.id, card.col - 1, card.row); true
+                                }
+                                ControlActions.MOVE_RIGHT -> {
+                                    currentOnMove(card.id, card.col + 1, card.row); true
+                                }
+                                ControlActions.MOVE_UP -> {
+                                    currentOnMove(card.id, card.col, card.row - 1); true
+                                }
+                                ControlActions.MOVE_DOWN -> {
+                                    currentOnMove(card.id, card.col, card.row + 1); true
+                                }
+                                ControlActions.CONFIRM -> {
+                                    if (repeat == 0) currentOnSelect(card.id)
+                                    true
+                                }
+                                ControlActions.CONTEXT -> {
+                                    if (repeat == 0) currentOnOptions?.invoke(card)
+                                    true
+                                }
+                                ControlActions.PREV_PAGE -> {
+                                    if (repeat == 0) currentOnResize(card.id, card.colSpan - 1, card.rowSpan)
+                                    true
+                                }
+                                ControlActions.NEXT_PAGE -> {
+                                    if (repeat == 0) currentOnResize(card.id, card.colSpan + 1, card.rowSpan)
+                                    true
+                                }
+                                else -> {
+                                    when (event.nativeKeyEvent.keyCode) {
+                                        android.view.KeyEvent.KEYCODE_BUTTON_L2 -> {
+                                            if (repeat == 0) currentOnResize(card.id, card.colSpan, card.rowSpan - 1)
+                                            true
+                                        }
+                                        android.view.KeyEvent.KEYCODE_BUTTON_R2 -> {
+                                            if (repeat == 0) currentOnResize(card.id, card.colSpan, card.rowSpan + 1)
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                            }
+                        }
+                        .focusable()
                         .pointerInput(card.id, editMode) {
                             detectTapGestures(onTap = { currentOnSelect(card.id) })
                         }
@@ -211,7 +275,14 @@ fun BentoGrid(
                                 scaleY = 1.03f
                             }
                         }
-                        .glass(fill, shape, elevation = if (isDragging) 20.dp else 8.dp)
+                        .onFocusChanged { state -> if (state.hasFocus) currentOnFocus(card.id) }
+                        .glass(
+                            fill = fill,
+                            shape = shape,
+                            elevation = if (isDragging) 20.dp else 8.dp,
+                            showBorder = card.borderEnabled,
+                            borderOpacity = card.borderOpacity,
+                        )
                         .then(editGestures),
                 ) {
                     content(card)

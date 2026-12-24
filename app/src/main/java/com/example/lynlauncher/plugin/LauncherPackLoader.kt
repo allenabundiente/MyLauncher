@@ -454,7 +454,6 @@ class LauncherPackLoader(private val context: Context) {
                 val pkg = pkgArr.optString(j).trim()
                 if (pkg.length <= 128 && PACKAGE_NAME.matches(pkg) && pkg !in packages) packages.add(pkg)
             }
-            if (packages.isEmpty()) continue
             folders.add(FolderSpec(id = id, title = title.ifBlank { "FOLDER" }, accentKey = accent, packages = packages))
         }
         return folders.takeIf { it.isNotEmpty() }
@@ -472,7 +471,6 @@ class LauncherPackLoader(private val context: Context) {
             val accent = folder.accentKey.lowercase().takeIf { it in ACCENTS } ?: "coral"
             val packages = folder.packages.map { it.trim() }.filter { it.length <= 128 && PACKAGE_NAME.matches(it) }
                 .distinct().take(MAX_FOLDER_APPS)
-            if (packages.isEmpty()) continue
             clean.add(FolderSpec(id = id, title = title.ifBlank { "FOLDER" }, accentKey = accent, packages = packages))
         }
         return clean.takeIf { it.isNotEmpty() }

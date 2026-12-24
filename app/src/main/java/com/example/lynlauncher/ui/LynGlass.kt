@@ -101,6 +101,8 @@ fun Modifier.glass(
     blur: Boolean = true,
     opacityScale: Float = 1f,
     blurScale: Float = 1f,
+    showBorder: Boolean = true,
+    borderOpacity: Float = 1f,
 ): Modifier {
     val geometry = LocalLynGeometry.current
     val effects = LocalLynEffects.current
@@ -132,8 +134,10 @@ fun Modifier.glass(
         result = result.background(body)
     }
     result = result.glassOptics(shape, refraction = effects.refraction)
-    if (borderWidth > 0.dp) {
-        result = result.border(borderWidth, glassBorder(fill), shape)
+    val borderAlpha = borderOpacity.coerceIn(0f, 1f)
+    if (showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
+        val edge = glassBorder(fill)
+        result = result.border(borderWidth, edge.copy(alpha = edge.alpha * borderAlpha), shape)
     }
     return result
 }

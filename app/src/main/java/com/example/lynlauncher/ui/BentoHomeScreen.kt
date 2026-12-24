@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,17 +30,22 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -51,17 +60,21 @@ import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.HomeOrientations
+import com.example.lynlauncher.plugin.HomePage
+import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 
 /**
- * HOME tab: an editable snap-to-grid bento board.
- * Phone gets 4 columns, tablet gets 8 (portrait) or 12 (landscape).
- * Long press a card or empty grid to edit: drag cards, use the corner handle to resize,
- * add cards, remove cards and reset the layout. Each screen class and orientation has its own layout.
+ * HOME tab: editable bento pages.
+ * Pages can be added, deleted, reordered and switched by swipe (horizontal or vertical from CONFIG),
+ * the page bar, LB/RB or the PAGES manager. Each page keeps its own cards, so apps, folder cards
+ * and widgets stay on their page. Long press a card or the grid to edit: drag, resize, add, remove.
  */
 @Composable
 fun BentoHomeScreen(
@@ -71,7 +84,9 @@ fun BentoHomeScreen(
     artPath: String?,
     artVersion: Int,
     heroArts: Map<String, String>,
-    bentoLayouts: Map<String, List<BentoCard>>,
+    homePages: Map<String, List<HomePage>>,
+    pageIndices: Map<String, Int>,
+    homeOrientation: String,
     variant: String,
     viewModel: LauncherViewModel,
     onPrev: () -> Unit,
@@ -87,208 +102,363 @@ fun BentoHomeScreen(
     val palette = LocalLynPalette.current
     val clean = LocalLynClean.current
     val feedback = LocalLynFeedback.current
+    val bridge = LocalControllerBridge.current
 
     var editMode by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedCardId by remember { mutableStateOf<String?>(null) }
     var showAddCard by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<FolderSpec?>(null) }
     var styleCard by remember { mutableStateOf<BentoCard?>(null) }
     var noteCard by remember { mutableStateOf<BentoCard?>(null) }
+    var lookCard by remember { mutableStateOf<BentoCard?>(null) }
+    var controlsCard by remember { mutableStateOf<BentoCard?>(null) }
+    var optionsCard by remember { mutableStateOf<BentoCard?>(null) }
+    var pageManager by remember { mutableStateOf(false) }
+    var deletePageTarget by remember { mutableStateOf<Pair<Int, HomePage>?>(null) }
 
-    // Back leaves edit mode before the shell's HOME handler runs.
     BackHandler(enabled = editMode) {
         editMode = false
         selectedId = null
     }
 
     val folderById = remember(folders) { folders.associateBy { it.id } }
+    val pages = remember(homePages, variant, folders) {
+        homePages[variant]?.takeIf { it.isNotEmpty() } ?: BentoPages.defaultPages(variant, folders)
+    }
+    val currentIndex = (pageIndices[variant] ?: 0).coerceIn(0, pages.lastIndex)
+    val cards = pages[currentIndex].cards
+    val vertical = HomeOrientations.clean(homeOrientation) == HomeOrientations.VERTICAL
+
+    // Controller BACK and CONTEXT follow the topmost dialog or edit mode on HOME.
+    SideEffect {
+        bridge.editing = editMode
+        bridge.editMove = move@ { dx, dy ->
+            val id = selectedId ?: focusedCardId ?: return@move false
+            val card = cards.firstOrNull { it.id == id } ?: return@move false
+            viewModel.moveBentoCard(variant, id, card.col + dx, card.row + dy)
+            true
+        }
+        bridge.editResize = size@ { dw, dh ->
+            val id = selectedId ?: focusedCardId ?: return@size false
+            val card = cards.firstOrNull { it.id == id } ?: return@size false
+            viewModel.resizeBentoCard(variant, id, card.colSpan + dw, card.rowSpan + dh)
+            true
+        }
+        bridge.backHandler = back@{
+            when {
+                deletePageTarget != null -> { deletePageTarget = null; true }
+                showAddCard -> { showAddCard = false; true }
+                styleCard != null -> { styleCard = null; true }
+                noteCard != null -> { noteCard = null; true }
+                lookCard != null -> { lookCard = null; true }
+                controlsCard != null -> { controlsCard = null; true }
+                optionsCard != null -> { optionsCard = null; true }
+                pageManager -> { pageManager = false; true }
+                openFolder != null -> { openFolder = null; true }
+                editMode -> { editMode = false; selectedId = null; true }
+                else -> false
+            }
+        }
+        bridge.contextHandler = context@{
+            if (showAddCard || styleCard != null || noteCard != null || lookCard != null ||
+                controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null ||
+                openFolder != null
+            ) {
+                return@context false
+            }
+            val targetId = selectedId ?: focusedCardId
+            val card = targetId?.let { id -> cards.firstOrNull { it.id == id } }
+            if (card != null) {
+                optionsCard = card
+                true
+            } else if (!editMode) {
+                // No card focused: CONTEXT opens edit mode so a page or new widgets can be added.
+                editMode = true
+                selectedId = null
+                true
+            } else {
+                false
+            }
+        }
+    }
+    DisposableEffect(bridge) {
+        onDispose {
+            bridge.backHandler = null
+            bridge.contextHandler = null
+            bridge.editMove = null
+            bridge.editResize = null
+            bridge.editing = false
+        }
+    }
+
+    val pagerState = rememberPagerState(initialPage = currentIndex, pageCount = { pages.size })
+    LaunchedEffect(pages.size) {
+        if (pagerState.currentPage > pages.lastIndex) {
+            pagerState.scrollToPage(pages.lastIndex.coerceAtLeast(0))
+        }
+    }
+    LaunchedEffect(currentIndex, pages.size) {
+        if (currentIndex in pages.indices && pagerState.currentPage != currentIndex) {
+            runCatching { pagerState.animateScrollToPage(currentIndex) }
+        }
+    }
+    LaunchedEffect(pagerState, variant, pages, currentIndex) {
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }.collect { (settled, scrolling) ->
+            if (!scrolling && settled in pages.indices && settled != currentIndex) {
+                viewModel.setHomePage(variant, settled)
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isTablet = maxWidth >= 600.dp
         val columns = BentoLayouts.columns(variant)
-        val cards = remember(bentoLayouts, variant, folders) {
-            bentoLayouts[variant] ?: BentoLayouts.defaults(variant, folders)
-        }
         val enterEdit: (String) -> Unit = { id ->
             feedback?.dockTap()
             editMode = true
             selectedId = id.ifBlank { null }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isTablet) 18.dp else 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HomeHeader()
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isTablet) 18.dp else 12.dp)
+                    .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HomeHeader()
 
-            if (showWallpaperPrompt && !editMode) {
-                WallpaperPromptCard(
-                    onClick = onPickWallpaper,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                if (showWallpaperPrompt && !editMode) {
+                    WallpaperPromptCard(
+                        onClick = onPickWallpaper,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
-            if (editMode) {
-                EditToolbar(
+                PageBar(
+                    pages = pages,
+                    currentIndex = currentIndex,
+                    onSelect = { index ->
+                        feedback?.dockTap()
+                        viewModel.setHomePage(variant, index)
+                    },
                     onAdd = {
                         feedback?.dockTap()
-                        showAddCard = true
+                        viewModel.addHomePage(variant)
                     },
-                    onReset = {
+                    onManage = {
                         feedback?.dockTap()
-                        viewModel.resetBentoLayout(variant)
-                        selectedId = null
-                    },
-                    onDone = {
-                        editMode = false
-                        selectedId = null
+                        pageManager = true
                     },
                 )
-            }
 
-            BentoGrid(
-                cards = cards,
-                columns = columns,
-                editMode = editMode,
-                selectedId = selectedId,
-                onSelect = { id ->
-                    selectedId = id?.takeIf { wanted -> cards.any { it.id == wanted } }
-                },
-                onEnterEdit = enterEdit,
-                onMove = { id, col, row -> viewModel.moveBentoCard(variant, id, col, row) },
-                onResize = { id, cs, rs -> viewModel.resizeBentoCard(variant, id, cs, rs) },
-                onRemove = { id ->
-                    viewModel.removeBentoCard(variant, id)
-                    selectedId = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                optionsLabel = { card ->
-                    when {
-                        card.type == BentoCardTypes.NOTES -> "TEXT"
-                        BentoCardTypes.hasVariants(card.type) -> "STYLE"
-                        else -> null
-                    }
-                },
-                onOptions = { card ->
-                    if (card.type == BentoCardTypes.NOTES) noteCard = card else styleCard = card
-                },
-            ) { card ->
-                when (card.type) {
-                    BentoCardTypes.MUSIC -> BentoMusicCard(
-                        state = musicState,
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        onPrev = onPrev,
-                        onTogglePlay = onTogglePlay,
-                        onNext = onNext,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.HERO -> {
-                        val heroKey = "$variant:${card.id}"
-                        val heroPath = heroArts[heroKey] ?: artPath
-                        val heroImage = rememberArtBitmap(heroPath, artVersion)
-                        BentoHeroCard(
-                            image = heroImage,
-                            card = card,
-                            editMode = editMode,
-                            selected = selectedId == card.id,
-                            onLongPress = { enterEdit(card.id) },
-                            onPickArt = { onPickArt(heroKey) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    BentoCardTypes.CLOCK -> BentoClockCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.BATTERY -> BentoBatteryCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.STORAGE -> BentoStorageCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.FOLDER -> BentoFolderCard(
-                        folder = card.folderId?.let { folderById[it] },
-                        apps = apps,
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        onOpen = { openFolder = it },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.APP -> BentoAppCard(
-                        card = card,
-                        apps = apps,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        onLaunch = onLaunchApp,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.CALENDAR -> BentoCalendarCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.NOTES -> BentoNotesCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        onOpen = { noteCard = card },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.MEMORY -> BentoMemoryCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    BentoCardTypes.UPTIME -> BentoUptimeCard(
-                        card = card,
-                        editMode = editMode,
-                        onLongPress = { enterEdit(card.id) },
-                        modifier = Modifier.fillMaxSize(),
+                if (editMode) {
+                    EditToolbar(
+                        onAdd = {
+                            feedback?.dockTap()
+                            showAddCard = true
+                        },
+                        onReset = {
+                            feedback?.dockTap()
+                            viewModel.resetBentoLayout(variant)
+                            selectedId = null
+                        },
+                        onDone = {
+                            editMode = false
+                            selectedId = null
+                        },
                     )
                 }
             }
 
-            if (cards.isEmpty()) {
-                Text(
-                    text = "NO CARDS. LONG PRESS THE GRID AND TAP + ADD.",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                )
+            val pageContent: @Composable (Int) -> Unit = { pageIndex ->
+                val page = pages.getOrNull(pageIndex)
+                if (page != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = if (isTablet) 18.dp else 12.dp)
+                            .padding(top = 8.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        BentoGrid(
+                            cards = page.cards,
+                            columns = columns,
+                            editMode = editMode && pageIndex == currentIndex,
+                            selectedId = selectedId,
+                            onSelect = { id ->
+                                selectedId = id?.takeIf { wanted -> page.cards.any { it.id == wanted } }
+                            },
+                            onEnterEdit = enterEdit,
+                            onMove = { id, col, row -> viewModel.moveBentoCard(variant, id, col, row) },
+                            onResize = { id, cs, rs -> viewModel.resizeBentoCard(variant, id, cs, rs) },
+                            onRemove = { id ->
+                                viewModel.removeBentoCard(variant, id)
+                                selectedId = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            optionsLabel = { card ->
+                                when {
+                                    card.type == BentoCardTypes.NOTES -> "NOTE"
+                                    card.type == BentoCardTypes.CONTROL_PANEL -> "TILES"
+                                    BentoCardTypes.hasVariants(card.type) -> "STYLE"
+                                    else -> "LOOK"
+                                }
+                            },
+                            onOptions = { card -> optionsCard = card },
+                            onCardFocus = { id -> focusedCardId = id },
+                        ) { card ->
+                            when (card.type) {
+                                BentoCardTypes.MUSIC -> BentoMusicCard(
+                                    state = musicState,
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    onPrev = onPrev,
+                                    onTogglePlay = onTogglePlay,
+                                    onNext = onNext,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.HERO -> {
+                                    val heroKey = "$variant:${card.id}"
+                                    val heroPath = heroArts[heroKey] ?: artPath
+                                    val heroImage = rememberArtBitmap(heroPath, artVersion)
+                                    BentoHeroCard(
+                                        image = heroImage,
+                                        card = card,
+                                        editMode = editMode,
+                                        selected = selectedId == card.id,
+                                        onLongPress = { enterEdit(card.id) },
+                                        onPickArt = { onPickArt(heroKey) },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                BentoCardTypes.CLOCK -> BentoClockCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.BATTERY -> BentoBatteryCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.STORAGE -> BentoStorageCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.FOLDER -> BentoFolderCard(
+                                    folder = card.folderId?.let { folderById[it] },
+                                    apps = apps,
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    onOpen = { openFolder = it },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.APP -> BentoAppCard(
+                                    card = card,
+                                    apps = apps,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    onLaunch = onLaunchApp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.CALENDAR -> BentoCalendarCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.NOTES -> BentoNotesCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    onOpen = { noteCard = card },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.CONTROL_PANEL -> BentoControlPanelCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.MEMORY -> BentoMemoryCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                BentoCardTypes.UPTIME -> BentoUptimeCard(
+                                    card = card,
+                                    editMode = editMode,
+                                    onLongPress = { enterEdit(card.id) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+
+                        if (page.cards.isEmpty()) {
+                            Text(
+                                text = if (editMode) {
+                                    "EMPTY PAGE. TAP + ADD TO PLACE A WIDGET, APP OR FOLDER HERE."
+                                } else {
+                                    "EMPTY PAGE. LONG PRESS THE GRID TO EDIT AND TAP + ADD."
+                                },
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                            )
+                        }
+
+                        if (!clean.hideControllerHelp) {
+                            Text(
+                                text = if (editMode) {
+                                    "DRAG CARDS TO MOVE. DRAG THE CORNER TO RESIZE. TAP X TO REMOVE. " +
+                                        "PAD: D-PAD MOVES, LB/RB CHANGES WIDTH, LT/RT CHANGES HEIGHT, X OPTIONS."
+                                } else {
+                                    "LONG PRESS A CARD OR THE GRID TO EDIT. SWIPE PAGES OR USE THE PAGE BAR. " +
+                                        "PAD: LB/RB CHANGE PAGE, X OPENS CARD OPTIONS."
+                                },
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.4.sp,
+                                lineHeight = 13.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
 
-            if (!clean.hideControllerHelp) {
-                Text(
-                    text = if (editMode) {
-                        "DRAG CARDS TO MOVE. DRAG THE CORNER TO RESIZE. TAP X TO REMOVE."
-                    } else {
-                        "LONG PRESS A CARD OR THE GRID TO EDIT THE LAYOUT."
-                    },
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.4.sp,
-                    lineHeight = 13.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                )
+            if (vertical) {
+                VerticalPager(
+                    state = pagerState,
+                    userScrollEnabled = !editMode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    key = { index -> pages.getOrNull(index)?.id ?: "page_$index" },
+                ) { index -> pageContent(index) }
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !editMode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    key = { index -> pages.getOrNull(index)?.id ?: "page_$index" },
+                ) { index -> pageContent(index) }
             }
         }
 
@@ -329,31 +499,119 @@ fun BentoHomeScreen(
             )
         }
 
+        optionsCard?.let { card ->
+            CardOptionsDialog(
+                card = card,
+                onDismiss = { optionsCard = null },
+                onLook = { lookCard = card },
+                onStyle = if (BentoCardTypes.hasVariants(card.type)) {
+                    { styleCard = card }
+                } else null,
+                onNote = if (card.type == BentoCardTypes.NOTES) {
+                    { noteCard = card }
+                } else null,
+                onControls = if (card.type == BentoCardTypes.CONTROL_PANEL) {
+                    { controlsCard = card }
+                } else null,
+                onEnterEdit = {
+                    editMode = true
+                    selectedId = card.id
+                },
+                onRemove = {
+                    viewModel.removeBentoCard(variant, card.id)
+                    selectedId = null
+                },
+            )
+        }
+
+        lookCard?.let { card ->
+            WidgetLookDialog(
+                card = card,
+                onDismiss = { lookCard = null },
+                onSave = { borderOn, opacity, radius ->
+                    viewModel.setBentoCardLook(variant, card.id, borderOn, opacity, radius)
+                    lookCard = null
+                },
+            )
+        }
+
+        controlsCard?.let { card ->
+            ControlTilesDialog(
+                card = card,
+                onDismiss = { controlsCard = null },
+                onSave = { tiles ->
+                    viewModel.setBentoCardControls(variant, card.id, tiles)
+                    controlsCard = null
+                },
+            )
+        }
+
         noteCard?.let { card ->
-            NoteDialog(
+            NoteEditorDialog(
                 card = card,
                 onDismiss = { noteCard = null },
-                onSave = { text ->
-                    viewModel.setBentoCardText(variant, card.id, text)
+                onSave = { doc: NoteDoc ->
+                    viewModel.setBentoCardNote(variant, card.id, doc)
                     noteCard = null
                 },
             )
         }
 
+        if (pageManager) {
+            PagesManagerDialog(
+                pages = pages,
+                currentIndex = currentIndex,
+                onDismiss = { pageManager = false },
+                onSelect = { index ->
+                    viewModel.setHomePage(variant, index)
+                    pageManager = false
+                },
+                onAdd = { viewModel.addHomePage(variant) },
+                onMove = { pageId, delta -> viewModel.moveHomePage(variant, pageId, delta) },
+                onDelete = { index, page ->
+                    if (page.cards.isEmpty() && pages.size > 1) {
+                        viewModel.deleteHomePage(variant, page.id)
+                    } else if (pages.size <= 1) {
+                        viewModel.deleteHomePage(variant, page.id)
+                    } else {
+                        deletePageTarget = index to page
+                    }
+                },
+            )
+        }
+
+        deletePageTarget?.let { (index, page) ->
+            ConfirmDeletePageDialog(
+                pageNumber = index + 1,
+                cardCount = page.cards.size,
+                onDismiss = { deletePageTarget = null },
+                onConfirm = {
+                    viewModel.deleteHomePage(variant, page.id)
+                    deletePageTarget = null
+                },
+            )
+        }
+
         openFolder?.let { folder ->
-                            FolderAppsDialog(
-                    folder = folder,
-                    apps = apps,
-                    onDismiss = { openFolder = null },
-                    onLaunch = { app ->
-                        openFolder = null
-                        onLaunchApp(app)
-                    },
-                    onLongPress = { app ->
-                        openFolder = null
-                        onAppLongPress(app)
-                    },
-                )
+            val liveFolder = folderById[folder.id] ?: folder
+            FolderAppsDialog(
+                folder = liveFolder,
+                apps = apps,
+                onDismiss = { openFolder = null },
+                onLaunch = { app ->
+                    openFolder = null
+                    onLaunchApp(app)
+                },
+                onLongPress = { app ->
+                    openFolder = null
+                    onAppLongPress(app)
+                },
+                onSaveApps = { packages ->
+                    viewModel.saveFolders(
+                        folders.map { if (it.id == liveFolder.id) it.copy(packages = packages) else it },
+                    )
+                },
+            )
         }
     }
 }
@@ -439,6 +697,236 @@ private fun WallpaperPromptCard(
     }
 }
 
+/** Page switcher: arrows, numbered chips, add and manage. */
+@Composable
+private fun PageBar(
+    pages: List<HomePage>,
+    currentIndex: Int,
+    onSelect: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onManage: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PageArrow("<", "Previous page", enabled = currentIndex > 0) { onSelect(currentIndex - 1) }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            pages.forEachIndexed { index, page ->
+                val active = index == currentIndex
+                Box(
+                    modifier = Modifier
+                        .navFocus(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.20f))
+                        .semantics {
+                            contentDescription = "Page ${index + 1}, ${page.cards.size} cards"
+                            selected = active
+                        }
+                        .clickable(onClickLabel = "Open page ${index + 1}") { onSelect(index) }
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "${index + 1}" + if (page.cards.isEmpty()) " EMPTY" else "",
+                        color = if (active) palette.bg else palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        PageArrow(">", "Next page", enabled = currentIndex < pages.lastIndex) { onSelect(currentIndex + 1) }
+        EditChip(label = "+ PAGE", bg = palette.accentCoral, fg = palette.bg, onClick = onAdd)
+        EditChip(label = "PAGES", bg = palette.surfaceSecondary.copy(alpha = 0.25f), fg = palette.textOnDark, onClick = onManage)
+    }
+}
+
+@Composable
+private fun PageArrow(glyph: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val palette = LocalLynPalette.current
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .navFocus(CircleShape)
+            .clip(CircleShape)
+            .background(palette.surfaceSecondary.copy(alpha = if (enabled) 0.22f else 0.10f))
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = glyph,
+            color = if (enabled) palette.textOnDark else palette.surfaceSecondary.copy(alpha = 0.5f),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+/** Add, reorder, select and delete pages. Delete asks for a confirmation when cards are on the page. */
+@Composable
+private fun PagesManagerDialog(
+    pages: List<HomePage>,
+    currentIndex: Int,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onMove: (String, Int) -> Unit,
+    onDelete: (Int, HomePage) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "HOME PAGES · ${pages.size}/${BentoPages.MAX_PAGES}",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                CloseChip(onClick = onDismiss)
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                pages.forEachIndexed { index, page ->
+                    val active = index == currentIndex
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (active) palette.accentCoral.copy(alpha = 0.14f) else palette.surfaceSecondary.copy(alpha = 0.10f),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "PAGE ${index + 1} · ${page.cards.size} CARDS" + if (active) " · ACTIVE" else "",
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.6.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DialogChip("OPEN", palette.accentCoral, palette.bg) { onSelect(index) }
+                            DialogChip("UP", palette.surfaceSecondary.copy(alpha = 0.22f), palette.textOnDark) {
+                                onMove(page.id, -1)
+                            }
+                            DialogChip("DOWN", palette.surfaceSecondary.copy(alpha = 0.22f), palette.textOnDark) {
+                                onMove(page.id, 1)
+                            }
+                            DialogChip("X", palette.accentRose.copy(alpha = 0.8f), palette.bg) {
+                                onDelete(index, page)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "EACH PAGE KEEPS ITS OWN APPS, FOLDER CARDS AND WIDGETS. THE LAST PAGE CANNOT BE DELETED. " +
+                    "DELETING A PAGE WITH CARDS ASKS FOR CONFIRMATION.",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                lineHeight = 12.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                DialogChip("+ NEW PAGE", palette.accentCoral, palette.bg, onAdd)
+                DialogChip("DONE", palette.accentAmber, palette.bg, onDismiss)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeletePageDialog(
+    pageNumber: Int,
+    cardCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = "DELETE PAGE $pageNumber?",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 1.1.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "This page has $cardCount cards. Its apps, folder cards, widgets and notes go with it. This cannot be undone.",
+                color = palette.surfaceSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, onDismiss)
+                DialogChip("DELETE", palette.accentRose, palette.bg, onConfirm)
+            }
+        }
+    }
+}
+
 @Composable
 private fun EditToolbar(
     onAdd: () -> Unit,
@@ -479,6 +967,7 @@ private fun EditToolbar(
 private fun EditChip(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClickLabel = label) { onClick() }
@@ -503,6 +992,7 @@ private fun CloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(30.dp)
+            .navFocus(CircleShape)
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = "Close" }
@@ -531,6 +1021,7 @@ private fun AddCardDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(16.dp),
         ) {
@@ -659,7 +1150,8 @@ private fun cardTypeHint(type: String, columns: Int): String = when (type) {
     BentoCardTypes.FOLDER -> "APPS FROM A HOME FOLDER"
     BentoCardTypes.APP -> "ONE TAPPABLE APP ICON"
     BentoCardTypes.CALENDAR -> "MONTH GRID WITH TODAY MARKED"
-    BentoCardTypes.NOTES -> "EXPANDABLE TEXT BOX. TAP TO EDIT."
+    BentoCardTypes.NOTES -> "RICH TEXT, HEADER, STYLES AND CHECKLIST"
+    BentoCardTypes.CONTROL_PANEL -> "WI-FI, TORCH, VOLUME, DND AND MORE TILES"
     BentoCardTypes.MEMORY -> "RAM USED AND FREE SPACE"
     BentoCardTypes.UPTIME -> "TIME SINCE BOOT, WEEK AND DAY OF YEAR"
     else -> "$columns COLUMN GRID"
@@ -689,6 +1181,7 @@ private fun DialogRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClickLabel = title) { onClick() }
             .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -745,6 +1238,7 @@ private fun StyleDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(16.dp),
         ) {
@@ -778,113 +1272,13 @@ private fun StyleDialog(
 }
 
 @Composable
-private fun NoteDialog(
-    card: BentoCard,
-    onDismiss: () -> Unit,
-    onSave: (String?) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    val radius = LocalLynGeometry.current.cardRadiusDp.dp
-    var draft by remember(card.id) { mutableStateOf(card.text.orEmpty()) }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
-                .padding(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "NOTE",
-                    color = palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.1.sp,
-                )
-                CloseButton(onClick = onDismiss)
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 110.dp, max = 220.dp)
-                    .clip(RoundedCornerShape(radius * 0.6f))
-                    .background(palette.surfaceSecondary.copy(alpha = 0.16f))
-                    .padding(12.dp),
-            ) {
-                if (draft.isEmpty()) {
-                    Text(
-                        text = "WRITE YOUR NOTE HERE",
-                        color = palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    )
-                }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { raw ->
-                        draft = raw.filterNot { it.isISOControl() && it != '\n' }
-                            .take(BentoCardTypes.MAX_NOTE_CHARS)
-                    },
-                    textStyle = TextStyle(
-                        color = palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                    ),
-                    cursorBrush = SolidColor(palette.accentAmber),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .semantics { contentDescription = "Note text" },
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "${draft.length} / ${BentoCardTypes.MAX_NOTE_CHARS}",
-                color = palette.surfaceSecondary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
-                lineHeight = 12.sp,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                EditChip(
-                    label = "CLEAR",
-                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                    fg = palette.textOnDark,
-                ) { draft = "" }
-                EditChip(
-                    label = "CANCEL",
-                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                    fg = palette.textOnDark,
-                    onClick = onDismiss,
-                )
-                EditChip(
-                    label = "SAVE",
-                    bg = palette.accentCoral,
-                    fg = palette.bg,
-                ) { onSave(draft) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun FolderAppsDialog(
     folder: FolderSpec,
     apps: List<AppEntry>,
     onDismiss: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onSaveApps: (List<String>) -> Unit,
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
@@ -894,68 +1288,269 @@ private fun FolderAppsDialog(
         folder.packages.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
     }
     val accent = LocalLynCardOverrides.current[folder.id]?.accent ?: palette.accentFor(folder.accentKey)
+    var picking by remember(folder.id) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(accent),
+            if (picking) {
+                FolderAppPicker(
+                    folder = folder,
+                    apps = apps,
+                    onCancel = { picking = false },
+                    onSave = { packages ->
+                        onSaveApps(packages)
+                        picking = false
+                    },
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = folder.title,
-                    color = palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.1.sp,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                CloseButton(onClick = onDismiss)
-            }
-            Spacer(Modifier.height(12.dp))
-            if (installed.isEmpty()) {
-                DialogMessage("NO APPS FROM THIS FOLDER ARE INSTALLED")
             } else {
-                val perRow = 4
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    installed.chunked(perRow).forEach { rowApps ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowApps.forEach { app ->
-                                FolderDialogTile(
-                                    app = app,
-                                    iconShape = iconShape,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        feedback?.mediaButton()
-                                        onLaunch(app)
-                                    },
-                                    onLongClick = { onLongPress(app) },
-                                )
-                            }
-                            repeat(perRow - rowApps.size) {
-                                Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accent),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = folder.title,
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.1.sp,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    DialogChip("ADD APPS", palette.accentCoral, palette.bg) { picking = true }
+                    CloseButton(onClick = onDismiss)
+                }
+                Spacer(Modifier.height(12.dp))
+                if (installed.isEmpty()) {
+                    DialogMessage("NO APPS FROM THIS FOLDER ARE INSTALLED. TAP ADD APPS TO PICK APPS.")
+                } else {
+                    val perRow = 4
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        installed.chunked(perRow).forEach { rowApps ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowApps.forEach { app ->
+                                    FolderDialogTile(
+                                        app = app,
+                                        iconShape = iconShape,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            feedback?.mediaButton()
+                                            onLaunch(app)
+                                        },
+                                        onLongClick = { onLongPress(app) },
+                                    )
+                                }
+                                repeat(perRow - rowApps.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Searchable multi-select app picker for one home folder. Added apps start checked. */
+@Composable
+private fun FolderAppPicker(
+    folder: FolderSpec,
+    apps: List<AppEntry>,
+    onCancel: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    var query by remember(folder.id) { mutableStateOf("") }
+    var selected by remember(folder.id, folder.packages) { mutableStateOf(folder.packages.toSet()) }
+    val installedPackages = remember(apps) { apps.map { it.packageName }.toSet() }
+    // Uninstalled packages stay in the list, so the user can see and uncheck them.
+    val missing = remember(folder.packages, installedPackages) {
+        folder.packages.filter { it !in installedPackages }
+    }
+    val needle = query.trim()
+    val labelByPackage = remember(apps) { apps.associate { it.packageName to it.label } }
+    val rows = remember(apps, missing, query) {
+        val base = apps.map { it.label to it.packageName } +
+            missing.map { pkg -> (pkg + " (NOT INSTALLED)") to pkg }
+        if (needle.isEmpty()) {
+            base
+        } else {
+            base.filter { (label, pkg) ->
+                label.contains(needle, ignoreCase = true) || pkg.contains(needle, ignoreCase = true)
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "ADD APPS · ${selected.size} SELECTED",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp,
+            )
+            CloseButton(onClick = onCancel)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = ">",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "SEARCH APPS",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { raw -> query = raw.filterNot { it.isISOControl() }.take(40) },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = "Search apps for folder" },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Text(
+                    text = "CLEAR",
+                    color = palette.accentCoral,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    modifier = Modifier
+                        .navFocus(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { query = "" }
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (rows.isEmpty()) {
+                DialogMessage("NO APP MATCHES \"${query.trim()}\"")
+            } else {
+                rows.forEach { (label, pkg) ->
+                    val checked = pkg in selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navFocus(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .semantics {
+                                contentDescription = "$label, ${if (checked) "checked" else "not checked"}"
+                                this.selected = checked
+                            }
+                            .clickable(onClickLabel = if (checked) "Remove $label" else "Add $label") {
+                                selected = if (checked) selected - pkg else selected + pkg
+                            }
+                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (checked) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (checked) {
+                                Text(
+                                    text = "X",
+                                    color = palette.bg,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = pkg + if (labelByPackage[pkg] == null) " · NOT INSTALLED" else "",
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, onCancel)
+            DialogChip("SAVE", palette.accentCoral, palette.bg) {
+                val ordered = apps.map { it.packageName }.filter { it in selected } +
+                    missing.filter { it in selected }
+                onSave(ordered)
             }
         }
     }
@@ -975,6 +1570,7 @@ private fun FolderDialogTile(
     val icon = rememberAppIcon(app)
     Column(
         modifier = modifier
+            .navFocus(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 onClickLabel = "Open ${app.label}",

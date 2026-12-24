@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,11 +49,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -69,6 +77,7 @@ import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
+import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.EffectPresets
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GameIntroColors
@@ -77,7 +86,9 @@ import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
+import com.example.lynlauncher.plugin.HomeOrientations
 import com.example.lynlauncher.plugin.IconShapes
+import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.LynEffects
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
@@ -123,6 +134,8 @@ fun ConfigTabScreen(
 
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var keyCapture by remember { mutableStateOf<String?>(null) }
+    var keyNote by remember { mutableStateOf<String?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -284,6 +297,115 @@ fun ConfigTabScreen(
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setShadowScale,
                 )
+            }
+
+            SectionLabel("HOME PAGES")
+
+            ConfigCard {
+                FieldLabel("SCROLL DIRECTION")
+                ChipRow {
+                    HomeOrientations.ALL.forEach { mode ->
+                        PillChip(
+                            label = HomeOrientations.label(mode),
+                            selected = HomeOrientations.clean(state.homeOrientation) == mode,
+                        ) { viewModel.setHomeOrientation(mode) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "HORIZONTAL SWIPES LEFT AND RIGHT. VERTICAL SWIPES UP AND DOWN. " +
+                        "ADD, DELETE, REORDER AND OPEN PAGES FROM THE PAGE BAR ON HOME. " +
+                        "EACH PAGE KEEPS ITS OWN APPS, FOLDER CARDS AND WIDGETS.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+
+            SectionLabel("KEY MAPPING")
+
+            ConfigCard {
+                Text(
+                    text = "TAP AN ACTION, THEN PRESS A CONTROLLER BUTTON OR KEY. " +
+                        "IF THE KEY IS ALREADY USED, THE TWO ACTIONS SWAP KEYS. TOUCH ALWAYS WORKS.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                ControlActions.ALL.forEach { action ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navFocus(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClickLabel = "Map ${ControlActions.label(action)}") {
+                                keyCapture = action
+                            }
+                            .padding(vertical = 7.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = ControlActions.label(action),
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Text(
+                                text = ControlActions.hint(action),
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.sp,
+                                lineHeight = 11.sp,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = state.keyMappings.actionLabel(action),
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.6.sp,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                keyNote?.let { note ->
+                    Text(
+                        text = note,
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillButton(
+                        label = "RESET TO DEFAULTS",
+                        bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                        fg = palette.textOnDark,
+                    ) {
+                        viewModel.resetKeyMappings()
+                        keyNote = "KEY MAPPING RESET TO DEFAULTS"
+                    }
+                }
             }
 
             SectionLabel("GAME INTRO")
@@ -573,6 +695,7 @@ fun ConfigTabScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
                         .clickable { viewModel.setAppIndexShowIcons(!state.design.appIndexShowIcons) }
                         .padding(vertical = 6.dp),
@@ -905,6 +1028,7 @@ fun ConfigTabScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
                         .clickable { viewModel.setHaptics(!state.hapticsEnabled) }
                         .padding(vertical = 6.dp),
@@ -965,6 +1089,18 @@ fun ConfigTabScreen(
             )
         }
 
+        keyCapture?.let { action ->
+            KeyCaptureDialog(
+                action = action,
+                currentLabel = state.keyMappings.actionLabel(action),
+                onDismiss = { keyCapture = null },
+                onCapture = { keyCode ->
+                    keyNote = viewModel.setKeyMapping(action, keyCode)
+                    keyCapture = null
+                },
+            )
+        }
+
         if (confirmReset) {
             ConfirmDialog(
                 title = "RESET TO DEFAULTS?",
@@ -991,6 +1127,7 @@ private fun CleanToggle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .navFocus(RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable { onChange(!checked) }
             .padding(vertical = 6.dp),
@@ -1295,6 +1432,7 @@ private fun IntroColorSwatch(color: Color, selected: Boolean, onClick: () -> Uni
     Box(
         modifier = Modifier
             .size(34.dp)
+            .navFocus(shape)
             .clip(shape)
             .background(color)
             .then(if (selected) Modifier.border(2.dp, palette.textOnDark, shape) else Modifier)
@@ -1322,6 +1460,7 @@ private fun ColorSwatch(color: Color, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(34.dp)
+            .navFocus(CircleShape)
             .clip(CircleShape)
             .background(color)
             .semantics { contentDescription = label }
@@ -1342,6 +1481,7 @@ private fun ComboChip(combo: ThemeCombo, selected: Boolean, onClick: () -> Unit)
     val palette = LocalLynPalette.current
     Row(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = combo.label }
@@ -1702,6 +1842,7 @@ private fun FolderEditorDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(18.dp),
         ) {
@@ -1780,6 +1921,7 @@ private fun FolderEditorDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .navFocus(RoundedCornerShape(12.dp))
                                 .clip(RoundedCornerShape(12.dp))
                                 .semantics { this.selected = checked }
                                 .clickable(onClickLabel = if (checked) "Remove ${app.label}" else "Add ${app.label}") {
@@ -1898,6 +2040,7 @@ private fun ConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
                 .padding(18.dp),
         ) {
@@ -1932,6 +2075,94 @@ private fun ConfirmDialog(
                     bg = palette.accentRose,
                     fg = palette.bg,
                     onClick = onConfirm,
+                )
+            }
+        }
+    }
+}
+
+/** Waits for one controller button or key, assigns it, or cancels. */
+@Composable
+private fun KeyCaptureDialog(
+    action: String,
+    currentLabel: String,
+    onDismiss: () -> Unit,
+    onCapture: (Int) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val focusRequester = remember { FocusRequester() }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val native = event.nativeKeyEvent
+                    if (native.repeatCount > 0) return@onPreviewKeyEvent true
+                    val code = native.keyCode
+                    if (code == android.view.KeyEvent.KEYCODE_ESCAPE) {
+                        onDismiss()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (ControlActions.isAssignable(code)) {
+                        onCapture(code)
+                        return@onPreviewKeyEvent true
+                    }
+                    note = "KEY NOT ALLOWED. PRESS A CONTROLLER BUTTON OR ANOTHER KEY."
+                    true
+                }
+                .focusable()
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = "KEY MAPPING",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 1.1.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "PRESS A BUTTON FOR ${ControlActions.label(action)}",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "CURRENT KEY: $currentLabel",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+            )
+            note?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = message,
+                    color = palette.accentRose,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                PillButton(
+                    label = "CANCEL",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                    fg = palette.textOnDark,
+                    onClick = onDismiss,
                 )
             }
         }
@@ -1998,6 +2229,7 @@ private fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalLynPalette.current
     Box(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics {
@@ -2029,6 +2261,7 @@ private fun PillButton(
 ) {
     Box(
         modifier = Modifier
+            .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (enabled) bg else bg.copy(alpha = 0.2f))
             .clickable(enabled = enabled, onClickLabel = label) { onClick() }
@@ -2108,6 +2341,7 @@ private fun ConfigRow(
         modifier = Modifier
             .fillMaxWidth()
             .glass(palette.surfaceContrast, RoundedCornerShape(radiusDp.dp))
+            .navFocus(RoundedCornerShape(radiusDp.dp))
             .clickable(onClickLabel = title) { onClick() }
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,

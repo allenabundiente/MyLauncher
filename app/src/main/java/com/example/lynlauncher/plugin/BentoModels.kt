@@ -16,6 +16,7 @@ object BentoCardTypes {
     const val NOTES = "notes"
     const val MEMORY = "memory"
     const val UPTIME = "uptime"
+    const val CONTROL_PANEL = "control"
 
     const val DEFAULT_VARIANT = "default"
     const val MUSIC_VINYL = "vinyl"
@@ -23,7 +24,7 @@ object BentoCardTypes {
     const val MUSIC_WAVY = "wavy"
     const val CLOCK_ANALOG = "analog"
 
-    const val MAX_NOTE_CHARS = 600
+    const val MAX_NOTE_CHARS = 1200
 
     val ALL: List<String> = listOf(
         MUSIC,
@@ -37,6 +38,7 @@ object BentoCardTypes {
         NOTES,
         MEMORY,
         UPTIME,
+        CONTROL_PANEL,
     )
 
     fun label(type: String): String = when (type) {
@@ -51,6 +53,7 @@ object BentoCardTypes {
         NOTES -> "TEXT NOTE"
         MEMORY -> "MEMORY"
         UPTIME -> "UPTIME"
+        CONTROL_PANEL -> "CONTROL PANEL"
         else -> type.uppercase()
     }
 
@@ -97,17 +100,18 @@ object BentoCardTypes {
 
     fun minCol(type: String): Int = when (type) {
         APP -> 1
+        CONTROL_PANEL -> 2
         else -> 2
     }
 
     fun minRow(type: String): Int = when (type) {
-        MUSIC, HERO, CALENDAR -> 2
+        MUSIC, HERO, CALENDAR, CONTROL_PANEL -> 2
         else -> 1
     }
 
     fun maxCol(type: String): Int = when (type) {
         MUSIC, HERO, STORAGE, CALENDAR -> 6
-        CLOCK, BATTERY, FOLDER, APP, NOTES, MEMORY, UPTIME -> 4
+        CLOCK, BATTERY, FOLDER, APP, NOTES, MEMORY, UPTIME, CONTROL_PANEL -> 4
         else -> 6
     }
 
@@ -115,7 +119,7 @@ object BentoCardTypes {
         MUSIC -> 4
         HERO -> 6
         FOLDER -> 3
-        CALENDAR, NOTES -> 4
+        CALENDAR, NOTES, CONTROL_PANEL -> 4
         CLOCK, BATTERY, STORAGE, APP, MEMORY, UPTIME -> 2
         else -> 4
     }
@@ -128,7 +132,7 @@ object BentoCardTypes {
             else -> 2
         }
         val wantedH = when (type) {
-            CALENDAR, NOTES -> 2
+            CALENDAR, NOTES, CONTROL_PANEL -> 2
             else -> minRow(type)
         }
         val minW = minCol(type).coerceAtMost(columns)
@@ -139,7 +143,11 @@ object BentoCardTypes {
     }
 }
 
-/** One card on the HOME bento grid, measured in grid cells. */
+/**
+ * One card on the HOME bento grid, measured in grid cells.
+ * [borderEnabled], [borderOpacity] and [cornerRadiusDp] are the saved look of this card only.
+ * [controls] holds the chosen tiles of a CONTROL PANEL card, [note] holds the rich text note.
+ */
 data class BentoCard(
     val id: String,
     val type: String,
@@ -152,6 +160,11 @@ data class BentoCard(
     val activityName: String? = null,
     val variant: String? = null,
     val text: String? = null,
+    val borderEnabled: Boolean = true,
+    val borderOpacity: Float = 1f,
+    val cornerRadiusDp: Float? = null,
+    val controls: String? = null,
+    val note: String? = null,
 )
 
 /**
@@ -278,6 +291,14 @@ object BentoLayouts {
         } else {
             null
         }
+        val radius = card.cornerRadiusDp?.let { if (it.isFinite()) it.coerceIn(0f, 40f) else null }
+        val borderOpacity = if (card.borderOpacity.isFinite()) card.borderOpacity.coerceIn(0f, 1f) else 1f
+        val controls = if (card.type == BentoCardTypes.CONTROL_PANEL) {
+            ControlTiles.encodeList(ControlTiles.decodeList(card.controls)).ifEmpty { null }
+        } else {
+            null
+        }
+        val note = if (card.type == BentoCardTypes.NOTES) cleanNoteJson(card.note) else null
         return card.copy(
             col = col,
             row = row,
@@ -285,6 +306,10 @@ object BentoLayouts {
             rowSpan = rowSpan,
             variant = variant,
             text = text,
+            borderOpacity = borderOpacity,
+            cornerRadiusDp = radius,
+            controls = controls,
+            note = note,
         )
     }
 
@@ -347,25 +372,73 @@ object BentoLayouts {
         return null
     }
 
+    fun encodeCard(card: BentoCard): JSONObject {
+        val obj = JSONObject()
+            .put("id", card.id)
+            .put("type", card.type)
+            .put("col", card.col)
+            .put("row", card.row)
+            .put("colSpan", card.colSpan)
+            .put("rowSpan", card.rowSpan)
+        card.folderId?.let { obj.put("folderId", it) }
+        card.packageName?.let { obj.put("packageName", it) }
+        card.activityName?.let { obj.put("activityName", it) }
+        card.variant?.let { obj.put("variant", it) }
+        card.text?.let { obj.put("text", it) }
+        if (!card.borderEnabled) obj.put("border", false)
+        if (card.borderOpacity != 1f) obj.put("borderOpacity", card.borderOpacity.toDouble())
+        card.cornerRadiusDp?.let { obj.put("cornerRadiusDp", it.toDouble()) }
+        card.controls?.let { obj.put("controls", it) }
+        card.note?.let { obj.put("note", it) }
+        return obj
+    }
+
+    fun decodeCard(obj: JSONObject): BentoCard? {
+        val type = obj.optString("type", "").lowercase()
+        if (type !in BentoCardTypes.ALL) return null
+        val folderId = cleanText(obj.optString("folderId", ""), 64)
+        val packageName = cleanText(obj.optString("packageName", ""), 200)
+        val activityName = cleanText(obj.optString("activityName", ""), 240)
+        val variant = cleanText(obj.optString("variant", ""), 20)
+        val text = cleanText(obj.optString("text", "").filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
+        val borderEnabled = obj.optBoolean("border", true)
+        val borderOpacity = (obj.opt("borderOpacity") as? Number)?.toFloat()?.takeIf { it.isFinite() }
+            ?.coerceIn(0f, 1f) ?: 1f
+        val cornerRadiusDp = (obj.opt("cornerRadiusDp") as? Number)?.toFloat()?.takeIf { it.isFinite() }
+            ?.coerceIn(0f, 40f)
+        val controls = if (type == BentoCardTypes.CONTROL_PANEL) {
+            ControlTiles.encodeList(ControlTiles.decodeList(obj.optString("controls", ""))).ifEmpty { null }
+        } else {
+            null
+        }
+        val note = if (type == BentoCardTypes.NOTES) cleanNoteJson(obj.optString("note", "")) else null
+        return BentoCard(
+            id = obj.optString("id", ""),
+            type = type,
+            col = obj.optInt("col", 0),
+            row = obj.optInt("row", 0),
+            colSpan = obj.optInt("colSpan", 1),
+            rowSpan = obj.optInt("rowSpan", 1),
+            folderId = folderId,
+            packageName = packageName,
+            activityName = activityName,
+            variant = variant,
+            text = text,
+            borderEnabled = borderEnabled,
+            borderOpacity = borderOpacity,
+            cornerRadiusDp = cornerRadiusDp,
+            controls = controls,
+            note = note,
+        )
+    }
+
     fun encode(layouts: Map<String, List<BentoCard>>): JSONObject {
         val root = JSONObject()
         for (variant in VARIANTS) {
             val cards = layouts[variant] ?: continue
             val arr = JSONArray()
             for (card in cards) {
-                val obj = JSONObject()
-                    .put("id", card.id)
-                    .put("type", card.type)
-                    .put("col", card.col)
-                    .put("row", card.row)
-                    .put("colSpan", card.colSpan)
-                    .put("rowSpan", card.rowSpan)
-                card.folderId?.let { obj.put("folderId", it) }
-                card.packageName?.let { obj.put("packageName", it) }
-                card.activityName?.let { obj.put("activityName", it) }
-                card.variant?.let { obj.put("variant", it) }
-                card.text?.let { obj.put("text", it) }
-                arr.put(obj)
+                arr.put(encodeCard(card))
             }
             root.put(variant, arr)
         }
@@ -381,28 +454,7 @@ object BentoLayouts {
             val count = minOf(arr.length(), MAX_CARDS * 2)
             for (i in 0 until count) {
                 val obj = arr.optJSONObject(i) ?: continue
-                val type = obj.optString("type", "").lowercase()
-                if (type !in BentoCardTypes.ALL) continue
-                val folderId = cleanText(obj.optString("folderId", ""), 64)
-                val packageName = cleanText(obj.optString("packageName", ""), 200)
-                val activityName = cleanText(obj.optString("activityName", ""), 240)
-                val variant = cleanText(obj.optString("variant", ""), 20)
-                val text = cleanText(obj.optString("text", "").filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
-                raw.add(
-                    BentoCard(
-                        id = obj.optString("id", ""),
-                        type = type,
-                        col = obj.optInt("col", 0),
-                        row = obj.optInt("row", 0),
-                        colSpan = obj.optInt("colSpan", 1),
-                        rowSpan = obj.optInt("rowSpan", 1),
-                        folderId = folderId,
-                        packageName = packageName,
-                        activityName = activityName,
-                        variant = variant,
-                        text = text,
-                    ),
-                )
+                raw.add(decodeCard(obj) ?: continue)
             }
             result[variant] = normalize(raw, columns(variant))
         }
@@ -420,6 +472,146 @@ object BentoLayouts {
 
     /** Note text from a card, cleaned and clamped. */
     fun cleanNote(raw: String?): String? = cleanText((raw ?: "").filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
+
+    /** Rich note JSON from a card, cleaned and clamped. Bad data becomes null. */
+    fun cleanNoteJson(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty() || !text.startsWith("{")) return null
+        return NoteDocs.normalize(NoteDocs.decode(text) ?: return null).let { NoteDocs.encode(it) }
+            .take(NoteDocs.MAX_JSON)
+    }
+}
+
+/** One HOME page. Each page keeps its own cards, so apps, folder cards and widgets stay on it. */
+data class HomePage(
+    val id: String,
+    val cards: List<BentoCard>,
+)
+
+/** HOME page swipe direction. */
+object HomeOrientations {
+    const val HORIZONTAL = "horizontal"
+    const val VERTICAL = "vertical"
+
+    val ALL: List<String> = listOf(HORIZONTAL, VERTICAL)
+
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: HORIZONTAL
+
+    fun label(id: String): String = if (clean(id) == VERTICAL) "VERTICAL" else "HORIZONTAL"
+}
+
+/**
+ * Saved HOME pages per layout variant, with legacy migration.
+ * Old single-page layouts (`bento` / prefs `bento_layouts`) load as page 1, so saved layouts keep working.
+ */
+object BentoPages {
+    const val MAX_PAGES = 8
+    const val FIRST_PAGE_ID = "page_1"
+    private val PAGE_ID = Regex("^[a-z0-9_]{1,16}$")
+
+    fun defaultPages(variant: String, folders: List<FolderSpec>): List<HomePage> =
+        listOf(HomePage(FIRST_PAGE_ID, BentoLayouts.defaults(variant, folders)))
+
+    fun cleanPageId(raw: String?): String? = raw?.trim()?.takeIf { PAGE_ID.matches(it) }
+
+    fun newPageId(existing: List<HomePage>): String {
+        val used = existing.map { it.id }.toSet()
+        var n = 1
+        while (n <= MAX_PAGES * 2) {
+            val id = "page_$n"
+            if (id !in used) return id
+            n += 1
+        }
+        return "page_${System.currentTimeMillis() % 100000}"
+    }
+
+    fun encode(pages: Map<String, List<HomePage>>): JSONObject {
+        val root = JSONObject()
+        for (variant in BentoLayouts.VARIANTS) {
+            val list = pages[variant] ?: continue
+            val arr = JSONArray()
+            list.take(MAX_PAGES).forEach { page ->
+                val obj = JSONObject()
+                obj.put("id", page.id)
+                val cards = JSONArray()
+                page.cards.forEach { cards.put(BentoLayouts.encodeCard(it)) }
+                obj.put("cards", cards)
+                arr.put(obj)
+            }
+            root.put(variant, arr)
+        }
+        return root
+    }
+
+    fun decode(
+        root: JSONObject?,
+        legacy: Map<String, List<BentoCard>> = emptyMap(),
+    ): Map<String, List<HomePage>> {
+        val result = LinkedHashMap<String, List<HomePage>>()
+        if (root != null) {
+            for (variant in BentoLayouts.VARIANTS) {
+                val arr = root.optJSONArray(variant) ?: continue
+                val columns = BentoLayouts.columns(variant)
+                val pages = ArrayList<HomePage>()
+                val usedIds = HashSet<String>()
+                val usedCards = HashSet<String>()
+                for (i in 0 until minOf(arr.length(), MAX_PAGES)) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    var id = cleanPageId(obj.optString("id", "")) ?: "page_${i + 1}"
+                    var n = 2
+                    while (!usedIds.add(id)) {
+                        id = "page_${i + 1}_$n"
+                        n += 1
+                    }
+                    val raw = ArrayList<BentoCard>()
+                    val cards = obj.optJSONArray("cards")
+                    if (cards != null) {
+                        for (j in 0 until minOf(cards.length(), BentoLayouts.MAX_CARDS * 2)) {
+                            val cardObj = cards.optJSONObject(j) ?: continue
+                            raw.add(BentoLayouts.decodeCard(cardObj) ?: continue)
+                        }
+                    }
+                    // Card ids must stay unique across pages, so hero images and edits stay on the right card.
+                    val clean = BentoLayouts.normalize(raw, columns).map { card ->
+                        var cardId = card.id
+                        var c = 2
+                        while (!usedCards.add(cardId)) {
+                            cardId = "${card.id}_$c"
+                            c += 1
+                        }
+                        if (cardId == card.id) card else card.copy(id = cardId)
+                    }
+                    pages.add(HomePage(id, clean))
+                }
+                if (pages.isNotEmpty()) result[variant] = pages
+            }
+        }
+        // Migrate old single-page layouts for variants with no saved pages yet.
+        for (variant in BentoLayouts.VARIANTS) {
+            if (result.containsKey(variant)) continue
+            val old = legacy[variant] ?: continue
+            result[variant] = listOf(HomePage(FIRST_PAGE_ID, old))
+        }
+        return result
+    }
+
+    fun decodePrefs(raw: String?): Map<String, List<HomePage>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return decode(root)
+    }
+
+    /** First page of each variant, encoded in the old layout format for older backups. */
+    fun firstPages(pages: Map<String, List<HomePage>>): Map<String, List<BentoCard>> {
+        val out = LinkedHashMap<String, List<BentoCard>>()
+        pages.forEach { (variant, list) ->
+            list.firstOrNull()?.let { out[variant] = it.cards }
+        }
+        return out
+    }
+
+    fun allCards(pages: List<HomePage>): List<BentoCard> = pages.flatMap { it.cards }
 }
 
 /**

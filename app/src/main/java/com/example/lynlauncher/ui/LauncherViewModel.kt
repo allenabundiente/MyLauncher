@@ -16,6 +16,15 @@ import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.BentoPages
+import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.ControlTiles
+import com.example.lynlauncher.plugin.HomeOrientations
+import com.example.lynlauncher.plugin.HomePage
+import com.example.lynlauncher.plugin.KeyMappings
+import com.example.lynlauncher.plugin.KeyMappingsCodec
+import com.example.lynlauncher.plugin.NoteDoc
+import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.plugin.CardOverride
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptStyles
@@ -68,7 +77,10 @@ data class LauncherUiState(
     val design: LynDesign = LynDesign(),
     val customThemes: List<CustomTheme> = emptyList(),
     val folders: List<FolderSpec> = emptyList(),
-    val bentoLayouts: Map<String, List<BentoCard>> = emptyMap(),
+    val homePages: Map<String, List<HomePage>> = emptyMap(),
+    val homePageIndex: Map<String, Int> = emptyMap(),
+    val homeOrientation: String = HomeOrientations.HORIZONTAL,
+    val keyMappings: KeyMappings = KeyMappings(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
     val artPath: String? = null,
@@ -111,7 +123,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val heroArts = HeroArts.decodePrefs(prefs.getString(KEY_HERO_ARTS, null))
             .filterValues { path -> File(path).isFile && File(path).parentFile == appContext.filesDir }
         val wallpaperPath = prefs.getString(KEY_WALLPAPER, null)?.takeIf { File(it).isFile }
-        val bentoLayouts = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
+        val legacyBento = BentoLayouts.decodePrefs(prefs.getString(KEY_BENTO, null))
+        val homePages = BentoPages.decode(
+            prefs.getString(KEY_HOME_PAGES, null)?.let { runCatching { JSONObject(it) }.getOrNull() },
+            legacyBento,
+        )
+        val homePageIndex = readPageIndex()
+        val homeOrientation = HomeOrientations.clean(prefs.getString(KEY_HOME_ORIENTATION, null))
+        val keyMappings = KeyMappingsCodec.decodePrefs(prefs.getString(KEY_KEYMAP, null))
         val appOverrides = AppOverrides.decodePrefs(prefs.getString(KEY_APPS, null))
         val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
         val design = readDesign(loaded, customThemes)
@@ -127,7 +146,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             design = design,
             customThemes = customThemes,
             folders = loaded.folders,
-            bentoLayouts = bentoLayouts,
+            homePages = homePages,
+            homePageIndex = homePageIndex,
+            homeOrientation = homeOrientation,
+            keyMappings = keyMappings,
             appOverrides = appOverrides,
             dockPins = loaded.dockPins,
             artPath = artPath,
@@ -758,6 +780,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_GEO_DOCK)
                 .remove(KEY_WALLPAPER)
                 .remove(KEY_BENTO)
+                .remove(KEY_HOME_PAGES)
+                .remove(KEY_HOME_PAGE_INDEX)
+                .remove(KEY_HOME_ORIENTATION)
+                .remove(KEY_KEYMAP)
                 .remove(KEY_HERO_ARTS)
                 .remove(KEY_APPS)
                 .remove(KEY_THEMES)
@@ -779,7 +805,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     wallpaperPath = null,
                     wallpaperVersion = it.wallpaperVersion + 1,
-                    bentoLayouts = emptyMap(),
+                    homePages = emptyMap(),
+                    homePageIndex = emptyMap(),
+                    homeOrientation = HomeOrientations.HORIZONTAL,
+                    keyMappings = KeyMappings.DEFAULT,
                     heroArts = emptyMap(),
                     artVersion = it.artVersion + 1,
                     appOverrides = emptyMap(),
@@ -798,7 +827,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { loader.saveUserFolders(folders) }
             if (!ok) {
-                _uiState.update { it.copy(message = "FOLDERS NOT SAVED: ADD AT LEAST ONE APP PER FOLDER") }
+                _uiState.update { it.copy(message = "FOLDERS NOT SAVED: INVALID FOLDER DATA") }
                 return@launch
             }
             val loaded = withContext(Dispatchers.IO) { loader.load() }
@@ -808,7 +837,129 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // ---- bento home layout ----
+    // ---- home pages and bento layout ----
+
+    fun pagesFor(variant: String): List<HomePage> {
+        val state = _uiState.value
+        return state.homePages[variant]?.takeIf { it.isNotEmpty() }
+            ?: BentoPages.defaultPages(variant, state.folders)
+    }
+
+    fun pageIndexFor(variant: String): Int {
+        val pages = pagesFor(variant)
+        return (_uiState.value.homePageIndex[variant] ?: 0).coerceIn(0, pages.lastIndex)
+    }
+
+    private fun bentoCardsFor(variant: String): List<BentoCard> {
+        val pages = pagesFor(variant)
+        return pages[pageIndexFor(variant)].cards
+    }
+
+    private fun saveHomePages(pages: Map<String, List<HomePage>>, indices: Map<String, Int>) {
+        val indexObj = JSONObject()
+        indices.forEach { (variant, index) -> indexObj.put(variant, index) }
+        prefs.edit()
+            .putString(KEY_HOME_PAGES, BentoPages.encode(pages).toString())
+            .putString(KEY_BENTO, BentoLayouts.encode(BentoPages.firstPages(pages)).toString())
+            .putString(KEY_HOME_PAGE_INDEX, indexObj.toString())
+            .apply()
+        _uiState.update { it.copy(homePages = pages, homePageIndex = indices) }
+    }
+
+    /** Saves the cards of the current page of one layout variant. */
+    private fun saveCurrentCards(variant: String, cards: List<BentoCard>) {
+        val clean = BentoLayouts.normalize(cards, BentoLayouts.columns(variant))
+        val pages = pagesFor(variant).toMutableList()
+        val index = pageIndexFor(variant)
+        pages[index] = pages[index].copy(cards = clean)
+        val nextPages = _uiState.value.homePages + (variant to pages)
+        saveHomePages(nextPages, _uiState.value.homePageIndex)
+    }
+
+    fun setHomePage(variant: String, index: Int) {
+        val pages = pagesFor(variant)
+        val target = index.coerceIn(0, pages.lastIndex)
+        val nextPages = _uiState.value.homePages + (variant to pages)
+        val nextIndices = _uiState.value.homePageIndex + (variant to target)
+        saveHomePages(nextPages, nextIndices)
+    }
+
+    fun shiftHomePage(variant: String, delta: Int) {
+        val pages = pagesFor(variant)
+        if (pages.size <= 1) return
+        val target = (pageIndexFor(variant) + delta).coerceIn(0, pages.lastIndex)
+        if (target != pageIndexFor(variant)) setHomePage(variant, target)
+    }
+
+    /** Adds an empty page after the current page. Returns the new page index, or -1 on failure. */
+    fun addHomePage(variant: String): Int {
+        val pages = pagesFor(variant).toMutableList()
+        if (pages.size >= BentoPages.MAX_PAGES) {
+            _uiState.update { it.copy(message = "PAGE LIMIT REACHED (${BentoPages.MAX_PAGES})") }
+            return -1
+        }
+        val id = BentoPages.newPageId(pages)
+        val insertAt = (pageIndexFor(variant) + 1).coerceIn(0, pages.size)
+        pages.add(insertAt, HomePage(id, emptyList()))
+        val nextIndices = _uiState.value.homePageIndex + (variant to insertAt)
+        saveHomePages(_uiState.value.homePages + (variant to pages), nextIndices)
+        _uiState.update { it.copy(message = "PAGE ADDED") }
+        return insertAt
+    }
+
+    /** Deletes a page. The last page cannot be deleted. */
+    fun deleteHomePage(variant: String, pageId: String): Boolean {
+        val pages = pagesFor(variant)
+        if (pages.size <= 1) {
+            _uiState.update { it.copy(message = "KEEP AT LEAST ONE PAGE") }
+            return false
+        }
+        val removed = pages.firstOrNull { it.id == pageId } ?: return false
+        val next = pages.filterNot { it.id == pageId }
+        // Hero images belong to the cards of this page, so they go with it.
+        val arts = _uiState.value.heroArts
+        val dropped = arts.filterKeys { key ->
+            key.startsWith("$variant:") && removed.cards.any { key == HeroArts.key(variant, it.id) }
+        }
+        dropped.values.forEach { path -> ArtStorage.delete(appContext, path) }
+        val newArts = if (dropped.isEmpty()) arts else arts - dropped.keys
+        if (dropped.isNotEmpty()) {
+            prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString()).apply()
+            _uiState.update { it.copy(heroArts = newArts, artVersion = it.artVersion + 1) }
+        }
+        val nextIndices = _uiState.value.homePageIndex + (variant to pageIndexFor(variant).coerceIn(0, next.lastIndex))
+        saveHomePages(_uiState.value.homePages + (variant to next), nextIndices)
+        _uiState.update { it.copy(message = "PAGE DELETED") }
+        return true
+    }
+
+    /** Moves a page by [delta] steps. Returns true when the order changed. */
+    fun moveHomePage(variant: String, pageId: String, delta: Int): Boolean {
+        val pages = pagesFor(variant).toMutableList()
+        val from = pages.indexOfFirst { it.id == pageId }
+        if (from < 0) return false
+        val to = (from + delta).coerceIn(0, pages.lastIndex)
+        if (to == from) return false
+        val currentId = pages[pageIndexFor(variant)].id
+        val item = pages.removeAt(from)
+        pages.add(to, item)
+        val nextIndex = pages.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val nextIndices = _uiState.value.homePageIndex + (variant to nextIndex)
+        saveHomePages(_uiState.value.homePages + (variant to pages), nextIndices)
+        _uiState.update { it.copy(message = "PAGE MOVED") }
+        return true
+    }
+
+    fun setHomeOrientation(mode: String) {
+        val clean = HomeOrientations.clean(mode)
+        prefs.edit().putString(KEY_HOME_ORIENTATION, clean).apply()
+        _uiState.update {
+            it.copy(
+                homeOrientation = clean,
+                message = "HOME SCROLL: ${HomeOrientations.label(clean)}",
+            )
+        }
+    }
 
     fun moveBentoCard(variant: String, id: String, col: Int, row: Int) {
         val columns = BentoLayouts.columns(variant)
@@ -820,7 +971,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(message = "NO ROOM THERE") }
             return
         }
-        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+        saveCurrentCards(variant, current.map { if (it.id == id) clamped else it })
     }
 
     fun resizeBentoCard(variant: String, id: String, colSpan: Int, rowSpan: Int) {
@@ -833,7 +984,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(message = "NO ROOM FOR THAT SIZE") }
             return
         }
-        saveBentoVariant(variant, current.map { if (it.id == id) clamped else it })
+        saveCurrentCards(variant, current.map { if (it.id == id) clamped else it })
     }
 
     fun addBentoCard(
@@ -858,8 +1009,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(message = "NO FREE SPACE. MOVE OR REMOVE A CARD.") }
             return false
         }
+        val usedIds = BentoPages.allCards(pagesFor(variant))
         val card = BentoCard(
-            id = BentoLayouts.newCardId(type, current),
+            id = BentoLayouts.newCardId(type, usedIds),
             type = type,
             col = spot.first,
             row = spot.second,
@@ -871,9 +1023,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             variant = BentoCardTypes.cleanVariant(type, cardVariant)
                 .takeIf { it != BentoCardTypes.DEFAULT_VARIANT },
             text = if (type == BentoCardTypes.NOTES) BentoLayouts.cleanNote(text) else null,
+            controls = if (type == BentoCardTypes.CONTROL_PANEL) ControlTiles.encodeList(ControlTiles.DEFAULT) else null,
         )
         if (BentoLayouts.clamp(card, columns) == null) return false
-        saveBentoVariant(variant, current + card)
+        saveCurrentCards(variant, current + card)
         return true
     }
 
@@ -886,23 +1039,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ArtStorage.delete(appContext, oldPath)
             saveHeroArts(_uiState.value.heroArts - key)
         }
-        saveBentoVariant(variant, current.filterNot { it.id == id })
+        saveCurrentCards(variant, current.filterNot { it.id == id })
     }
 
     fun resetBentoLayout(variant: String) {
         if (variant !in BentoLayouts.VARIANTS) return
-        val next = _uiState.value.bentoLayouts - variant
+        val next = _uiState.value.homePages - variant
         val arts = _uiState.value.heroArts
         val dropped = arts.filterKeys { it.startsWith("$variant:") }
         dropped.values.forEach { path -> ArtStorage.delete(appContext, path) }
         val newArts = if (dropped.isEmpty()) arts else arts - dropped.keys
+        val nextIndices = _uiState.value.homePageIndex - variant
         prefs.edit()
-            .putString(KEY_BENTO, BentoLayouts.encode(next).toString())
             .putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString())
             .apply()
+        saveHomePages(next, nextIndices)
         _uiState.update {
             it.copy(
-                bentoLayouts = next,
                 heroArts = newArts,
                 artVersion = it.artVersion + 1,
                 message = "LAYOUT RESET",
@@ -918,10 +1071,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clean = BentoCardTypes.cleanVariant(card.type, cardVariant)
             .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
         if (clean == card.variant) return
-        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(variant = clean) else it })
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) it.copy(variant = clean) else it })
         _uiState.update {
             it.copy(message = "STYLE: ${BentoCardTypes.variantLabel(card.type, clean)}")
         }
+    }
+
+    /** Saves the look of one card only: border on or off, border opacity and corner radius. */
+    fun setBentoCardLook(
+        layoutVariant: String,
+        id: String,
+        borderEnabled: Boolean,
+        borderOpacity: Float,
+        cornerRadiusDp: Float?,
+    ) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        val radius = cornerRadiusDp?.let { if (it.isFinite()) it.coerceIn(0f, 40f) else null }
+        val opacity = if (borderOpacity.isFinite()) borderOpacity.coerceIn(0f, 1f) else 1f
+        val updated = card.copy(
+            borderEnabled = borderEnabled,
+            borderOpacity = opacity,
+            cornerRadiusDp = radius,
+        )
+        if (updated == card) return
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) updated else it })
+        _uiState.update { it.copy(message = "WIDGET LOOK SAVED") }
     }
 
     /** Saves the text of a TEXT NOTE card. An empty text shows the write hint again. */
@@ -930,19 +1105,50 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val card = current.firstOrNull { it.id == id } ?: return
         if (card.type != BentoCardTypes.NOTES) return
         val clean = BentoLayouts.cleanNote(rawText)
-        if (clean == card.text) return
-        saveBentoVariant(layoutVariant, current.map { if (it.id == id) it.copy(text = clean) else it })
+        if (clean == card.text && card.note == null) return
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) it.copy(text = clean, note = null) else it })
         _uiState.update { it.copy(message = if (clean == null) "NOTE CLEARED" else "NOTE SAVED") }
     }
 
-    private fun bentoCardsFor(variant: String): List<BentoCard> =
-        _uiState.value.bentoLayouts[variant] ?: BentoLayouts.defaults(variant, _uiState.value.folders)
+    /** Saves a rich note: formatting, header, alignment, body runs and checklist items. */
+    fun setBentoCardNote(layoutVariant: String, id: String, doc: NoteDoc) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != BentoCardTypes.NOTES) return
+        val clean = NoteDocs.normalize(doc)
+        val plain = BentoLayouts.cleanNote(NoteDocs.plain(clean))
+        val encoded = if (clean.isEmpty) null else BentoLayouts.cleanNoteJson(NoteDocs.encode(clean))
+        val updated = card.copy(text = plain, note = encoded)
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) updated else it })
+        _uiState.update { it.copy(message = if (plain == null) "NOTE CLEARED" else "NOTE SAVED") }
+    }
 
-    private fun saveBentoVariant(variant: String, cards: List<BentoCard>) {
-        val clean = BentoLayouts.normalize(cards, BentoLayouts.columns(variant))
-        val next = _uiState.value.bentoLayouts + (variant to clean)
-        prefs.edit().putString(KEY_BENTO, BentoLayouts.encode(next).toString()).apply()
-        _uiState.update { it.copy(bentoLayouts = next) }
+    /** Saves the chosen tiles and their order for one CONTROL PANEL card. */
+    fun setBentoCardControls(layoutVariant: String, id: String, tiles: List<String>) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != BentoCardTypes.CONTROL_PANEL) return
+        val encoded = ControlTiles.encodeList(tiles).ifEmpty { null }
+        if (encoded == card.controls) return
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) it.copy(controls = encoded) else it })
+        _uiState.update { it.copy(message = "CONTROL TILES SAVED") }
+    }
+
+    // ---- controller key mapping ----
+
+    /** Binds [keyCode] to [action]. A key already used by another action swaps with it. */
+    fun setKeyMapping(action: String, keyCode: Int): String {
+        if (action !in ControlActions.ALL) return "UNKNOWN ACTION"
+        val (next, note) = _uiState.value.keyMappings.assign(action, keyCode)
+        if (next == _uiState.value.keyMappings) return note ?: "NO CHANGE"
+        prefs.edit().putString(KEY_KEYMAP, KeyMappingsCodec.encodePrefsRaw(next)).apply()
+        _uiState.update { it.copy(keyMappings = next, message = note) }
+        return note ?: "MAPPING SAVED"
+    }
+
+    fun resetKeyMappings() {
+        prefs.edit().putString(KEY_KEYMAP, KeyMappingsCodec.encodePrefsRaw(KeyMappings.DEFAULT)).apply()
+        _uiState.update { it.copy(keyMappings = KeyMappings.DEFAULT, message = "KEY MAPPING RESET") }
     }
 
     // ---- app icon overrides ----
@@ -1086,7 +1292,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("shadowScale", geometry.shadowScale.toDouble())
                             .put("dockMode", geometry.dockMode),
                     )
-                    root.put("bento", BentoLayouts.encode(state.bentoLayouts))
+                    root.put("bento", BentoLayouts.encode(BentoPages.firstPages(state.homePages)))
+                    root.put("homePages", BentoPages.encode(state.homePages))
+                    root.put("homeOrientation", state.homeOrientation)
+                    root.put("keyMapping", KeyMappingsCodec.encode(state.keyMappings))
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
@@ -1240,13 +1449,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 prefsEdit.putString(KEY_GEO_DOCK, dockMode)
             }
         }
-        val bentoObj = settings.optJSONObject("bento")
-        val bentoLayouts = if (bentoObj != null) {
-            val decoded = BentoLayouts.decode(bentoObj)
-            prefsEdit.putString(KEY_BENTO, BentoLayouts.encode(decoded).toString())
+        val legacyBentoObj = settings.optJSONObject("bento")
+        val legacyBento = if (legacyBentoObj != null) BentoLayouts.decode(legacyBentoObj) else emptyMap()
+        val pagesObj = settings.optJSONObject("homePages")
+        val homePages = if (pagesObj != null || legacyBentoObj != null) {
+            val decoded = BentoPages.decode(pagesObj, legacyBento)
+            prefsEdit.putString(KEY_HOME_PAGES, BentoPages.encode(decoded).toString())
+            prefsEdit.putString(KEY_BENTO, BentoLayouts.encode(BentoPages.firstPages(decoded)).toString())
+            prefsEdit.remove(KEY_HOME_PAGE_INDEX)
             decoded
         } else {
-            current.bentoLayouts
+            current.homePages
+        }
+        val homePageIndex = if (pagesObj != null || legacyBentoObj != null) emptyMap() else current.homePageIndex
+        val homeOrientation = settings.optString("homeOrientation", "")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { HomeOrientations.clean(it) } ?: current.homeOrientation
+        prefsEdit.putString(KEY_HOME_ORIENTATION, homeOrientation)
+        val keyMappingObj = settings.optJSONObject("keyMapping")
+        val keyMappings = if (keyMappingObj != null) {
+            val decoded = KeyMappingsCodec.decode(keyMappingObj)
+            prefsEdit.putString(KEY_KEYMAP, KeyMappingsCodec.encodePrefsRaw(decoded))
+            decoded
+        } else {
+            current.keyMappings
         }
         val heroObj = settings.optJSONObject("heroArts")
         val heroArts = if (heroObj != null) {
@@ -1302,13 +1528,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 hapticsEnabled = haptics,
                 design = design,
                 customThemes = customThemes,
-                bentoLayouts = bentoLayouts,
+                homePages = homePages,
+                homePageIndex = homePageIndex,
+                homeOrientation = homeOrientation,
+                keyMappings = keyMappings,
                 heroArts = heroArts,
                 artVersion = it.artVersion + 1,
                 appOverrides = appOverrides,
                 gameIntro = gameIntro,
             )
         }
+    }
+
+    private fun readPageIndex(): Map<String, Int> {
+        val raw = prefs.getString(KEY_HOME_PAGE_INDEX, null) ?: return emptyMap()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val out = LinkedHashMap<String, Int>()
+        BentoLayouts.VARIANTS.forEach { variant ->
+            if (obj.has(variant)) out[variant] = obj.optInt(variant, 0).coerceAtLeast(0)
+        }
+        return out
     }
 
     private fun readDesign(
@@ -1455,6 +1694,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_HERO_ARTS = "hero_art_paths"
         const val KEY_WALLPAPER = "wallpaper_path"
         const val KEY_BENTO = "bento_layouts"
+        const val KEY_HOME_PAGES = "home_pages_v2"
+        const val KEY_HOME_PAGE_INDEX = "home_page_index"
+        const val KEY_HOME_ORIENTATION = "home_scroll_orientation"
+        const val KEY_KEYMAP = "controller_key_mapping"
         const val KEY_APPS = "app_overrides"
         const val KEY_THEMES = "custom_themes"
         const val KEY_PRESET = "design_preset"

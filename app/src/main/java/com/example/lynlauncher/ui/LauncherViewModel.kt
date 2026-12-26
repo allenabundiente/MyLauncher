@@ -80,34 +80,70 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /** State from packs, design choices, folders, art, wallpaper and sound settings. */
+/** Theme, geometry and custom theme choices. */
 @Immutable
-data class LauncherUiState(
+data class ThemeUiState(
     val palette: LynPalette = LynPalette(),
     val packPalette: LynPalette = LynPalette(),
     val geometry: LynGeometry = LynGeometry(),
     val cardOverrides: Map<String, CardOverride> = emptyMap(),
     val design: LynDesign = LynDesign(),
     val customThemes: List<CustomTheme> = emptyList(),
+)
+
+/** HOME layout: pages, page choice, scroll direction, folders and hero card images. */
+@Immutable
+data class HomeUiState(
     val folders: List<FolderSpec> = emptyList(),
     val homePages: Map<String, List<HomePage>> = emptyMap(),
     val homePageIndex: Map<String, Int> = emptyMap(),
     val homeOrientation: String = HomeOrientations.HORIZONTAL,
+    val heroArts: Map<String, String> = emptyMap(),
+)
+
+/** Dock buttons: order, hidden tabs and icon size. */
+@Immutable
+data class DockUiState(
+    val pins: List<DockPin> = DockPin.DEFAULT_PINS,
+    val order: List<String> = emptyList(),
+    val hidden: Set<String> = emptySet(),
+    val iconDp: Float = DockSettings.DEFAULT_ICON_DP,
+)
+
+/** Launcher state, split by area so each screen reads only what it needs. */
+@Immutable
+data class LauncherUiState(
+    val theme: ThemeUiState = ThemeUiState(),
+    val home: HomeUiState = HomeUiState(),
+    val dock: DockUiState = DockUiState(),
     val keyMappings: KeyMappings = KeyMappings(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
-    val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
-    val dockOrder: List<String> = emptyList(),
-    val dockHidden: Set<String> = emptySet(),
-    val dockIconDp: Float = DockSettings.DEFAULT_ICON_DP,
     val artPath: String? = null,
     val artVersion: Int = 0,
-    val heroArts: Map<String, String> = emptyMap(),
     val wallpaperPath: String? = null,
     val wallpaperVersion: Int = 0,
     val gameIntro: LynGameIntro = LynGameIntro(),
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
     val message: String? = null,
-)
+) {
+    // Flat views keep screen code short and stable while the state is stored by area.
+    val palette: LynPalette get() = theme.palette
+    val packPalette: LynPalette get() = theme.packPalette
+    val geometry: LynGeometry get() = theme.geometry
+    val cardOverrides: Map<String, CardOverride> get() = theme.cardOverrides
+    val design: LynDesign get() = theme.design
+    val customThemes: List<CustomTheme> get() = theme.customThemes
+    val folders: List<FolderSpec> get() = home.folders
+    val homePages: Map<String, List<HomePage>> get() = home.homePages
+    val homePageIndex: Map<String, Int> get() = home.homePageIndex
+    val homeOrientation: String get() = home.homeOrientation
+    val heroArts: Map<String, String> get() = home.heroArts
+    val dockPins: List<DockPin> get() = dock.pins
+    val dockOrder: List<String> get() = dock.order
+    val dockHidden: Set<String> get() = dock.hidden
+    val dockIconDp: Float get() = dock.iconDp
+}
 
 /** Sound, haptics and MEDIA wave settings. Kept apart so slider drags do not recompose every screen. */
 @Immutable
@@ -181,24 +217,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             mediaWaveHeight = mediaWaveHeight,
         )
         _uiState.value = LauncherUiState(
-            palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
-            packPalette = loaded.palette,
-            geometry = readGeometry(loaded),
-            cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
-            design = design,
-            customThemes = customThemes,
-            folders = loaded.folders,
-            homePages = homePages,
-            homePageIndex = homePageIndex,
-            homeOrientation = homeOrientation,
+            theme = ThemeUiState(
+                palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+                packPalette = loaded.palette,
+                geometry = readGeometry(loaded),
+                cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
+                design = design,
+                customThemes = customThemes,
+            ),
+            home = HomeUiState(
+                folders = loaded.folders,
+                homePages = homePages,
+                homePageIndex = homePageIndex,
+                homeOrientation = homeOrientation,
+                heroArts = heroArts,
+            ),
+            dock = DockUiState(
+                pins = loaded.dockPins,
+                order = DockSettings.cleanOrder(readDockOrder()),
+                hidden = DockSettings.cleanHidden(readDockHidden()),
+                iconDp = DockSettings.cleanIcon(prefFloat(KEY_DOCK_ICON, DockSettings.DEFAULT_ICON_DP)),
+            ),
             keyMappings = keyMappings,
             appOverrides = appOverrides,
-            dockPins = loaded.dockPins,
-            dockOrder = DockSettings.cleanOrder(readDockOrder()),
-            dockHidden = DockSettings.cleanHidden(readDockHidden()),
-            dockIconDp = DockSettings.cleanIcon(prefFloat(KEY_DOCK_ICON, DockSettings.DEFAULT_ICON_DP)),
             artPath = artPath,
-            heroArts = heroArts,
             wallpaperPath = wallpaperPath,
             gameIntro = gameIntro,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
@@ -255,7 +297,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(next).toString()).apply()
         _uiState.update {
             it.copy(
-                heroArts = next,
+                home = it.home.copy(heroArts = next),
                 artVersion = it.artVersion + 1,
                 message = message ?: it.message,
             )
@@ -500,7 +542,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .putString(KEY_THEMES, ThemeProfiles.encode(themes).toString())
             .putString(KEY_PRESET, theme.id)
             .apply()
-        _uiState.update { it.copy(customThemes = themes) }
+        _uiState.update { it.copy(theme = it.theme.copy(customThemes = themes)) }
         publish(
             packs,
             _uiState.value.design.copy(preset = theme.id),
@@ -629,7 +671,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putFloat(KEY_PAGE_TRANSITION_SPEED, clean).apply()
         _uiState.update {
             it.copy(
-                design = it.design.copy(pageTransitionSpeedMs = clean),
+                theme = it.theme.copy(design = it.design.copy(pageTransitionSpeedMs = clean)),
                 message = "PAGE TRANSITION SPEED: ${clean.roundToInt()} MS",
             )
         }
@@ -780,43 +822,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setCardRadius(value: Float) {
         val clean = ValueClamp.cardRadius(value)
         prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(cardRadiusDp = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(cardRadiusDp = clean))) }
     }
 
     fun setGridGap(value: Float) {
         val clean = ValueClamp.gridGap(value)
         prefs.edit().putFloat(KEY_GEO_GAP, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(gridGapDp = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(gridGapDp = clean))) }
     }
 
     fun setGlassOpacity(value: Float) {
         val clean = ValueClamp.glassOpacity(value)
         prefs.edit().putFloat(KEY_GEO_GLASS, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(glassOpacity = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(glassOpacity = clean))) }
     }
 
     fun setGlassBlur(value: Float) {
         val clean = ValueClamp.glassBlur(value)
         prefs.edit().putFloat(KEY_GEO_BLUR, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(glassBlur = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(glassBlur = clean))) }
     }
 
     fun setGlassTint(value: Float) {
         val clean = ValueClamp.glassTint(value)
         prefs.edit().putFloat(KEY_GEO_TINT, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(glassTint = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(glassTint = clean))) }
     }
 
     fun setMainCardOpacity(value: Float) {
         val clean = ValueClamp.mainCardOpacity(value)
         prefs.edit().putFloat(KEY_GEO_MAIN_OPACITY, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardOpacity = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(mainCardOpacity = clean))) }
     }
 
     fun setMainCardBlur(value: Float) {
         val clean = ValueClamp.mainCardBlur(value)
         prefs.edit().putFloat(KEY_GEO_MAIN_BLUR, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(mainCardBlur = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(mainCardBlur = clean))) }
     }
 
     // ---- GAME rules ----
@@ -862,13 +904,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setBorderWidth(value: Float) {
         val clean = ValueClamp.borderWidth(value)
         prefs.edit().putFloat(KEY_GEO_BORDER, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(borderWidthDp = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(borderWidthDp = clean))) }
     }
 
     fun setShadowScale(value: Float) {
         val clean = ValueClamp.shadowScale(value)
         prefs.edit().putFloat(KEY_GEO_SHADOW, clean).apply()
-        _uiState.update { it.copy(geometry = it.geometry.copy(shadowScale = clean)) }
+        _uiState.update { it.copy(theme = it.theme.copy(geometry = it.geometry.copy(shadowScale = clean))) }
     }
 
     /** Sets the tablet dock mode. Mirrors geometry.dockMode from the theme pack until changed here. */
@@ -880,7 +922,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString(KEY_GEO_DOCK, clean).apply()
         _uiState.update {
             it.copy(
-                geometry = it.geometry.copy(dockMode = clean),
+                theme = it.theme.copy(geometry = it.geometry.copy(dockMode = clean)),
                 message = if (clean == LynGeometry.DOCK_BOTTOM_SPLIT) {
                     "TABLET DOCK: BOTTOM SPLIT"
                 } else {
@@ -907,7 +949,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val item = tabs.removeAt(from)
         tabs.add(to, item)
         prefs.edit().putString(KEY_DOCK_ORDER, tabs.joinToString(",")).apply()
-        _uiState.update { it.copy(dockOrder = tabs, message = "DOCK ORDER SAVED") }
+        _uiState.update { it.copy(dock = it.dock.copy(order = tabs), message = "DOCK ORDER SAVED") }
         return true
     }
 
@@ -930,7 +972,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString(KEY_DOCK_HIDDEN, clean.joinToString(",")).apply()
         _uiState.update {
             it.copy(
-                dockHidden = clean,
+                dock = it.dock.copy(hidden = clean),
                 message = "${TabThemes.label(tabId)} DOCK BUTTON: ${if (visible) "SHOWN" else "HIDDEN"}",
             )
         }
@@ -940,7 +982,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clean = DockSettings.cleanIcon(dp)
         prefs.edit().putFloat(KEY_DOCK_ICON, clean).apply()
         _uiState.update {
-            it.copy(dockIconDp = clean, message = "DOCK ICON SIZE: ${clean.roundToInt()} DP")
+            it.copy(dock = it.dock.copy(iconDp = clean), message = "DOCK ICON SIZE: ${clean.roundToInt()} DP")
         }
     }
 
@@ -953,9 +995,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .apply()
         _uiState.update {
             it.copy(
-                dockOrder = emptyList(),
-                dockHidden = emptySet(),
-                dockIconDp = DockSettings.DEFAULT_ICON_DP,
+                dock = it.dock.copy(order = emptyList(), hidden = emptySet(), iconDp = DockSettings.DEFAULT_ICON_DP),
                 message = "DOCK RESET",
             )
         }
@@ -1217,18 +1257,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     wallpaperPath = null,
                     wallpaperVersion = it.wallpaperVersion + 1,
-                    homePages = emptyMap(),
-                    homePageIndex = emptyMap(),
-                    homeOrientation = HomeOrientations.HORIZONTAL,
+                    home = it.home.copy(
+                        homePages = emptyMap(),
+                        homePageIndex = emptyMap(),
+                        homeOrientation = HomeOrientations.HORIZONTAL,
+                        heroArts = emptyMap(),
+                    ),
                     keyMappings = KeyMappings.DEFAULT,
-                    heroArts = emptyMap(),
                     artVersion = it.artVersion + 1,
                     appOverrides = emptyMap(),
-                    customThemes = emptyList(),
+                    theme = it.theme.copy(customThemes = emptyList()),
                     gameIntro = LynGameIntro(),
-                    dockOrder = emptyList(),
-                    dockHidden = emptySet(),
-                    dockIconDp = DockSettings.DEFAULT_ICON_DP,
+                    dock = it.dock.copy(order = emptyList(), hidden = emptySet(), iconDp = DockSettings.DEFAULT_ICON_DP),
                 )
             }
             publish(loaded, readDesign(loaded), message = "RESET TO DEFAULTS", status = status)
@@ -1276,7 +1316,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .putString(KEY_BENTO, BentoLayouts.encode(BentoPages.firstPages(pages)).toString())
             .putString(KEY_HOME_PAGE_INDEX, indexObj.toString())
             .apply()
-        _uiState.update { it.copy(homePages = pages, homePageIndex = indices) }
+        _uiState.update { it.copy(home = it.home.copy(homePages = pages, homePageIndex = indices)) }
     }
 
     /** Saves the cards of the current page of one layout variant. */
@@ -1338,7 +1378,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val newArts = if (dropped.isEmpty()) arts else arts - dropped.keys
         if (dropped.isNotEmpty()) {
             prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString()).apply()
-            _uiState.update { it.copy(heroArts = newArts, artVersion = it.artVersion + 1) }
+            _uiState.update { it.copy(home = it.home.copy(heroArts = newArts), artVersion = it.artVersion + 1) }
         }
         val nextIndices = _uiState.value.homePageIndex + (variant to pageIndexFor(variant).coerceIn(0, next.lastIndex))
         saveHomePages(_uiState.value.homePages + (variant to next), nextIndices)
@@ -1347,7 +1387,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (removed.id in pageThemes) {
             val trimmed = HomePageThemes.clean(pageThemes - removed.id, _uiState.value.customThemes)
             prefs.edit().putString(KEY_HOME_PAGE_THEMES, HomePageThemes.encodePrefs(trimmed)).apply()
-            _uiState.update { it.copy(design = it.design.copy(homePageThemes = trimmed)) }
+            _uiState.update { it.copy(theme = it.theme.copy(design = it.design.copy(homePageThemes = trimmed))) }
         }
         _uiState.update { it.copy(message = "PAGE DELETED") }
         return true
@@ -1375,7 +1415,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString(KEY_HOME_ORIENTATION, clean).apply()
         _uiState.update {
             it.copy(
-                homeOrientation = clean,
+                home = it.home.copy(homeOrientation = clean),
                 message = "HOME SCROLL: ${HomeOrientations.label(clean)}",
             )
         }
@@ -1476,7 +1516,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         saveHomePages(next, nextIndices)
         _uiState.update {
             it.copy(
-                heroArts = newArts,
+                home = it.home.copy(heroArts = newArts),
                 artVersion = it.artVersion + 1,
                 message = "LAYOUT RESET",
             )
@@ -2055,19 +2095,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
         _uiState.update {
             it.copy(
-                design = design,
-                customThemes = customThemes,
-                homePages = homePages,
-                homePageIndex = homePageIndex,
-                homeOrientation = homeOrientation,
+                theme = it.theme.copy(design = design, customThemes = customThemes),
+                home = it.home.copy(
+                    homePages = homePages,
+                    homePageIndex = homePageIndex,
+                    homeOrientation = homeOrientation,
+                    heroArts = heroArts,
+                ),
                 keyMappings = keyMappings,
-                heroArts = heroArts,
                 artVersion = it.artVersion + 1,
                 appOverrides = appOverrides,
                 gameIntro = gameIntro,
-                dockOrder = dockOrder,
-                dockHidden = dockHidden,
-                dockIconDp = dockIconDp,
+                dock = it.dock.copy(order = dockOrder, hidden = dockHidden, iconDp = dockIconDp),
             )
         }
     }
@@ -2224,17 +2263,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         _uiState.update {
             it.copy(
-                palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
-                packPalette = loaded.palette,
-                geometry = readGeometry(loaded),
-                cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
-                design = design,
-                customThemes = customThemes,
-                folders = loaded.folders,
-                dockPins = loaded.dockPins,
-                dockOrder = DockSettings.cleanOrder(it.dockOrder),
-                dockHidden = DockSettings.cleanHidden(it.dockHidden),
-                dockIconDp = DockSettings.cleanIcon(it.dockIconDp),
+                theme = it.theme.copy(
+                    palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
+                    packPalette = loaded.palette,
+                    geometry = readGeometry(loaded),
+                    cardOverrides = if (design.preset == LynPalettes.PACK) loaded.cardOverrides else emptyMap(),
+                    design = design,
+                    customThemes = customThemes,
+                ),
+                home = it.home.copy(folders = loaded.folders),
+                dock = it.dock.copy(
+                    pins = loaded.dockPins,
+                    order = DockSettings.cleanOrder(it.dockOrder),
+                    hidden = DockSettings.cleanHidden(it.dockHidden),
+                    iconDp = DockSettings.cleanIcon(it.dockIconDp),
+                ),
                 packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
                 packFiles = status,
                 message = message,

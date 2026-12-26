@@ -127,6 +127,93 @@ object DockSettings {
     }
 }
 
+/** One built-in sound style for CONFIG. It maps the feedback profiles to WAV files in assets/sounds. */
+data class SoundStyle(
+    val id: String,
+    val label: String,
+    val description: String,
+    val profiles: Map<String, String>,
+    val preview: String,
+)
+
+/** Sound styles the user can pick in CONFIG. Each style has its own preview sound. */
+object SoundStyles {
+    const val DEFAULT = "soft"
+
+    val SOFT = SoundStyle(
+        id = "soft",
+        label = "SOFT",
+        description = "Quiet muted taps. Default.",
+        profiles = mapOf(
+            "dock_tap" to "soft_tap.wav",
+            "folder_open" to "soft_open.wav",
+            "media_button" to "soft_select.wav",
+            "toggle" to "soft_toggle.wav",
+            "back" to "soft_back.wav",
+        ),
+        preview = "soft_select.wav",
+    )
+
+    val THOCK = SoundStyle(
+        id = "thock",
+        label = "THOCK",
+        description = "Deep woody keyboard thumps.",
+        profiles = mapOf(
+            "dock_tap" to "thock_tap.wav",
+            "folder_open" to "thock_open.wav",
+            "media_button" to "thock_select.wav",
+            "toggle" to "thock_toggle.wav",
+            "back" to "thock_back.wav",
+        ),
+        preview = "thock_select.wav",
+    )
+
+    val CLACK = SoundStyle(
+        id = "clack",
+        label = "CLACK",
+        description = "Sharp mechanical switch clicks.",
+        profiles = mapOf(
+            "dock_tap" to "clack_tap.wav",
+            "folder_open" to "clack_open.wav",
+            "media_button" to "clack_select.wav",
+            "toggle" to "clack_toggle.wav",
+            "back" to "clack_back.wav",
+        ),
+        preview = "clack_select.wav",
+    )
+
+    val DIGITAL = SoundStyle(
+        id = "digital",
+        label = "DIGITAL",
+        description = "Clean synth beeps.",
+        profiles = mapOf(
+            "dock_tap" to "digital_tap.wav",
+            "folder_open" to "digital_open.wav",
+            "media_button" to "digital_select.wav",
+            "toggle" to "digital_toggle.wav",
+            "back" to "digital_back.wav",
+        ),
+        preview = "digital_select.wav",
+    )
+
+    val ALL: List<SoundStyle> = listOf(SOFT, THOCK, CLACK, DIGITAL)
+
+    /** Every WAV file the styles use, so the engine can preload them for the preview buttons. */
+    val FILES: List<String> = ALL.flatMap { style -> style.profiles.values + style.preview }.distinct()
+
+    fun clean(raw: String?): String {
+        val id = raw?.trim()?.lowercase()
+        return ALL.firstOrNull { it.id == id }?.id ?: DEFAULT
+    }
+
+    fun style(id: String?): SoundStyle =
+        ALL.firstOrNull { it.id == clean(id) } ?: SOFT
+
+    /** Keeps the pack volume, pitch and haptics, and swaps the profiles for the chosen style. */
+    fun withProfiles(pack: SoundPack, id: String?): SoundPack =
+        pack.copy(profiles = style(id).profiles)
+}
+
 /** Sound and haptic settings from sound.json. */
 data class SoundPack(
     val globalVolume: Float = 0.65f,
@@ -136,13 +223,7 @@ data class SoundPack(
     val profiles: Map<String, String> = DEFAULT_PROFILES,
 ) {
     companion object {
-        val DEFAULT_PROFILES: Map<String, String> = mapOf(
-            "dock_tap" to "soft_tap.wav",
-            "folder_open" to "soft_open.wav",
-            "media_button" to "soft_select.wav",
-            "toggle" to "soft_toggle.wav",
-            "back" to "soft_back.wav",
-        )
+        val DEFAULT_PROFILES: Map<String, String> = SoundStyles.SOFT.profiles
     }
 }
 

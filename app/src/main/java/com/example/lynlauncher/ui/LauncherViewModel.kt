@@ -57,6 +57,7 @@ import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.MediaWaves
 import com.example.lynlauncher.plugin.PageTransitions
+import com.example.lynlauncher.plugin.SoundStyles
 import com.example.lynlauncher.plugin.TabThemes
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
@@ -150,6 +151,7 @@ data class LauncherUiState(
 data class LauncherControls(
     val soundVolume: Float = 0.65f,
     val hapticsEnabled: Boolean = true,
+    val soundStyle: String = SoundStyles.DEFAULT,
     val mediaWaveEnabled: Boolean = true,
     val mediaWaveStyle: String = MediaWaves.WAVE,
     val mediaWaveColor: String = MediaWaves.COLOR_THEME,
@@ -183,6 +185,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val savedVolume = prefs.getFloat(KEY_VOLUME, Float.NaN)
         val volume = if (savedVolume.isNaN()) loaded.sound.globalVolume else ValueClamp.volume(savedVolume)
         val haptics = prefs.getBoolean(KEY_HAPTICS, true)
+        val soundStyle = SoundStyles.clean(prefs.getString(KEY_SOUND_STYLE, null))
         val mediaWaveEnabled = prefs.getBoolean(KEY_WAVE_ENABLED, true)
         val mediaWaveStyle = MediaWaves.cleanStyle(prefs.getString(KEY_WAVE_STYLE, null))
         val mediaWaveColor = MediaWaves.cleanColor(prefs.getString(KEY_WAVE_COLOR, null))
@@ -205,11 +208,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val design = readDesign(loaded, customThemes)
         val gameIntro = readGameIntro()
 
-        feedback.applySoundPack(loaded.sound, haptics)
+        feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
         feedback.setVolume(volume)
         _controls.value = LauncherControls(
             soundVolume = volume,
             hapticsEnabled = haptics,
+            soundStyle = soundStyle,
             mediaWaveEnabled = mediaWaveEnabled,
             mediaWaveStyle = mediaWaveStyle,
             mediaWaveColor = mediaWaveColor,
@@ -1022,6 +1026,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _controls.update { it.copy(hapticsEnabled = enabled) }
     }
 
+    /** Switches the interaction sounds to a built-in style and loads its sounds. */
+    fun setSoundStyle(id: String) {
+        val clean = SoundStyles.clean(id)
+        prefs.edit().putString(KEY_SOUND_STYLE, clean).apply()
+        feedback.applySoundPack(SoundStyles.withProfiles(packs.sound, clean), _controls.value.hapticsEnabled)
+        _controls.update { it.copy(soundStyle = clean) }
+        _uiState.update { it.copy(message = "SOUND STYLE: ${SoundStyles.style(clean).label}") }
+    }
+
+    /** Applies the loaded pack with the chosen sound style. */
+    private fun applySound(
+        loaded: LoadedPacks,
+        styleId: String = _controls.value.soundStyle,
+        haptics: Boolean = _controls.value.hapticsEnabled,
+    ) {
+        feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, styleId), haptics)
+    }
+
     // ---- MEDIA tab sound wave ----
 
     fun setMediaWaveEnabled(enabled: Boolean) {
@@ -1156,7 +1178,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
+            applySound(loaded)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }
     }
@@ -1169,7 +1191,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
+            applySound(loaded)
             publish(loaded, readDesign(loaded), message = "PACK REMOVED: $name", status = status)
         }
     }
@@ -1231,6 +1253,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_THEMES)
                 .remove(KEY_VOLUME)
                 .remove(KEY_HAPTICS)
+                .remove(KEY_SOUND_STYLE)
                 .remove(KEY_WAVE_ENABLED)
                 .remove(KEY_WAVE_STYLE)
                 .remove(KEY_WAVE_COLOR)
@@ -1250,9 +1273,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, true)
+            feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, SoundStyles.DEFAULT), true)
             feedback.setVolume(loaded.sound.globalVolume)
-            _controls.value = LauncherControls(soundVolume = loaded.sound.globalVolume)
+            _controls.value = LauncherControls(soundVolume = loaded.sound.globalVolume, soundStyle = SoundStyles.DEFAULT)
             _uiState.update {
                 it.copy(
                     wallpaperPath = null,
@@ -1714,6 +1737,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     val root = JSONObject()
                     root.put("volume", controls.soundVolume.toDouble())
                     root.put("haptics", controls.hapticsEnabled)
+                    root.put("soundStyle", controls.soundStyle)
                     val design = state.design
                     root.put(
                         "design",
@@ -1842,7 +1866,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
+            applySound(loaded)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }
     }
@@ -1864,6 +1888,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val haptics = if (settings.has("haptics")) settings.optBoolean("haptics", control.hapticsEnabled) else control.hapticsEnabled
         prefsEdit.putBoolean(KEY_HAPTICS, haptics)
         feedback.setHaptics(haptics)
+
+        val soundStyle = if (settings.has("soundStyle")) {
+            SoundStyles.clean(settings.optString("soundStyle", control.soundStyle))
+        } else control.soundStyle
+        prefsEdit.putString(KEY_SOUND_STYLE, soundStyle)
 
         val themesArray = settings.optJSONArray("themes")
         val customThemes = if (themesArray != null) {
@@ -2087,6 +2116,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _controls.value = LauncherControls(
             soundVolume = volume,
             hapticsEnabled = haptics,
+            soundStyle = soundStyle,
             mediaWaveEnabled = waveEnabled,
             mediaWaveStyle = waveStyle,
             mediaWaveColor = waveColor,
@@ -2293,6 +2323,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private companion object {
         const val KEY_VOLUME = "sound_volume"
         const val KEY_HAPTICS = "haptics_enabled"
+        const val KEY_SOUND_STYLE = "sound_style"
         const val KEY_ART = "art_path"
         const val KEY_HERO_ARTS = "hero_art_paths"
         const val KEY_WALLPAPER = "wallpaper_path"

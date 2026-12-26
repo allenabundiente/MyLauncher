@@ -123,6 +123,7 @@ import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.PageTransitions
+import com.example.lynlauncher.plugin.SoundStyles
 import com.example.lynlauncher.plugin.TabThemes
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
@@ -1095,7 +1096,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "sound",
                 title = "SOUND // FEEDBACK",
-                subtitle = "Soft interaction sounds, volume and haptics.",
+                subtitle = "Sound styles with preview, volume and haptics.",
                 activeId = activeSectionId,
             ) {
 
@@ -1107,6 +1108,54 @@ fun ConfigTabScreen(
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setVolume,
                 )
+
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("SOUND STYLE // TAP TO CHANGE")
+                SoundStyles.ALL.forEach { style ->
+                    val selected = controls.soundStyle == style.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navFocus(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .navClickable(onClickLabel = "Use ${style.label} sounds") {
+                                viewModel.setSoundStyle(style.id)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (selected) "${style.label} // ON" else style.label,
+                                color = if (selected) palette.accentAmber else palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp,
+                            )
+                            Text(
+                                text = style.description,
+                                color = palette.surfaceSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        PillButton(
+                            label = "PREVIEW",
+                            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                            fg = palette.textOnDark,
+                        ) { feedback?.preview(style.preview) }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "TAP A STYLE TO USE IT. PREVIEW PLAYS ONE SOUND OF THAT STYLE WITHOUT CHANGING THE ACTIVE STYLE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier
@@ -3074,7 +3123,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "focus_ring" to "FOCUS RING focus outline controller border width color",
     "artifact" to "ARTIFACT IMAGE default hero image remove art",
     "media_wave" to "MEDIA WAVE sound background animation style color speed height album",
-    "sound" to "SOUND // FEEDBACK tap volume haptics vibrate",
+    "sound" to "SOUND // FEEDBACK tap volume haptics vibrate style preview thock clack digital",
     "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
     "backup" to "BACKUP export import save load restore",
     "folders" to "FOLDERS home add edit apps",

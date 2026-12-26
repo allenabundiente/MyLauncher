@@ -9,6 +9,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.example.lynlauncher.plugin.SoundPack
+import com.example.lynlauncher.plugin.SoundStyles
 import com.example.lynlauncher.plugin.ValueClamp
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -32,6 +33,7 @@ class FeedbackEngine(context: Context) {
 
     private var soundPool: SoundPool? = null
     private val sounds = HashMap<String, Int>()
+    private val previews = HashMap<String, Int>()
     private var profiles: Map<String, String> = SoundPack.DEFAULT_PROFILES
 
     private var volume = 0.65f
@@ -92,6 +94,15 @@ class FeedbackEngine(context: Context) {
         haptic()
     }
 
+    /** Plays one style sound once for the CONFIG preview buttons. The active style stays the same. */
+    fun preview(fileName: String) {
+        val id = previews[fileName] ?: return
+        val pool = soundPool ?: return
+        val vol = volume
+        if (vol <= 0.001f) return
+        runCatching { pool.play(id, vol, vol, 1, 0, basePitch.coerceIn(0.5f, 2f)) }
+    }
+
     fun haptic() {
         if (!hapticsEnabled || hapticMs <= 0) return
         val vib = vibrator ?: return
@@ -104,6 +115,7 @@ class FeedbackEngine(context: Context) {
         runCatching { soundPool?.release() }
         soundPool = null
         sounds.clear()
+        previews.clear()
     }
 
     private fun play(profile: String) {
@@ -118,6 +130,7 @@ class FeedbackEngine(context: Context) {
     private fun loadSounds() {
         runCatching { soundPool?.release() }
         sounds.clear()
+        previews.clear()
         val pool = runCatching {
             SoundPool.Builder()
                 .setMaxStreams(4)
@@ -134,29 +147,39 @@ class FeedbackEngine(context: Context) {
         val assetSounds = runCatching { appContext.assets.list("sounds")?.toSet().orEmpty() }.getOrDefault(emptySet())
         val dir = File(appContext.filesDir, "feedback").apply { runCatching { mkdirs() } }
 
+        // Copy a packed sound once, then load it from a plain file path.
+        fun loadPacked(fileName: String): Int = runCatching {
+            val packed = File(dir, fileName)
+            if (!packed.exists() || packed.length() == 0L) {
+                appContext.assets.open("sounds/$fileName").use { input ->
+                    packed.outputStream().use { out -> input.copyTo(out) }
+                }
+            }
+            pool.load(packed.absolutePath, 1)
+        }.getOrDefault(0)
+
         profiles.forEach { (profile, fileName) ->
-            val id = runCatching {
-                val file = if (fileName in assetSounds) {
-                    // Copy the packed sound once, then load it from a plain file path.
-                    val packed = File(dir, fileName)
-                    if (!packed.exists() || packed.length() == 0L) {
-                        appContext.assets.open("sounds/$fileName").use { input ->
-                            packed.outputStream().use { out -> input.copyTo(out) }
-                        }
-                    }
-                    packed
-                } else {
+            val id = if (fileName in assetSounds) {
+                loadPacked(fileName)
+            } else {
+                runCatching {
                     // Placeholder sound: a short generated tone stored once as a small WAV file.
                     val wav = File(dir, "gen2_$profile.wav")
                     if (!wav.exists() || wav.length() == 0L) {
                         val tone = toneFor(profile)
                         synthWav(wav, tone.first, tone.second)
                     }
-                    wav
-                }
-                pool.load(file.absolutePath, 1)
-            }.getOrDefault(0)
+                    pool.load(wav.absolutePath, 1)
+                }.getOrDefault(0)
+            }
             if (id != 0) sounds[profile] = id
+        }
+
+        // Preload every style file so the preview buttons play at once.
+        SoundStyles.FILES.forEach { fileName ->
+            if (fileName !in assetSounds) return@forEach
+            val id = loadPacked(fileName)
+            if (id != 0) previews[fileName] = id
         }
     }
 

@@ -156,7 +156,7 @@ class FeedbackEngine(context: Context) {
         val assetSounds = runCatching { appContext.assets.list("sounds")?.toSet().orEmpty() }.getOrDefault(emptySet())
         val dir = File(appContext.filesDir, "feedback").apply { runCatching { mkdirs() } }
 
-        // Copy a packed sound once, then load it from a plain file path.
+        // Copy a packed asset sound once, then load it from a plain file path.
         fun loadPacked(fileName: String): Int = runCatching {
             val packed = File(dir, fileName)
             if (!packed.exists() || packed.length() == 0L) {
@@ -167,19 +167,35 @@ class FeedbackEngine(context: Context) {
             pool.load(packed.absolutePath, 1)
         }.getOrDefault(0)
 
+        // Sound file imported with a pack zip. Stored in filesDir/pack_sounds.
+        val packSounds = File(appContext.filesDir, "pack_sounds")
+        fun loadImported(fileName: String): Int = runCatching {
+            if (fileName.length > 64 || fileName.contains('/') || fileName.contains('\\') || fileName.contains("..")) {
+                return@runCatching 0
+            }
+            val file = File(packSounds, fileName)
+            if (file.parentFile?.canonicalFile != packSounds.canonicalFile) return@runCatching 0
+            if (!file.isFile || file.length() == 0L) return@runCatching 0
+            pool.load(file.absolutePath, 1)
+        }.getOrDefault(0)
+
         profiles.forEach { (profile, fileName) ->
-            val id = if (fileName in assetSounds) {
-                loadPacked(fileName)
-            } else {
-                runCatching {
-                    // Placeholder sound: a short generated tone stored once as a small WAV file.
-                    val wav = File(dir, "gen2_$profile.wav")
-                    if (!wav.exists() || wav.length() == 0L) {
-                        val tone = toneFor(profile)
-                        synthWav(wav, tone.first, tone.second)
-                    }
-                    pool.load(wav.absolutePath, 1)
-                }.getOrDefault(0)
+            val imported = loadImported(fileName)
+            val id = when {
+                imported != 0 -> imported
+                else -> if (fileName in assetSounds) {
+                    loadPacked(fileName)
+                } else {
+                    runCatching {
+                        // Placeholder sound: a short generated tone stored once as a small WAV file.
+                        val wav = File(dir, "gen2_$profile.wav")
+                        if (!wav.exists() || wav.length() == 0L) {
+                            val tone = toneFor(profile)
+                            synthWav(wav, tone.first, tone.second)
+                        }
+                        pool.load(wav.absolutePath, 1)
+                    }.getOrDefault(0)
+                }
             }
             if (id != 0) sounds[profile] = id
         }

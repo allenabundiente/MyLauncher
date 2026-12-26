@@ -12,8 +12,8 @@ load. Bad or missing values fall back to the built-in defaults.
 | `sound.json` | Sound volume, pitch, haptics and feedback profiles. |
 | `pack.json` | Optional name, author, version and description. Shown in CONFIG. |
 
-A pack can be one JSON file or a `.zip` with any mix of these files.
-Import packs in **CONFIG > PACKS > PACK IMPORT**.
+A pack can be one JSON file or a `.zip` with any mix of these files plus optional sound files
+in a `sounds/` folder. Import packs in **CONFIG > PACKS > PACK IMPORT**.
 Export one active pack file with the **EXPORT** button on its row in **ACTIVE PACK FILES**.
 Export all packs and settings together with **EXPORT BACKUP**.
 
@@ -21,9 +21,12 @@ Export all packs and settings together with **EXPORT BACKUP**.
 
 - Entry names must be exactly a pack file name, or `packs/<name>` (for example `packs/sound.json`).
 - A pack file with any other folder in its path rejects the zip.
-- Other files are skipped. A zip must contain at least one pack file.
+- Sound files must be named `sounds/<file>.wav` or `sounds/<file>.ogg`. The file name uses
+  lowercase letters, digits, `_`, `.` and `-`, up to 64 characters.
+- Other files are skipped. A zip must contain at least one pack JSON file.
 - No `..`, no backslash and no leading `/` in entry names.
-- At most 16 entries, at most 256 KB total unpacked size, at most 64 KB per JSON file.
+- At most 24 entries. Total unpacked size is at most 2 MB. Each JSON file is at most 64 KB.
+- Each sound file is at most 512 KB. A zip holds at most 8 sound files. Empty sound files are skipped.
 - A single JSON file import must be at most 64 KB.
 
 ## launcher_theme.json
@@ -145,9 +148,31 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
   digits, `_`, `.`, `-`). Folder parts are removed and only the base name is kept.
 - Profile keys used by the launcher: `dock_tap`, `folder_open`, `media_button`, `toggle`, `back`.
 - Missing keys get the SOFT style file names as defaults.
-- The launcher plays profile files from its built-in sounds and from sound files imported with
-  the pack. When the user picks a built-in style in CONFIG, that style's profiles replace the
-  pack profiles. With the default PACK style, the pack profiles play as written.
+- The launcher looks for each profile file first in the sound files imported with the pack
+  (`filesDir/pack_sounds`), then in its built-in sounds. If neither has the file, a generated
+  placeholder tone plays.
+- When the user picks a built-in style in CONFIG, that style's profiles replace the pack
+  profiles. With the default PACK style, the pack profiles play as written.
+
+## Sound files inside a zip
+
+```
+my_sound_pack.zip
+├── sound.json
+├── pack.json
+└── sounds/
+    ├── my_tap.wav
+    └── my_select.ogg
+```
+
+- Profile values in `sound.json` are plain file names, for example `"dock_tap": "my_tap.wav"`.
+- Importing a zip with `sounds/` files replaces the old imported sound files. Removing
+  `sound.json` in CONFIG removes them too, and the built-in sounds play again.
+- Imported sound files show in CONFIG > PACKS > ACTIVE PACK FILES as `sounds/<name>`.
+- Imported sound files are not part of a backup file and are not saved by the single-file
+  EXPORT button. Share them in a zip.
+- Only `.wav` and `.ogg` files play. A sound file must be a normal audio file for Android's
+  SoundPool (a short tick or click, about one second or less).
 
 ## pack.json
 
@@ -179,5 +204,5 @@ When a JSON file is imported alone, the launcher picks the pack type from its ke
 
 **CONFIG > BACKUP > EXPORT BACKUP** writes a `lyn_backup` file (version 1, at most 512 KB):
 imported pack files, `launcher_layout_user.json` and all app settings. Art images, the
-wallpaper image and the intro video stay on the phone. Import validates the whole file before
-it replaces any pack file.
+wallpaper image, imported sound files and the intro video stay on the phone. Import validates
+the whole file before it replaces any pack file.

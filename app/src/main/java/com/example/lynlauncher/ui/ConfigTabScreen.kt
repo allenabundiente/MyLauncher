@@ -1291,18 +1291,20 @@ fun ConfigTabScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            PillButton(
-                                label = "EXPORT",
-                                bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                                fg = palette.accentAmber,
-                            ) { onExportPack(file.name) }
-                            if (file.source == "IMPORTED") {
+                        if (!file.name.startsWith("sounds/")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PillButton(
-                                    label = "REMOVE",
+                                    label = "EXPORT",
                                     bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                                    fg = palette.accentRose,
-                                ) { viewModel.removePack(file.name) }
+                                    fg = palette.accentAmber,
+                                ) { onExportPack(file.name) }
+                                if (file.source == "IMPORTED") {
+                                    PillButton(
+                                        label = "REMOVE",
+                                        bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                                        fg = palette.accentRose,
+                                    ) { viewModel.removePack(file.name) }
+                                }
                             }
                         }
                     }
@@ -1310,7 +1312,8 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "PACKS ARE DATA ONLY. NO CODE RUNS. EVERY VALUE IS CLAMPED. " +
-                        "FINGERPRINT = SHA-256, FIRST 8 HEX DIGITS.",
+                        "FINGERPRINT = SHA-256, FIRST 8 HEX DIGITS. " +
+                        "SOUND FILES: PUT .WAV OR .OGG FILES UNDER sounds/ IN A PACK ZIP. THEY ARE REMOVED WITH sound.json.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1319,7 +1322,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "PACK IMPORT",
-                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them.",
+                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them with sounds/ files. Zip limit: 2 MB.",
                 actionLabel = "IMPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportPack,

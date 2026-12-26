@@ -71,24 +71,28 @@ class LauncherPackLoader(private val context: Context) {
         )
     }
 
-    /** Imports one JSON pack or a zip with up to three pack files. Validation runs before any write. */
+    /** Imports one JSON pack, a zip of pack files, or a zip with sounds/ files. Validation runs before any write. */
     fun importPack(uri: Uri): ImportResult {
         val bytes = readLimited(uri, MAX_IMPORT_BYTES)
-            ?: return ImportResult(false, "PACK NOT READ: FILE CANNOT BE OPENED OR IS OVER 256 KB")
+            ?: return ImportResult(false, "PACK NOT READ: FILE CANNOT BE OPENED OR IS OVER 2 MB")
         if (bytes.isEmpty()) return ImportResult(false, "PACK IS EMPTY")
 
-        val files: Map<String, String> = if (isZip(bytes)) {
+        val files: Map<String, String>
+        val sounds: Map<String, ByteArray>
+        if (isZip(bytes)) {
             val zipped = unzipPacks(bytes)
                 ?: return ImportResult(false, "ZIP REJECTED: BAD PATH OR TOO LARGE")
-            if (zipped.isEmpty()) return ImportResult(false, "ZIP HAS NO PACK FILES")
-            zipped
+            if (zipped.json.isEmpty()) return ImportResult(false, "ZIP HAS NO PACK FILES")
+            files = zipped.json
+            sounds = zipped.sounds
         } else {
             val text = String(bytes, Charsets.UTF_8)
             val obj = runCatching { JSONObject(text) }.getOrNull()
                 ?: return ImportResult(false, "PACK IS NOT VALID JSON")
             val name = detectPackName(obj)
-                ?: return ImportResult(false, "UNKNOWN PACK: USE THEME, LAYOUT OR SOUND KEYS")
-            mapOf(name to text)
+                ?: return ImportResult(false, "UNKNOWN PACK: USE THEME, LAYOUT, SOUND OR PACK KEYS")
+            files = mapOf(name to text)
+            sounds = emptyMap()
         }
 
         for ((name, text) in files) {
@@ -107,8 +111,14 @@ class LauncherPackLoader(private val context: Context) {
                 return ImportResult(false, "PACK COULD NOT BE SAVED")
             }
         }
+        if (sounds.isNotEmpty() && !writeSounds(sounds)) {
+            return ImportResult(false, "SOUND FILES COULD NOT BE SAVED")
+        }
 
-        return ImportResult(true, "PACK SAVED: ${files.keys.joinToString(", ")}", files.keys.toList())
+        val soundNote = if (sounds.isEmpty()) "" else {
+            ", ${sounds.size} SOUND FILE" + if (sounds.size == 1) "" else "S"
+        }
+        return ImportResult(true, "PACK SAVED: ${files.keys.joinToString(", ")}$soundNote", files.keys.toList())
     }
 
     // ---- pack management ----
@@ -116,6 +126,10 @@ class LauncherPackLoader(private val context: Context) {
     /** Deletes one imported pack file. Bundled packs in assets stay available as fallback. */
     fun removeImported(name: String): Boolean {
         if (name !in PackFiles.ALL) return false
+        // Imported sound files belong to the sound pack, so they go with sound.json.
+        if (name == PackFiles.SOUND) {
+            runCatching { soundFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() } }
+        }
         return runCatching { File(packsDir, name).delete() }.getOrDefault(false)
     }
 
@@ -125,9 +139,10 @@ class LauncherPackLoader(private val context: Context) {
         return readPack(name)
     }
 
-    /** Removes all imported packs and the user folder layout. */
+    /** Removes all imported packs and sound files, and the user folder layout. */
     fun resetAll(): Boolean = runCatching {
         packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+        soundFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() }
         if (userLayoutFile.exists()) userLayoutFile.delete()
         true
     }.getOrDefault(false)
@@ -174,6 +189,19 @@ class LauncherPackLoader(private val context: Context) {
                     source = "USER",
                     sizeBytes = text.toByteArray(Charsets.UTF_8).size,
                     fingerprint = fingerprint(text),
+                ),
+            )
+        }
+        soundFilesDir().listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
+            val bytes = if (file.length() <= MAX_SOUND_BYTES) {
+                runCatching { file.readBytes() }.getOrNull()
+            } else null
+            list.add(
+                PackFileStatus(
+                    name = "sounds/${file.name}",
+                    source = "IMPORTED",
+                    sizeBytes = bytes?.size ?: file.length().toInt(),
+                    fingerprint = bytes?.let { fingerprintBytes(it) } ?: "--",
                 ),
             )
         }
@@ -312,9 +340,18 @@ class LauncherPackLoader(private val context: Context) {
             bytes[2] == 0x03.toByte() &&
             bytes[3] == 0x04.toByte()
 
-    /** Returns the allowed pack files from a zip, or null when the zip breaks a safety rule. */
-    private fun unzipPacks(bytes: ByteArray): Map<String, String>? {
-        val found = LinkedHashMap<String, String>()
+    private data class ZipPack(
+        val json: Map<String, String>,
+        val sounds: Map<String, ByteArray>,
+    )
+
+    /**
+     * Returns the allowed pack files and sound files from a zip, or null when the zip breaks a rule.
+     * Pack JSON files sit at the root or in packs/. Sound files sit in sounds/ with a safe name.
+     */
+    private fun unzipPacks(bytes: ByteArray): ZipPack? {
+        val json = LinkedHashMap<String, String>()
+        val sounds = LinkedHashMap<String, ByteArray>()
         return runCatching {
             ZipInputStream(bytes.inputStream()).use { zip ->
                 var count = 0
@@ -325,11 +362,17 @@ class LauncherPackLoader(private val context: Context) {
                     if (count > MAX_ZIP_ENTRIES) return null
                     if (entry.isDirectory) continue
                     val rawName = entry.name
-                    // Block traversal, absolute paths and backslashes. Accept only plain pack names.
+                    // Block traversal, absolute paths and backslashes.
                     if (rawName.contains("..") || rawName.contains('\\') || rawName.startsWith("/")) return null
                     val base = rawName.substringAfterLast('/')
-                    if (base !in PackFiles.ALL) continue
-                    if (rawName != base && rawName != "packs/$base") return null
+                    val isPackFile = base in PackFiles.ALL
+                    val isSoundFile = rawName == "sounds/$base" && SAFE_SOUND_FILE.matches(base)
+                    if (isPackFile) {
+                        if (rawName != base && rawName != "packs/$base") return null
+                    } else if (!isSoundFile) {
+                        continue
+                    }
+                    if (isSoundFile && sounds.size >= MAX_SOUND_FILES) return null
                     val out = ByteArrayOutputStream()
                     val buffer = ByteArray(8 * 1024)
                     while (true) {
@@ -339,12 +382,37 @@ class LauncherPackLoader(private val context: Context) {
                         if (total > MAX_IMPORT_BYTES) return null
                         out.write(buffer, 0, read)
                     }
-                    if (out.size() > MAX_JSON_BYTES) return null
-                    found[base] = String(out.toByteArray(), Charsets.UTF_8)
+                    if (isPackFile) {
+                        if (out.size() > MAX_JSON_BYTES) return null
+                        json[base] = String(out.toByteArray(), Charsets.UTF_8)
+                    } else {
+                        if (out.size() > MAX_SOUND_BYTES) return null
+                        if (out.size() == 0) continue
+                        sounds[base] = out.toByteArray()
+                    }
                 }
             }
-            found
+            ZipPack(json, sounds)
         }.getOrNull()
+    }
+
+    private fun soundFilesDir(): File = File(context.filesDir, "pack_sounds")
+
+    /** Replaces the imported sound files with the files from one pack zip. */
+    private fun writeSounds(sounds: Map<String, ByteArray>): Boolean {
+        return runCatching {
+            val dir = soundFilesDir()
+            if (!dir.isDirectory && !dir.mkdirs()) return false
+            dir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+            for ((name, bytes) in sounds) {
+                val tmp = File(dir, "$name.tmp")
+                tmp.writeBytes(bytes)
+                val target = File(dir, name)
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) return false
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private fun detectPackName(obj: JSONObject): String? = when {
@@ -367,8 +435,10 @@ class LauncherPackLoader(private val context: Context) {
         else -> false
     }
 
-    private fun fingerprint(text: String): String = runCatching {
-        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    private fun fingerprint(text: String): String = fingerprintBytes(text.toByteArray(Charsets.UTF_8))
+
+    private fun fingerprintBytes(bytes: ByteArray): String = runCatching {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         digest.take(4).joinToString("") { byte -> "%02X".format(byte) }
     }.getOrDefault("----")
 
@@ -595,9 +665,11 @@ class LauncherPackLoader(private val context: Context) {
         const val BACKUP_FORMAT = "lyn_backup"
         const val BACKUP_VERSION = 1
         const val MAX_JSON_BYTES = 64 * 1024
-        const val MAX_IMPORT_BYTES = 256 * 1024
+        const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+        const val MAX_SOUND_BYTES = 512 * 1024
+        const val MAX_SOUND_FILES = 8
         const val MAX_BACKUP_BYTES = 512 * 1024
-        const val MAX_ZIP_ENTRIES = 16
+        const val MAX_ZIP_ENTRIES = 24
         const val MAX_OVERRIDES = 24
         const val MAX_FOLDERS = 8
         const val MAX_FOLDER_APPS = 12

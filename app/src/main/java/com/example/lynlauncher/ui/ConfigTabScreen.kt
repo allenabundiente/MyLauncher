@@ -470,6 +470,21 @@ fun ConfigTabScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.accentAmber.copy(alpha = 0.22f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = state.keyMappings.actionLabel(action),
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.6.sp,
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = ControlActions.label(action),
@@ -485,21 +500,6 @@ fun ConfigTabScreen(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
                                 lineHeight = 11.sp,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.surfaceSecondary.copy(alpha = 0.22f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = state.keyMappings.actionLabel(action),
-                                color = palette.accentAmber,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                letterSpacing = 0.6.sp,
                             )
                         }
                     }

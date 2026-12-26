@@ -32,7 +32,7 @@ object ControlActions {
     )
 
     fun label(action: String): String = when (action) {
-        CONFIRM -> "SELECT"
+        CONFIRM -> "CONFIRM"
         BACK -> "BACK"
         CONTEXT -> "CONTEXT MENU"
         SEARCH -> "SEARCH"

@@ -73,9 +73,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Reads a lyn:// link and keeps it for the shell. Returns true when the link is a command. */
+    /** Reads a lyn:// link, ASSIST or SEARCH intent and keeps it for the shell. */
     private fun handleCommandIntent(intent: Intent?): Boolean {
-        val parsed = LynCommands.parse(intent?.data) ?: return false
+        val parsed = LynCommands.fromIntent(intent) ?: return false
         command.value = parsed
         return true
     }

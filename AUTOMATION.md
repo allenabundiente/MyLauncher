@@ -17,6 +17,8 @@ start an installed app. They do not change settings, themes or packs.
 | `lyn://search?q=<text>` | Open APPS and put `<text>` in the search field. |
 | `lyn://app/<package>` | Start an installed app, for example `lyn://app/com.spotify.music`. |
 | `lyn://app?package=<package>` | The same as above, with a query value. |
+| Android ASSIST intent | Open APPS with the search field focused. |
+| Android SEARCH intent | Open APPS with the `query` extra text in the search field. |
 
 Rules:
 
@@ -46,6 +48,16 @@ adb shell am start -a android.intent.action.VIEW -d "lyn://app/com.spotify.music
 
 From an automation app such as Tasker, use **Send Intent** with action `android.intent.action.VIEW`
 and the link as the data URI.
+
+## Assistant and search intents
+
+LYN also accepts the Android `ACTION_ASSIST` and `ACTION_SEARCH` intents. Both open the APPS tab
+with the search field focused. `ACTION_SEARCH` puts its `SearchManager.QUERY` text in the field.
+
+- Some phones let you pick a digital assistant app in system settings. If you pick LYN, a long
+  press on HOME opens LYN search.
+- An automation app can send an `ACTION_SEARCH` intent with the `query` extra set to open APPS
+  search with that text.
 
 ## Pause and resume
 

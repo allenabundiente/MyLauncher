@@ -48,6 +48,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="lyn" />
             </intent-filter>
+            <!-- Assistant button and Android search intents open the APPS search field. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Empty listener: lets the launcher read the active media session. -->

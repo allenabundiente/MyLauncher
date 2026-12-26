@@ -1,5 +1,7 @@
 package com.example.lynlauncher.ui
 
+import android.app.SearchManager
+import android.content.Intent
 import android.net.Uri
 
 /** One action another app asked LYN to do through a lyn:// link. */
@@ -33,8 +35,7 @@ object LynCommands {
             }
             "search" -> {
                 val raw = uri.getQueryParameter("q") ?: segment
-                val query = raw.filterNot { it.isISOControl() }.trim().take(MAX_QUERY)
-                LynCommand(search = query)
+                LynCommand(search = clean(raw, MAX_QUERY))
             }
             "app" -> {
                 val pkg = (uri.getQueryParameter("package") ?: segment).trim().take(MAX_PACKAGE)
@@ -43,4 +44,23 @@ object LynCommands {
             else -> null
         }
     }
+
+    /**
+     * Reads a lyn:// link, or an ASSIST / SEARCH intent.
+     * The assistant button and Android search intents open the APPS search field.
+     */
+    fun fromIntent(intent: Intent?): LynCommand? {
+        if (intent == null) return null
+        parse(intent.data)?.let { return it }
+        return when (intent.action) {
+            Intent.ACTION_ASSIST -> LynCommand(search = "")
+            Intent.ACTION_SEARCH -> LynCommand(
+                search = clean(intent.getStringExtra(SearchManager.QUERY).orEmpty(), MAX_QUERY),
+            )
+            else -> null
+        }
+    }
+
+    private fun clean(raw: String, max: Int): String =
+        raw.filterNot { it.isISOControl() }.trim().take(max)
 }

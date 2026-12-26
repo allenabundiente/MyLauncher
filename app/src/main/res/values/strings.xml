@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LYN Launcher</string>
+    <string name="app_widget_label">LYN Quick Tabs</string>
+    <string name="widget_home">HOME</string>
+    <string name="widget_apps">APPS</string>
+    <string name="widget_search">SEARCH</string>
+    <string name="widget_media">MEDIA</string>
 </resources>

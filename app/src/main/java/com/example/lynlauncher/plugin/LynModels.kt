@@ -264,6 +264,8 @@ data class LynDesign(
     val focusRingWidthDp: Float = 3f,
     /** Per-tab theme ids. A missing tab follows [preset]. See [TabThemes]. */
     val tabThemes: Map<String, String> = emptyMap(),
+    /** Shows the large glass window card around each screen. Off shows the wallpaper directly. */
+    val backgroundCard: Boolean = true,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

@@ -354,7 +354,13 @@ fun LynShell(
                 )
             }
             // Scrim keeps panels and text readable on any wallpaper, bright or dark.
-            val scrim = if (launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM) 0.42f else 0.30f
+            // Without the background card, a light scrim lets more wallpaper show through.
+            val scrim = when {
+                !launcherState.design.backgroundCard && launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM -> 0.12f
+                !launcherState.design.backgroundCard -> 0.08f
+                launcherState.design.wallpaperStyle == WallpaperStyles.CUSTOM -> 0.42f
+                else -> 0.30f
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -636,12 +642,19 @@ fun LynShell(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .glass(
-                                fill = tabPalette.surfaceContrast,
-                                shape = windowShape,
-                                elevation = 22.dp,
-                                opacityScale = geometry.mainCardOpacity,
-                                blurScale = geometry.mainCardBlur,
+                            .then(
+                                if (launcherState.design.backgroundCard) {
+                                    Modifier.glass(
+                                        fill = tabPalette.surfaceContrast,
+                                        shape = windowShape,
+                                        elevation = 22.dp,
+                                        opacityScale = geometry.mainCardOpacity,
+                                        blurScale = geometry.mainCardBlur,
+                                    )
+                                } else {
+                                    // No card: the screen content sits directly on the wallpaper.
+                                    Modifier
+                                },
                             ),
                     ) {
                         // Inner panels sit on the blurred window, so they skip a second Haze blur pass.

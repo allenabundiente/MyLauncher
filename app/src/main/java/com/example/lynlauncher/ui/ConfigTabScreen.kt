@@ -389,6 +389,14 @@ fun ConfigTabScreen(
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
+                CleanToggle(
+                    title = "BACKGROUND CARD",
+                    description = "Off hides the large glass window around each screen and lightens the dark tint. " +
+                        "The wallpaper shows directly. On shows the normal card.",
+                    checked = state.design.backgroundCard,
+                    onChange = viewModel::setBackgroundCard,
+                )
+                Spacer(Modifier.height(8.dp))
                 ConfigSlider(
                     label = "MAIN CARD OPACITY",
                     value = state.geometry.mainCardOpacity,
@@ -2706,7 +2714,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos tab themes per tab accent background",
-    "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card border width shadow depth",
+    "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
     "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",
     "game_intro" to "GAME INTRO startup animation effect color speed angle custom video",

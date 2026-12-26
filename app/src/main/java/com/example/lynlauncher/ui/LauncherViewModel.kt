@@ -699,6 +699,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(geometry = it.geometry.copy(mainCardBlur = clean)) }
     }
 
+    /** Shows or hides the large glass window card around each screen. */
+    fun setBackgroundCard(on: Boolean) {
+        prefs.edit().putBoolean(KEY_WINDOW_CARD, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(backgroundCard = on),
+            message = if (on) "BACKGROUND CARD: ON" else "BACKGROUND CARD: OFF",
+        )
+    }
+
     fun setBorderWidth(value: Float) {
         val clean = ValueClamp.borderWidth(value)
         prefs.edit().putFloat(KEY_GEO_BORDER, clean).apply()
@@ -927,6 +937,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_FOCUS_COLOR)
                 .remove(KEY_FOCUS_WIDTH)
                 .remove(KEY_TAB_THEMES)
+                .remove(KEY_WINDOW_CARD)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -1449,7 +1460,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("textScale", design.textScale.toDouble())
                             .put("focusRingColor", design.focusRingColor)
                             .put("focusRingWidthDp", design.focusRingWidthDp.toDouble())
-                            .put("tabThemes", TabThemes.encodeObject(design.tabThemes)),
+                            .put("tabThemes", TabThemes.encodeObject(design.tabThemes))
+                            .put("backgroundCard", design.backgroundCard),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -1604,6 +1616,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?.let { ValueClamp.focusRingWidth(it.toFloat()) } ?: current.design.focusRingWidthDp,
             tabThemes = designObj?.optJSONObject("tabThemes")?.let { TabThemes.decodeObject(it, customThemes) }
                 ?: current.design.tabThemes,
+            backgroundCard = designObj?.optBoolean("backgroundCard", current.design.backgroundCard)
+                ?: current.design.backgroundCard,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -1632,6 +1646,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_FOCUS_COLOR, design.focusRingColor)
         prefsEdit.putFloat(KEY_FOCUS_WIDTH, design.focusRingWidthDp)
         prefsEdit.putString(KEY_TAB_THEMES, TabThemes.encodePrefs(design.tabThemes))
+        prefsEdit.putBoolean(KEY_WINDOW_CARD, design.backgroundCard)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -1810,6 +1825,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             focusRingColor = FocusRingColors.clean(prefs.getString(KEY_FOCUS_COLOR, null) ?: defaults.focusRingColor),
             focusRingWidthDp = ValueClamp.focusRingWidth(prefFloat(KEY_FOCUS_WIDTH, defaults.focusRingWidthDp)),
             tabThemes = TabThemes.decodePrefs(prefs.getString(KEY_TAB_THEMES, null), customThemes),
+            backgroundCard = prefs.getBoolean(KEY_WINDOW_CARD, true),
         )
     }
 
@@ -1881,6 +1897,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_FOCUS_COLOR)
             .remove(KEY_FOCUS_WIDTH)
             .remove(KEY_TAB_THEMES)
+            .remove(KEY_WINDOW_CARD)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -1964,6 +1981,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_FOCUS_COLOR = "design_focus_ring_color"
         const val KEY_FOCUS_WIDTH = "design_focus_ring_width"
         const val KEY_TAB_THEMES = "design_tab_themes"
+        const val KEY_WINDOW_CARD = "design_background_card"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

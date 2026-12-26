@@ -130,6 +130,7 @@ import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.theme.LocalLynWallpaperColors
+import com.example.lynlauncher.theme.LynPaletteScope
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -1587,17 +1588,38 @@ private fun PaletteEditor(
     val wallpaperColors = LocalLynWallpaperColors.current
     val theme = state.customThemes.firstOrNull { it.id == state.design.preset }
     var activeRole by remember { mutableStateOf(ThemeColorRole.PRIMARY) }
-    val presets = remember { listOf(LynPalettes.PACK to "PACK") + LynPalettes.PRESETS.map { it.id to it.label } }
+    val presets = remember {
+        listOf(Triple(LynPalettes.PACK, "PACK", state.packPalette)) +
+            LynPalettes.PRESETS.map { Triple(it.id, it.label, it.palette) }
+    }
 
     FieldLabel("PALETTE")
+    Text(
+        text = "EACH CARD SHOWS THE REAL STYLE OF THAT PALETTE: GLASS, NEO, FLAT OR OUTLINE.",
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    Spacer(Modifier.height(6.dp))
     ChipRow {
-        presets.forEach { (id, label) ->
-            PillChip(label = label, selected = state.design.preset == id) { viewModel.setPreset(id) }
+        presets.forEach { (id, label, presetPalette) ->
+            PaletteStyleChip(
+                label = label,
+                samplePalette = presetPalette,
+                style = LynPalettes.styleFor(id),
+                selected = state.design.preset == id,
+            ) { viewModel.setPreset(id) }
         }
         state.customThemes.forEach { custom ->
-            PillChip(label = custom.name, selected = state.design.preset == custom.id) {
-                viewModel.setPreset(custom.id)
+            val resolved = remember(custom, state.packPalette) {
+                ThemeProfiles.resolve(custom, false)
             }
+            PaletteStyleChip(
+                label = custom.name,
+                samplePalette = resolved,
+                style = ThemeStyles.clean(custom.style),
+                selected = state.design.preset == custom.id,
+            ) { viewModel.setPreset(custom.id) }
         }
     }
     Spacer(Modifier.height(6.dp))
@@ -1734,6 +1756,80 @@ private fun PaletteEditor(
     }
 }
 
+/** Palette chip with a small sample card that shows the palette and its real style. */
+@Composable
+private fun PaletteStyleChip(
+    label: String,
+    samplePalette: LynPalette,
+    style: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
+            .semantics {
+                contentDescription = "$label ${ThemeStyles.label(style)} palette"
+                this.selected = selected
+            }
+            .navClickable(onClickLabel = "$label palette") { onClick() }
+            .padding(horizontal = 7.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LynPaletteScope(samplePalette, style) {
+            Box(
+                modifier = Modifier
+                    .size(width = 52.dp, height = 34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(samplePalette.bg)
+                    .padding(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glass(samplePalette.surfaceContrast, RoundedCornerShape(8.dp), elevation = 5.dp, blur = false),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 5.dp)
+                            .size(width = 16.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(samplePalette.accentCoral),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            color = if (selected) palette.bg else palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+        Text(
+            text = ThemeStyles.label(style),
+            color = if (selected) palette.bg.copy(alpha = 0.75f) else palette.surfaceSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.sp,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Label text with the theme style, so the style is visible before picking. */
+private fun styledThemeLabel(label: String, id: String, themes: List<CustomTheme>): String =
+    "$label · ${ThemeStyles.label(ThemeProfiles.styleFor(id, themes))}"
+
 @Composable
 private fun TabThemesEditor(
     state: LauncherUiState,
@@ -1758,12 +1854,18 @@ private fun TabThemesEditor(
                 viewModel.setTabTheme(tabId, TabThemes.FOLLOW)
             }
             presets.forEach { (id, label) ->
-                PillChip(label = label, selected = selected == id) {
+                PillChip(
+                    label = styledThemeLabel(label, id, themes),
+                    selected = selected == id,
+                ) {
                     viewModel.setTabTheme(tabId, id)
                 }
             }
             themes.forEach { custom ->
-                PillChip(label = custom.name, selected = selected == custom.id) {
+                PillChip(
+                    label = styledThemeLabel(custom.name, custom.id, themes),
+                    selected = selected == custom.id,
+                ) {
                     viewModel.setTabTheme(tabId, custom.id)
                 }
             }

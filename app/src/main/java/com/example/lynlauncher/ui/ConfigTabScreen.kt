@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoLayouts
@@ -160,6 +161,7 @@ fun ConfigTabScreen(
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
     val clean = LocalLynClean.current
+    val feedback = LocalLynFeedback.current
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
     val controls by viewModel.controls.collectAsStateWithLifecycle()
@@ -1093,7 +1095,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "sound",
                 title = "SOUND // FEEDBACK",
-                subtitle = "Tap volume and haptics.",
+                subtitle = "Soft interaction sounds, volume and haptics.",
                 activeId = activeSectionId,
             ) {
 
@@ -1111,7 +1113,10 @@ fun ConfigTabScreen(
                         .fillMaxWidth()
                         .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
-                        .navClickable(onClickLabel = "Toggle haptics") { viewModel.setHaptics(!controls.hapticsEnabled) }
+                        .navClickable(onClickLabel = "Toggle haptics") {
+                            feedback?.toggle()
+                            viewModel.setHaptics(!controls.hapticsEnabled)
+                        }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1133,7 +1138,13 @@ fun ConfigTabScreen(
                             lineHeight = 17.sp,
                         )
                     }
-                    LynToggleSwitch(checked = controls.hapticsEnabled, onCheckedChange = viewModel::setHaptics)
+                    LynToggleSwitch(
+                        checked = controls.hapticsEnabled,
+                        onCheckedChange = { enabled ->
+                            feedback?.toggle()
+                            viewModel.setHaptics(enabled)
+                        },
+                    )
                 }
             }
             }
@@ -1511,13 +1522,17 @@ private fun CleanToggle(
     onChange: (Boolean) -> Unit,
 ) {
     val palette = LocalLynPalette.current
+    val feedback = LocalLynFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .navFocus(RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
-            .navClickable(onClickLabel = title) { onChange(!checked) }
+            .navClickable(onClickLabel = title) {
+                feedback?.toggle()
+                onChange(!checked)
+            }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

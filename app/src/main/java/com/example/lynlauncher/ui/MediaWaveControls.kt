@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.MediaWaves
 import com.example.lynlauncher.theme.LocalLynPalette
 import kotlin.math.roundToInt
@@ -282,6 +283,7 @@ internal fun LynToggleSwitch(
     enabled: Boolean = true,
 ) {
     val palette = LocalLynPalette.current
+    val feedback = LocalLynFeedback.current
     val track by animateColorAsState(
         targetValue = if (checked) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.28f),
         label = "toggleTrack",
@@ -301,6 +303,7 @@ internal fun LynToggleSwitch(
             .then(
                 if (onCheckedChange != null) {
                     Modifier.navClickable(enabled = enabled, onClickLabel = if (checked) "Turn off" else "Turn on") {
+                        feedback?.toggle()
                         onCheckedChange(!checked)
                     }
                 } else {

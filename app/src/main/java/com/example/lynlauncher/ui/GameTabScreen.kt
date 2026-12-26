@@ -298,7 +298,7 @@ fun GameTabScreen(
                         action == ControlActions.BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK -> {
                             if (repeat == 0) {
                                 lastInput = "PAD: BACK"
-                                feedback?.dockTap()
+                                feedback?.back()
                                 onBack()
                             }
                             true

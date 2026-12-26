@@ -71,6 +71,7 @@ import androidx.compose.ui.zIndex
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
@@ -125,6 +126,7 @@ fun LynShell(
 ) {
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
+    val feedback = LocalLynFeedback.current
     val effects = LocalLynEffects.current
     val gyroTilt = LocalLynGyroTilt.current
     val gap = geometry.gridGapDp.dp
@@ -233,6 +235,7 @@ fun LynShell(
         if (openFolderId == null) {
             pushHistory()
             openFolderId = folder.id
+            feedback?.folderOpen()
         }
     }
     val openFolderSpec = openFolderId?.let { id -> launcherState.folders.firstOrNull { it.id == id } }
@@ -428,7 +431,7 @@ fun LynShell(
 
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
-        val goBackPage: () -> Boolean = back@{
+        val backStep: () -> Boolean = back@{
             if (bridge.handleBack()) return@back true
             while (backStack.isNotEmpty()) {
                 val step = backStack.removeAt(backStack.lastIndex)
@@ -450,6 +453,11 @@ fun LynShell(
                 return@back true
             }
             false
+        }
+        val goBackPage: () -> Boolean = {
+            val moved = backStep()
+            if (moved) feedback?.back()
+            moved
         }
         BackHandler(enabled = true) { goBackPage() }
 

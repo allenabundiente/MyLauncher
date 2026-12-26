@@ -137,9 +137,11 @@ data class SoundPack(
 ) {
     companion object {
         val DEFAULT_PROFILES: Map<String, String> = mapOf(
-            "dock_tap" to "thock_deep.wav",
-            "folder_open" to "thock_mid.wav",
-            "media_button" to "enter_clack.wav",
+            "dock_tap" to "soft_tap.wav",
+            "folder_open" to "soft_open.wav",
+            "media_button" to "soft_select.wav",
+            "toggle" to "soft_toggle.wav",
+            "back" to "soft_back.wav",
         )
     }
 }

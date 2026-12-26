@@ -13,6 +13,7 @@ import com.example.lynlauncher.plugin.ValueClamp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
@@ -81,6 +82,16 @@ class FeedbackEngine(context: Context) {
         haptic()
     }
 
+    fun toggle() {
+        play("toggle")
+        haptic()
+    }
+
+    fun back() {
+        play("back")
+        haptic()
+    }
+
     fun haptic() {
         if (!hapticsEnabled || hapticMs <= 0) return
         val vib = vibrator ?: return
@@ -136,7 +147,7 @@ class FeedbackEngine(context: Context) {
                     packed
                 } else {
                     // Placeholder sound: a short generated tone stored once as a small WAV file.
-                    val wav = File(dir, "gen_$profile.wav")
+                    val wav = File(dir, "gen2_$profile.wav")
                     if (!wav.exists() || wav.length() == 0L) {
                         val tone = toneFor(profile)
                         synthWav(wav, tone.first, tone.second)
@@ -150,22 +161,33 @@ class FeedbackEngine(context: Context) {
     }
 
     private fun toneFor(profile: String): Pair<Double, Int> = when (profile) {
-        "dock_tap" -> 150.0 to 120
-        "folder_open" -> 230.0 to 100
-        "media_button" -> 620.0 to 70
-        else -> 300.0 to 80
+        "dock_tap" -> 175.0 to 110
+        "folder_open" -> 250.0 to 170
+        "media_button" -> 390.0 to 130
+        "toggle" -> 290.0 to 90
+        "back" -> 250.0 to 125
+        else -> 280.0 to 100
     }
 
-    /** Writes a small mono 16-bit WAV with a fast decay. */
+    /** Writes a small mono 16-bit WAV with a soft attack and a short decay. */
     private fun synthWav(file: File, frequency: Double, durationMs: Int) {
         val sampleRate = 44100
         val samples = (sampleRate * durationMs / 1000).coerceAtLeast(1)
+        val attack = (sampleRate * 7 / 1000).coerceAtLeast(1)
+        val release = (sampleRate * 16 / 1000).coerceAtLeast(1)
         val pcm = ByteArray(samples * 2)
+        var phase = 0.0
         for (i in 0 until samples) {
-            val t = i.toDouble() / sampleRate
-            val env = exp(-5.0 * i.toDouble() / samples)
-            val wave = sin(2.0 * PI * frequency * t) * 0.6 + sin(2.0 * PI * frequency * 2.0 * t) * 0.15
-            val value = (wave * env * 0.8 * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767)
+            val progress = i.toDouble() / samples
+            val f = frequency * (1.0 - 0.12 * progress)
+            phase += 2.0 * PI * f / sampleRate
+            // The cosine attack and short release remove the sharp click of a hard onset.
+            var env = 0.5 - 0.5 * cos(PI * (i.toDouble() / attack).coerceAtMost(1.0))
+            env *= exp(-4.0 * progress)
+            val left = samples - 1 - i
+            if (left < release) env *= 0.5 - 0.5 * cos(PI * left.toDouble() / release)
+            val wave = sin(phase) + 0.09 * sin(2.0 * phase) + 0.03 * sin(3.0 * phase)
+            val value = (wave * env * 0.72 * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767)
             pcm[i * 2] = (value and 0xFF).toByte()
             pcm[i * 2 + 1] = ((value shr 8) and 0xFF).toByte()
         }

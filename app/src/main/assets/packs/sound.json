@@ -5,8 +5,10 @@
   "pitchJitter": 0.03,
   "hapticMs": 7,
   "profiles": {
-    "dock_tap": "thock_deep.wav",
-    "folder_open": "thock_mid.wav",
-    "media_button": "enter_clack.wav"
+    "dock_tap": "soft_tap.wav",
+    "folder_open": "soft_open.wav",
+    "media_button": "soft_select.wav",
+    "toggle": "soft_toggle.wav",
+    "back": "soft_back.wav"
   }
 }

@@ -41,6 +41,7 @@ import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
 import com.example.lynlauncher.plugin.HeroArts
+import com.example.lynlauncher.plugin.HomePageThemes
 import com.example.lynlauncher.plugin.IconShapes
 import com.example.lynlauncher.plugin.ImportResult
 import com.example.lynlauncher.plugin.LauncherPackLoader
@@ -315,6 +316,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             packs,
             state.design.copy(tabThemes = next),
             message = "${TabThemes.label(tab)} THEME: ${TabThemes.labelFor(clean, themes)}",
+        )
+    }
+
+    /** Sets or clears the theme of one HOME page. [HomePageThemes.FOLLOW] follows the HOME tab theme. */
+    fun setHomePageTheme(pageId: String, themeId: String) {
+        val state = _uiState.value
+        val page = HomePageThemes.cleanPageId(pageId) ?: return
+        val themes = state.customThemes
+        val clean = HomePageThemes.cleanSelection(themeId, themes)
+        val next = LinkedHashMap(state.design.homePageThemes)
+        if (clean == HomePageThemes.FOLLOW) next.remove(page) else next[page] = clean
+        val saved = HomePageThemes.clean(next, themes)
+        prefs.edit().putString(KEY_HOME_PAGE_THEMES, HomePageThemes.encodePrefs(saved)).apply()
+        publish(
+            packs,
+            state.design.copy(homePageThemes = saved),
+            message = "PAGE THEME: ${if (clean == HomePageThemes.FOLLOW) "GLOBAL" else ThemeProfiles.selectedLabel(clean, themes)}",
         )
     }
 
@@ -1074,6 +1092,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_FOCUS_COLOR)
                 .remove(KEY_FOCUS_WIDTH)
                 .remove(KEY_TAB_THEMES)
+                .remove(KEY_HOME_PAGE_THEMES)
                 .remove(KEY_WINDOW_CARD)
                 .remove(KEY_GAME_DECK)
                 .remove(KEY_GAME_FAV_FIRST)
@@ -1251,6 +1270,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         val nextIndices = _uiState.value.homePageIndex + (variant to pageIndexFor(variant).coerceIn(0, next.lastIndex))
         saveHomePages(_uiState.value.homePages + (variant to next), nextIndices)
+        // A page theme belongs to that page, so it goes with the page.
+        val pageThemes = _uiState.value.design.homePageThemes
+        if (removed.id in pageThemes) {
+            val trimmed = HomePageThemes.clean(pageThemes - removed.id, _uiState.value.customThemes)
+            prefs.edit().putString(KEY_HOME_PAGE_THEMES, HomePageThemes.encodePrefs(trimmed)).apply()
+            _uiState.update { it.copy(design = it.design.copy(homePageThemes = trimmed)) }
+        }
         _uiState.update { it.copy(message = "PAGE DELETED") }
         return true
     }
@@ -1607,6 +1633,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("focusRingColor", design.focusRingColor)
                             .put("focusRingWidthDp", design.focusRingWidthDp.toDouble())
                             .put("tabThemes", TabThemes.encodeObject(design.tabThemes))
+                            .put("homePageThemes", HomePageThemes.encodeObject(design.homePageThemes))
                             .put("backgroundCard", design.backgroundCard)
                             .put("gameDeck", design.gameDeck)
                             .put("gameFavoritesFirst", design.gameFavoritesFirst)
@@ -1772,6 +1799,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?.let { ValueClamp.focusRingWidth(it.toFloat()) } ?: current.design.focusRingWidthDp,
             tabThemes = designObj?.optJSONObject("tabThemes")?.let { TabThemes.decodeObject(it, customThemes) }
                 ?: current.design.tabThemes,
+            homePageThemes = designObj?.optJSONObject("homePageThemes")?.let { HomePageThemes.decodeObject(it, customThemes) }
+                ?: current.design.homePageThemes,
             backgroundCard = designObj?.optBoolean("backgroundCard", current.design.backgroundCard)
                 ?: current.design.backgroundCard,
             gameDeck = designObj?.optString("gameDeck")?.let { GameRules.cleanDeck(it) }
@@ -1808,6 +1837,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_FOCUS_COLOR, design.focusRingColor)
         prefsEdit.putFloat(KEY_FOCUS_WIDTH, design.focusRingWidthDp)
         prefsEdit.putString(KEY_TAB_THEMES, TabThemes.encodePrefs(design.tabThemes))
+        prefsEdit.putString(KEY_HOME_PAGE_THEMES, HomePageThemes.encodePrefs(design.homePageThemes))
         prefsEdit.putBoolean(KEY_WINDOW_CARD, design.backgroundCard)
         prefsEdit.putString(KEY_GAME_DECK, design.gameDeck)
         prefsEdit.putBoolean(KEY_GAME_FAV_FIRST, design.gameFavoritesFirst)
@@ -2015,6 +2045,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             focusRingColor = FocusRingColors.clean(prefs.getString(KEY_FOCUS_COLOR, null) ?: defaults.focusRingColor),
             focusRingWidthDp = ValueClamp.focusRingWidth(prefFloat(KEY_FOCUS_WIDTH, defaults.focusRingWidthDp)),
             tabThemes = TabThemes.decodePrefs(prefs.getString(KEY_TAB_THEMES, null), customThemes),
+            homePageThemes = HomePageThemes.decodePrefs(prefs.getString(KEY_HOME_PAGE_THEMES, null), customThemes),
             backgroundCard = prefs.getBoolean(KEY_WINDOW_CARD, true),
             gameDeck = GameRules.cleanDeck(prefs.getString(KEY_GAME_DECK, null)),
             gameFavoritesFirst = prefs.getBoolean(KEY_GAME_FAV_FIRST, false),
@@ -2090,6 +2121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_FOCUS_COLOR)
             .remove(KEY_FOCUS_WIDTH)
             .remove(KEY_TAB_THEMES)
+            .remove(KEY_HOME_PAGE_THEMES)
             .remove(KEY_WINDOW_CARD)
             .remove(KEY_GAME_DECK)
             .remove(KEY_GAME_FAV_FIRST)
@@ -2183,6 +2215,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_FOCUS_COLOR = "design_focus_ring_color"
         const val KEY_FOCUS_WIDTH = "design_focus_ring_width"
         const val KEY_TAB_THEMES = "design_tab_themes"
+        const val KEY_HOME_PAGE_THEMES = "design_home_page_themes"
         const val KEY_WINDOW_CARD = "design_background_card"
         const val KEY_GAME_DECK = "game_deck_start"
         const val KEY_GAME_FAV_FIRST = "game_favorites_first"

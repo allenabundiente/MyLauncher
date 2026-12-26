@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -73,9 +74,11 @@ import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.HomePageThemes
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.TabThemes
@@ -164,22 +167,7 @@ fun LynShell(
 
     var activeTabId by rememberSaveable { mutableStateOf(LynTab.HOME.id) }
     val activeTab = LynTab.fromId(activeTabId)
-    // Each tab can use its own theme. Tabs without a choice follow the global palette.
     val systemDark = isSystemInDarkTheme()
-    val tabThemeId = TabThemes.selectedFor(launcherState.design.tabThemes, activeTabId, launcherState.customThemes)
-    val tabPalette = remember(palette, tabThemeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
-        if (tabThemeId == TabThemes.FOLLOW) {
-            palette
-        } else {
-            ThemeProfiles.paletteFor(tabThemeId, launcherState.packPalette, launcherState.customThemes, systemDark)
-        }
-    }
-    // The theme also sets the design style. A tab with its own theme uses that theme's style.
-    val tabStyle = if (tabThemeId == TabThemes.FOLLOW) {
-        ThemeProfiles.styleFor(launcherState.design.preset, launcherState.customThemes)
-    } else {
-        ThemeProfiles.styleFor(tabThemeId, launcherState.customThemes)
-    }
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
     // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
     val backStack = remember { mutableStateListOf<PageStep>() }
@@ -324,6 +312,36 @@ fun LynShell(
     }
     val wallpaperSwatches = rememberWallpaperSwatches(wallpaperBitmap)
 
+    // Window size picks the HOME layout variant before the first theme resolve.
+    val config = LocalConfiguration.current
+    val isTablet = config.screenWidthDp >= 600 || config.smallestScreenWidthDp >= 600
+    val bentoVariant = BentoLayouts.variantFor(isTablet, config.screenHeightDp >= config.screenWidthDp)
+    // Each tab and each HOME page can use its own theme. No choice follows the global palette.
+    val homePages = launcherState.homePages[bentoVariant]
+    val homeIndex = (launcherState.homePageIndex[bentoVariant] ?: 0).coerceAtLeast(0)
+    val homePageId = (homePages?.getOrNull(homeIndex) ?: homePages?.firstOrNull())?.id
+        ?: BentoPages.FIRST_PAGE_ID
+    val pageThemeId = if (activeTabId == LynTab.HOME.id) {
+        HomePageThemes.selectedFor(launcherState.design.homePageThemes, homePageId, launcherState.customThemes)
+    } else {
+        HomePageThemes.FOLLOW
+    }
+    val tabThemeId = TabThemes.selectedFor(launcherState.design.tabThemes, activeTabId, launcherState.customThemes)
+    val themeId = when {
+        pageThemeId != HomePageThemes.FOLLOW -> pageThemeId
+        tabThemeId != TabThemes.FOLLOW -> tabThemeId
+        else -> null
+    }
+    val tabPalette = remember(palette, themeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
+        if (themeId == null) {
+            palette
+        } else {
+            ThemeProfiles.paletteFor(themeId, launcherState.packPalette, launcherState.customThemes, systemDark)
+        }
+    }
+    // The theme also sets the design style. A page or tab with its own theme uses that style.
+    val tabStyle = ThemeProfiles.styleFor(themeId ?: launcherState.design.preset, launcherState.customThemes)
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -381,8 +399,6 @@ fun LynShell(
             )
         }
 
-        val isTablet = maxWidth >= 600.dp
-        val bentoVariant = BentoLayouts.variantFor(isTablet, maxHeight >= maxWidth)
         val useRail = isTablet && geometry.dockMode != LynGeometry.DOCK_BOTTOM_SPLIT
         // Dock buttons follow the user choices: order, hidden tabs and icon size.
         val dockPins = remember(launcherState.dockPins, launcherState.dockOrder, launcherState.dockHidden) {

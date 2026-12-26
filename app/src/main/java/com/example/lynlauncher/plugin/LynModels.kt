@@ -282,6 +282,8 @@ data class LynDesign(
     val focusRingWidthDp: Float = 3f,
     /** Per-tab theme ids. A missing tab follows [preset]. See [TabThemes]. */
     val tabThemes: Map<String, String> = emptyMap(),
+    /** Per-HOME-page theme ids, keyed by page id. See [HomePageThemes]. */
+    val homePageThemes: Map<String, String> = emptyMap(),
     /** Shows the large glass window card around each screen. Off shows the wallpaper directly. */
     val backgroundCard: Boolean = true,
     /** Start view of the GAME deck. See [GameRules]. */

@@ -463,3 +463,66 @@ object TabThemes {
         return clean(raw, themes)
     }
 }
+
+/** Per-page HOME themes, keyed by HOME page id. A page without a choice follows the HOME tab theme. */
+object HomePageThemes {
+    const val FOLLOW = "follow"
+    private val PAGE_ID = Regex("^[a-z0-9_]{1,32}$")
+    private const val MAX_PAGES = 16
+
+    fun cleanPageId(raw: String?): String? =
+        raw?.trim()?.lowercase()?.takeIf { PAGE_ID.matches(it) }
+
+    /** Returns a valid theme id, or [FOLLOW] when the page follows the HOME tab theme. */
+    fun cleanSelection(raw: String?, themes: List<CustomTheme>): String {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value == FOLLOW) return FOLLOW
+        return ThemeProfiles.cleanSelectedId(value, themes, fallback = FOLLOW)
+    }
+
+    /** Theme id for one HOME page. Missing or invalid entries follow the HOME tab theme. */
+    fun selectedFor(map: Map<String, String>, pageId: String, themes: List<CustomTheme>): String {
+        val id = cleanPageId(pageId) ?: return FOLLOW
+        return cleanSelection(map[id], themes)
+    }
+
+    /** Drops unknown page ids and invalid theme ids. */
+    fun clean(map: Map<String, String>, themes: List<CustomTheme>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        map.forEach { (key, value) ->
+            if (out.size >= MAX_PAGES) return@forEach
+            val page = cleanPageId(key) ?: return@forEach
+            val id = cleanSelection(value, themes)
+            if (id != FOLLOW) out[page] = id
+        }
+        return out
+    }
+
+    fun encodePrefs(map: Map<String, String>): String = encodeObject(map).toString()
+
+    fun encodeObject(map: Map<String, String>): JSONObject {
+        val obj = JSONObject()
+        map.entries.take(MAX_PAGES).forEach { (key, value) ->
+            val page = cleanPageId(key) ?: return@forEach
+            obj.put(page, value)
+        }
+        return obj
+    }
+
+    fun decodePrefs(raw: String?, themes: List<CustomTheme>): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return decodeObject(obj, themes)
+    }
+
+    fun decodeObject(obj: JSONObject?, themes: List<CustomTheme>): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val raw = LinkedHashMap<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            raw[key] = obj.optString(key, "")
+        }
+        return clean(raw, themes)
+    }
+}

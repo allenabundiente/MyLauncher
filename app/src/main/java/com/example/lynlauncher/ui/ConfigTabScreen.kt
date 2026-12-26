@@ -93,6 +93,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.Changelog
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptInput
@@ -111,6 +113,8 @@ import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
 import com.example.lynlauncher.plugin.HomeOrientations
+import com.example.lynlauncher.plugin.HomePage
+import com.example.lynlauncher.plugin.HomePageThemes
 import com.example.lynlauncher.plugin.IconShapes
 import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.LynEffects
@@ -1914,6 +1918,53 @@ private fun TabThemesEditor(
             }
         }
     }
+    Spacer(Modifier.height(16.dp))
+    FieldLabel("HOME PAGE THEMES")
+    Text(
+        text = "GIVE ONE HOME PAGE ITS OWN THEME. IT OVERRIDES THE HOME TAB THEME ON THAT PAGE. " +
+            "GLOBAL FOLLOWS THE HOME TAB THEME.",
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    BentoLayouts.VARIANTS.forEach { variant ->
+        val pages = state.homePages[variant]?.takeIf { it.isNotEmpty() }
+            ?: listOf(HomePage(BentoPages.FIRST_PAGE_ID, emptyList()))
+        pages.forEachIndexed { index, page ->
+            val selected = HomePageThemes.selectedFor(state.design.homePageThemes, page.id, themes)
+            Spacer(Modifier.height(10.dp))
+            FieldLabel("${homeVariantLabel(variant)} · PAGE ${index + 1}")
+            ChipRow {
+                PillChip(label = "GLOBAL", selected = selected == HomePageThemes.FOLLOW) {
+                    viewModel.setHomePageTheme(page.id, HomePageThemes.FOLLOW)
+                }
+                presets.forEach { (id, label) ->
+                    PillChip(
+                        label = styledThemeLabel(label, id, themes),
+                        selected = selected == id,
+                    ) {
+                        viewModel.setHomePageTheme(page.id, id)
+                    }
+                }
+                themes.forEach { custom ->
+                    PillChip(
+                        label = styledThemeLabel(custom.name, custom.id, themes),
+                        selected = selected == custom.id,
+                    ) {
+                        viewModel.setHomePageTheme(page.id, custom.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun homeVariantLabel(variant: String): String = when (variant) {
+    BentoLayouts.PHONE_PORTRAIT -> "PHONE PORTRAIT"
+    BentoLayouts.PHONE_LANDSCAPE -> "PHONE LANDSCAPE"
+    BentoLayouts.TABLET_PORTRAIT -> "TABLET PORTRAIT"
+    BentoLayouts.TABLET_LANDSCAPE -> "TABLET LANDSCAPE"
+    else -> variant.uppercase()
 }
 
 @Composable

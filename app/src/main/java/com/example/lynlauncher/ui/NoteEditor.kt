@@ -177,6 +177,30 @@ fun NoteEditorDialog(
     var selection by remember(initial) { mutableStateOf(androidx.compose.ui.text.TextRange(bodyText.length)) }
     var typing by remember(initial) { mutableStateOf(CharStyle()) }
     var items by remember(initial) { mutableStateOf(initial.items) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    val initialDoc = remember(initial) { NoteDocs.normalize(initial) }
+    val draftDoc = NoteDoc(
+        font = font,
+        colorHex = colorHex,
+        header = header,
+        headerText = headerText,
+        align = align,
+        spans = compressChars(bodyText, styles),
+        items = items.map { it.copy(text = it.text.replace("\n", " ").take(120)) }
+            .filter { it.text.isNotBlank() || it.checked },
+    )
+    val dirty = NoteDocs.normalize(draftDoc) != initialDoc
+    // Closing with unsaved changes asks first, so edits are never dropped by accident.
+    val requestClose: () -> Unit = { if (dirty) confirmDiscard = true else onDismiss() }
+    val clearAll: () -> Unit = {
+        bodyText = ""
+        styles = emptyList()
+        headerText = ""
+        items = emptyList()
+        typing = CharStyle()
+    }
 
     val spans = remember(bodyText, styles) { compressChars(bodyText, styles) }
     val transformation = remember(spans) {
@@ -186,11 +210,11 @@ fun NoteEditorDialog(
     }
     val noteColor = colorHex?.let { ThemeProfiles.parseColor(it) } ?: palette.textOnDark
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = { requestClose() }) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .controllerDialog(onDismiss)
+                .controllerDialog { requestClose() }
                 .glass(palette.surfaceContrast, RoundedCornerShape(dialogRadius), blur = false)
                 .padding(14.dp)
                 .heightIn(max = 620.dp)
@@ -209,7 +233,7 @@ fun NoteEditorDialog(
                     fontSize = 13.sp,
                     letterSpacing = 1.1.sp,
                 )
-                CloseChip(onClick = onDismiss)
+                CloseChip(onClick = requestClose)
             }
             Spacer(Modifier.height(10.dp))
 
@@ -496,26 +520,97 @@ fun NoteEditorDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 DialogChip("CLEAR", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark) {
-                    bodyText = ""
-                    styles = emptyList()
-                    headerText = ""
-                    items = emptyList()
-                    typing = CharStyle()
+                    if (bodyText.isNotEmpty() || headerText.isNotEmpty() || items.isNotEmpty()) {
+                        confirmClear = true
+                    } else {
+                        clearAll()
+                    }
                 }
-                DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, onDismiss)
+                DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, requestClose)
                 DialogChip("SAVE", palette.accentCoral, palette.bg) {
-                    val doc = NoteDoc(
-                        font = font,
-                        colorHex = colorHex,
-                        header = header,
-                        headerText = headerText,
-                        align = align,
-                        spans = compressChars(bodyText, styles),
-                        items = items.map { it.copy(text = it.text.replace("\n", " ").take(120)) }
-                            .filter { it.text.isNotBlank() || it.checked },
-                    )
-                    onSave(NoteDocs.normalize(doc))
+                    onSave(NoteDocs.normalize(draftDoc))
                 }
+            }
+        }
+    }
+
+    if (confirmDiscard) {
+        NoteConfirmDialog(
+            title = "DISCARD CHANGES?",
+            body = "This note has text that is not saved. Close the editor without saving?",
+            confirmLabel = "DISCARD",
+            onDismiss = { confirmDiscard = false },
+            onConfirm = {
+                confirmDiscard = false
+                onDismiss()
+            },
+        )
+    }
+    if (confirmClear) {
+        NoteConfirmDialog(
+            title = "CLEAR NOTE?",
+            body = "This removes the note text and checklist. The change is saved only when you press SAVE.",
+            confirmLabel = "CLEAR",
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                clearAll()
+            },
+        )
+    }
+}
+
+/** Confirmation dialog for note actions that drop unsaved text. */
+@Composable
+private fun NoteConfirmDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = title,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                letterSpacing = 1.2.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = body,
+                color = palette.surfaceSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                DialogChip(
+                    label = "KEEP EDITING",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                    fg = palette.textOnDark,
+                    onClick = onDismiss,
+                )
+                DialogChip(
+                    label = confirmLabel,
+                    bg = palette.accentRose,
+                    fg = palette.bg,
+                    onClick = onConfirm,
+                )
             }
         }
     }

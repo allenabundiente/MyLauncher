@@ -95,6 +95,7 @@ fun BentoHomeScreen(
     onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit = {},
     showWallpaperPrompt: Boolean,
     onAppLongPress: (AppEntry) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -109,7 +110,6 @@ fun BentoHomeScreen(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var focusedCardId by remember { mutableStateOf<String?>(null) }
     var showAddCard by remember { mutableStateOf(false) }
-    var openFolder by remember { mutableStateOf<FolderSpec?>(null) }
     var styleCard by remember { mutableStateOf<BentoCard?>(null) }
     var noteCard by remember { mutableStateOf<BentoCard?>(null) }
     var lookCard by remember { mutableStateOf<BentoCard?>(null) }
@@ -158,7 +158,6 @@ fun BentoHomeScreen(
                     controlsCard != null -> { controlsCard = null; true }
                     optionsCard != null -> { optionsCard = null; true }
                     pageManager -> { pageManager = false; true }
-                    openFolder != null -> { openFolder = null; true }
                     editMode -> { editMode = false; selectedId = null; true }
                     else -> false
                 }
@@ -168,8 +167,7 @@ fun BentoHomeScreen(
             bridgeOwner,
             context@{
                 if (showAddCard || styleCard != null || noteCard != null || lookCard != null ||
-                    controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null ||
-                    openFolder != null
+                    controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null
                 ) {
                     return@context false
                 }
@@ -286,7 +284,7 @@ fun BentoHomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberPageScroll("home:$variant:${page.id}"))
                             .padding(horizontal = if (isTablet) 18.dp else 12.dp)
                             .padding(top = 8.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -367,7 +365,7 @@ fun BentoHomeScreen(
                                     card = card,
                                     editMode = editMode,
                                     onLongPress = { enterEdit(card.id) },
-                                    onOpen = { openFolder = it },
+                                    onOpen = onOpenFolder,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 BentoCardTypes.APP -> BentoAppCard(
@@ -599,27 +597,6 @@ fun BentoHomeScreen(
             )
         }
 
-        openFolder?.let { folder ->
-            val liveFolder = folderById[folder.id] ?: folder
-            FolderAppsDialog(
-                folder = liveFolder,
-                apps = apps,
-                onDismiss = { openFolder = null },
-                onLaunch = { app ->
-                    openFolder = null
-                    onLaunchApp(app)
-                },
-                onLongPress = { app ->
-                    openFolder = null
-                    onAppLongPress(app)
-                },
-                onSaveApps = { packages ->
-                    viewModel.saveFolders(
-                        folders.map { if (it.id == liveFolder.id) it.copy(packages = packages) else it },
-                    )
-                },
-            )
-        }
     }
 }
 
@@ -1280,7 +1257,7 @@ private fun StyleDialog(
 }
 
 @Composable
-private fun FolderAppsDialog(
+internal fun FolderAppsDialog(
     folder: FolderSpec,
     apps: List<AppEntry>,
     onDismiss: () -> Unit,

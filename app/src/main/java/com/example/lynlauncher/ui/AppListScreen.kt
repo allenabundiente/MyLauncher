@@ -136,9 +136,9 @@ fun AppListScreen(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val gridState = rememberLazyGridState()
-    val waterfallState = rememberLazyStaggeredGridState()
-    val carouselState = rememberLazyListState()
+    val gridState = rememberPageLazyGrid("apps")
+    val waterfallState = rememberPageLazyStaggeredGrid("apps")
+    val carouselState = rememberPageLazyList("apps")
     val dragState = remember { AppGridDragState() }
     val latestApps = rememberUpdatedState(apps)
     val latestOnAppLongPress = rememberUpdatedState(onAppLongPress)

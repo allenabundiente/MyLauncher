@@ -1295,7 +1295,7 @@ fun ConfigTabScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalScroll(rememberPageScroll("config")),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 if (needle.isNotEmpty() && matchingIds.isNullOrEmpty()) {
@@ -1328,7 +1328,7 @@ fun ConfigTabScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberPageScroll("config")),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (needle.isNotEmpty() && matchingIds.isNullOrEmpty()) {
@@ -2793,7 +2793,7 @@ private fun SettingsSidebar(
     Column(
         modifier = modifier
             .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberPageScroll("config_sidebar"))
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

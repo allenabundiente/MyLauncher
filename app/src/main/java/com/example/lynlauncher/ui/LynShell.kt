@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +73,7 @@ import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.WallpaperStyles
@@ -82,6 +84,7 @@ import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.theme.LocalLynWallpaperColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -157,23 +160,51 @@ fun LynShell(
     var activeTabId by rememberSaveable { mutableStateOf(LynTab.HOME.id) }
     val activeTab = LynTab.fromId(activeTabId)
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
-    // Page history for BACK: each entry is the tab the user came from.
-    val backStack = remember { mutableStateListOf<String>() }
+    // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
+    val backStack = remember { mutableStateListOf<PageStep>() }
+    val scrollMemory = remember { PageScrollMemory() }
+    val scope = rememberCoroutineScope()
+    var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     // Controller focus starts on the active dock button, a full-size focus target never blocks movement.
     var rootFocused by remember { mutableStateOf(false) }
     val dockFocus = remember { FocusRequester() }
     var dockFocusTick by remember { mutableIntStateOf(0) }
     var focusDockOnTab by remember { mutableStateOf(true) }
-    // Saves the current tab so BACK can return to the page the user came from.
+    val currentStep: () -> PageStep = {
+        PageStep(
+            tabId = activeTabId,
+            homePages = launcherState.homePageIndex,
+            folderId = openFolderId,
+            scroll = scrollMemory.snapshot(),
+        )
+    }
+    val sameStep: (PageStep, PageStep) -> Boolean = { a, b ->
+        a.tabId == b.tabId && a.homePages == b.homePages && a.folderId == b.folderId
+    }
+    // Saves the current page so BACK can return to it with its scroll position and open folder.
     val pushHistory: () -> Unit = {
-        if (backStack.lastOrNull() != activeTabId) {
+        val step = currentStep()
+        if (backStack.lastOrNull()?.let { sameStep(it, step) } != true) {
             if (backStack.size >= 24) backStack.removeAt(0)
-            backStack.add(activeTabId)
+            backStack.add(step)
         }
+    }
+    val restoreStep: (PageStep) -> Unit = { step ->
+        if (step.tabId != activeTabId) {
+            focusDockOnTab = true
+            activeTabId = step.tabId
+        }
+        openFolderId = step.folderId
+        val livePages = launcherState.homePageIndex
+        step.homePages.forEach { (variant, index) ->
+            if ((livePages[variant] ?: 0) != index) launcherViewModel.setHomePage(variant, index)
+        }
+        scope.launch { scrollMemory.restore(step.scroll) }
     }
     val selectTab: (LynTab) -> Unit = { tab ->
         if (tab.id != activeTabId) {
             pushHistory()
+            openFolderId = null
             focusDockOnTab = true
         }
         activeTabId = tab.id
@@ -183,10 +214,40 @@ fun LynShell(
             pushHistory()
             focusDockOnTab = false
         }
+        openFolderId = null
         activeTabId = LynTab.APPS.id
         searchFocusRequest += 1
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
+    // Opening a HOME folder adds a history step, so BACK returns to the page before it.
+    val openFolderStep: (FolderSpec) -> Unit = { folder ->
+        if (openFolderId == null) {
+            pushHistory()
+            openFolderId = folder.id
+        }
+    }
+    val openFolderSpec = openFolderId?.let { id -> launcherState.folders.firstOrNull { it.id == id } }
+    LaunchedEffect(openFolderId, launcherState.folders) {
+        if (openFolderId != null && launcherState.folders.none { it.id == openFolderId }) {
+            openFolderId = null
+        }
+    }
+    // Closes the folder dialog and goes back to the step saved when the folder opened.
+    val closeFolderStep: () -> Unit = {
+        if (openFolderId != null) {
+            openFolderId = null
+            val top = backStack.lastOrNull()
+            if (top != null && top.folderId == null && top.tabId == activeTabId) {
+                restoreStep(backStack.removeAt(backStack.lastIndex))
+            }
+        }
+    }
+    // Keeps the opened folder as a history step, then shows app actions over HOME.
+    val openAppMenuFromFolder: (AppEntry) -> Unit = { app ->
+        pushHistory()
+        openFolderId = null
+        appMenuTarget = app
+    }
     val keyMappings = launcherState.keyMappings
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
@@ -302,12 +363,14 @@ fun LynShell(
         val goBackPage: () -> Boolean = back@{
             if (bridge.handleBack()) return@back true
             while (backStack.isNotEmpty()) {
-                val prev = backStack.removeAt(backStack.lastIndex)
-                if (prev != activeTabId) {
-                    focusDockOnTab = true
-                    activeTabId = prev
-                    return@back true
-                }
+                val step = backStack.removeAt(backStack.lastIndex)
+                if (sameStep(step, currentStep())) continue
+                restoreStep(step)
+                return@back true
+            }
+            if (openFolderId != null) {
+                openFolderId = null
+                return@back true
             }
             if (activeTab != LynTab.HOME) {
                 focusDockOnTab = true
@@ -328,6 +391,7 @@ fun LynShell(
             LocalControllerPrompts provides promptTracker.state,
             LocalKeyMappings provides keyMappings,
             LocalControllerBridge provides bridge,
+            LocalPageScroll provides scrollMemory,
         ) {
             Column(
                 modifier = Modifier
@@ -573,6 +637,7 @@ fun LynShell(
                                 onSelectTab = selectTab,
                                 onSearch = openCommand,
                                 onBack = { goBackPage() },
+                                onOpenFolder = openFolderStep,
                                 showWallpaperPrompt = wallpaper.customMissing,
                             )
                         }
@@ -588,6 +653,23 @@ fun LynShell(
                         selectedFocusRequester = dockFocus,
                     )
                 }
+            }
+            openFolderSpec?.let { folder ->
+                FolderAppsDialog(
+                    folder = folder,
+                    apps = displayApps,
+                    onDismiss = { closeFolderStep() },
+                    onLaunch = { app ->
+                        closeFolderStep()
+                        launchApp(app)
+                    },
+                    onLongPress = { app -> openAppMenuFromFolder(app) },
+                    onSaveApps = { packages ->
+                        launcherViewModel.saveFolders(
+                            launcherState.folders.map { if (it.id == folder.id) it.copy(packages = packages) else it },
+                        )
+                    },
+                )
             }
         }
 
@@ -657,6 +739,7 @@ private fun TabContent(
     onSelectTab: (LynTab) -> Unit,
     onSearch: () -> Unit,
     onBack: () -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
     showWallpaperPrompt: Boolean,
 ) {
     val effects = LocalLynEffects.current
@@ -716,6 +799,7 @@ private fun TabContent(
             onPickWallpaper = onPickWallpaper,
             showWallpaperPrompt = showWallpaperPrompt,
             onLaunchApp = onLaunchApp,
+            onOpenFolder = onOpenFolder,
             onAppLongPress = onAppLongPress,
         )
         LynTab.APPS -> AppListScreen(

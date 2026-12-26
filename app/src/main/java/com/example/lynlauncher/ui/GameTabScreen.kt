@@ -143,7 +143,7 @@ fun GameTabScreen(
     val gamepads = remember { mutableStateListOf<String>() }
     val focusRequester = remember { FocusRequester() }
     var rootFocused by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
+    val listState = rememberPageLazyList("game")
     val snap = rememberSnapFlingBehavior(lazyListState = listState)
     val scope = rememberCoroutineScope()
     val lastStickAt = remember { mutableLongStateOf(0L) }

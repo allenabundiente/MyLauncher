@@ -390,6 +390,56 @@ object ThemeProfiles {
         return result
     }
 
+    /** Text prefix of a shared theme code, so a pasted text is easy to check. */
+    const val SHARE_PREFIX = "LYN-THEME:1:"
+
+    /** Shares one theme as a small text block with hex colors. No code runs from it. */
+    fun encodeShare(theme: CustomTheme): String {
+        val obj = JSONObject()
+        obj.put("name", sanitizeName(theme.name) ?: "CUSTOM")
+        obj.put("basePreset", LynPalettes.cleanPreset(theme.basePreset))
+        obj.put("mode", ThemeModes.clean(theme.mode))
+        obj.put("tone", ThemeTones.clean(theme.tone))
+        obj.put("saturation", theme.saturation.coerceIn(0f, 1f).toDouble())
+        obj.put("primary", hex(theme.primary))
+        obj.put("secondary", hex(theme.secondary))
+        obj.put("accent", hex(theme.accent))
+        obj.put("style", ThemeStyles.clean(theme.style))
+        return SHARE_PREFIX + obj.toString()
+    }
+
+    /** Reads a shared theme code from pasted text. Returns null for bad or foreign text. */
+    fun decodeShare(raw: String?): CustomTheme? {
+        val text = raw?.trim().orEmpty()
+        val start = text.indexOf(SHARE_PREFIX)
+        if (start < 0) return null
+        val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+        val body = text.substring(start + SHARE_PREFIX.length, end).trim()
+        val obj = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val name = sanitizeName(obj.optString("name")) ?: "SHARED THEME"
+        val basePreset = LynPalettes.cleanPreset(obj.optString("basePreset", LynPalettes.PACK))
+        val mode = ThemeModes.clean(obj.optString("mode"))
+        val tone = ThemeTones.clean(obj.optString("tone"))
+        val rawSat = obj.optDouble("saturation", 0.5)
+        val saturation = if (rawSat.isFinite()) rawSat.toFloat().coerceIn(0f, 1f) else 0.5f
+        val primary = parseColor(obj.optString("primary")) ?: return null
+        val secondary = parseColor(obj.optString("secondary")) ?: Color(0xFFF5BE6B)
+        val accent = parseColor(obj.optString("accent")) ?: Color(0xFFEC5E68)
+        val style = ThemeStyles.clean(obj.optString("style"))
+        return CustomTheme(
+            id = "shared",
+            name = name,
+            basePreset = basePreset,
+            mode = mode,
+            tone = tone,
+            saturation = saturation,
+            primary = primary,
+            secondary = secondary,
+            accent = accent,
+            style = style,
+        )
+    }
+
     fun hex(color: Color): String =
         String.format(Locale.US, "#%06X", color.toArgb() and 0xFFFFFF)
 

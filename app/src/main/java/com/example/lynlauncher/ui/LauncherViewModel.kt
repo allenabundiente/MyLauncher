@@ -1,6 +1,8 @@
 package com.example.lynlauncher.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -334,6 +336,76 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             state.design.copy(homePageThemes = saved),
             message = "PAGE THEME: ${if (clean == HomePageThemes.FOLLOW) "GLOBAL" else ThemeProfiles.selectedLabel(clean, themes)}",
         )
+    }
+
+    // ---- theme sharing and snapshots ----
+
+    /** Theme to share: the active custom theme, or a snapshot of the active preset. */
+    private fun shareableActiveTheme(): CustomTheme {
+        val state = _uiState.value
+        val existing = state.customThemes.firstOrNull { it.id == state.design.preset }
+        if (existing != null) return existing
+        val label = ThemeProfiles.selectedLabel(state.design.preset, state.customThemes)
+        val palette = ThemeProfiles.paletteFor(
+            state.design.preset,
+            state.packPalette,
+            state.customThemes,
+            systemDark(),
+        )
+        val basePreset = state.design.preset.takeIf {
+            it == LynPalettes.PACK || LynPalettes.PRESETS.any { preset -> preset.id == it }
+        } ?: LynPalettes.PACK
+        return ThemeProfiles.fromPalette(
+            id = "share",
+            name = "$label COPY",
+            basePreset = basePreset,
+            palette = palette,
+            style = ThemeProfiles.styleFor(state.design.preset, state.customThemes),
+        )
+    }
+
+    /** Copies the active theme as a text code with hex colors to the clipboard. */
+    fun copyThemeCode() {
+        val code = ThemeProfiles.encodeShare(shareableActiveTheme())
+        val ok = runCatching {
+            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return@runCatching false
+            clipboard.setPrimaryClip(ClipData.newPlainText("LYN THEME", code))
+            true
+        }.getOrDefault(false)
+        _uiState.update {
+            it.copy(message = if (ok) "THEME CODE COPIED" else "THEME CODE NOT COPIED")
+        }
+    }
+
+    /** Adds a theme from the theme code in the clipboard as a new custom theme. */
+    fun pasteThemeCode() {
+        val state = _uiState.value
+        val clip = runCatching {
+            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(appContext)?.toString()
+        }.getOrNull()
+        val decoded = ThemeProfiles.decodeShare(clip)
+        if (decoded == null) {
+            _uiState.update { it.copy(message = "NO THEME CODE IN CLIPBOARD") }
+            return
+        }
+        val themes = state.customThemes
+        if (themes.size >= ThemeProfiles.MAX_THEMES) {
+            _uiState.update { it.copy(message = "THEME LIMIT REACHED (${ThemeProfiles.MAX_THEMES})") }
+            return
+        }
+        val baseLabel = ThemeProfiles.sanitizeName(decoded.name) ?: "SHARED THEME"
+        val name = ThemeProfiles.sanitizeName("$baseLabel COPY") ?: "SHARED THEME"
+        val theme = decoded.copy(id = ThemeProfiles.newId(themes), name = name)
+        saveTheme(theme, themes + theme, "THEME PASTED FROM CLIPBOARD")
+    }
+
+    /** Saves a snapshot of the active theme as a custom theme, so later changes do not touch it. */
+    fun snapshotTheme() {
+        val state = _uiState.value
+        val copy = createThemeCopy(state, state.design.preset) ?: return
+        saveTheme(copy, state.customThemes + copy, "THEME SNAPSHOT SAVED")
     }
 
     // ---- theme editor ----

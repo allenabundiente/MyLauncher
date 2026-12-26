@@ -1707,6 +1707,35 @@ private fun PaletteEditor(
             onClick = viewModel::resetPalette,
         )
     }
+    Spacer(Modifier.height(8.dp))
+    ChipRow {
+        PillButton(
+            label = "COPY CODE",
+            bg = palette.accentCoral,
+            fg = palette.bg,
+            onClick = viewModel::copyThemeCode,
+        )
+        PillButton(
+            label = "PASTE CODE",
+            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+            fg = palette.textOnDark,
+            onClick = viewModel::pasteThemeCode,
+        )
+        PillButton(
+            label = "SNAPSHOT",
+            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+            fg = palette.textOnDark,
+            onClick = viewModel::snapshotTheme,
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "COPY CODE PUTS THE ACTIVE THEME ON THE CLIPBOARD AS TEXT WITH HEX COLORS. " +
+            "PASTE CODE ADDS A THEME FROM THAT TEXT. SNAPSHOT SAVES THE ACTIVE THEME AS A CUSTOM THEME.",
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
     Spacer(Modifier.height(10.dp))
     PalettePreview(palette = palette)
 
@@ -3016,7 +3045,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation super performance mode memory saver",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background",
+    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
     "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",

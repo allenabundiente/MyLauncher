@@ -174,7 +174,17 @@ fun BentoGrid(
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val repeat = event.nativeKeyEvent.repeatCount
-                            when (mappings.actionFor(event.nativeKeyEvent.keyCode)) {
+                            val code = event.nativeKeyEvent.keyCode
+                            // SELECT, including the shell's center-key click, selects the focused card.
+                            if (mappings.actionFor(code) == ControlActions.CONFIRM ||
+                                code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                                code == android.view.KeyEvent.KEYCODE_ENTER ||
+                                code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                            ) {
+                                if (repeat == 0) currentOnSelect(card.id)
+                                return@onPreviewKeyEvent true
+                            }
+                            when (mappings.actionFor(code)) {
                                 ControlActions.MOVE_LEFT -> {
                                     currentOnMove(card.id, card.col - 1, card.row); true
                                 }
@@ -186,10 +196,6 @@ fun BentoGrid(
                                 }
                                 ControlActions.MOVE_DOWN -> {
                                     currentOnMove(card.id, card.col, card.row + 1); true
-                                }
-                                ControlActions.CONFIRM -> {
-                                    if (repeat == 0) currentOnSelect(card.id)
-                                    true
                                 }
                                 ControlActions.CONTEXT -> {
                                     if (repeat == 0) currentOnOptions?.invoke(card)

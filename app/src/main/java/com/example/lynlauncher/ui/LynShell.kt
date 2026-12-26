@@ -193,7 +193,8 @@ fun LynShell(
         if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0
         if (focusDockOnTab) {
             focusDockOnTab = false
-            dockFocusTick += 1
+            // GAME takes focus itself, so A and B work on the deck right away.
+            if (activeTab != LynTab.GAME) dockFocusTick += 1
         } else {
             runCatching { rootFocus.requestFocus() }
         }
@@ -333,11 +334,14 @@ fun LynShell(
                     .fillMaxSize()
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        // GAME mode handles every mapped key itself, so its intro can skip on any key.
-                        if (activeTab == LynTab.GAME) return@onPreviewKeyEvent false
                         val native = event.nativeKeyEvent
                         val repeat = native.repeatCount
                         val action = keyMappings.actionFor(native.keyCode)
+                        // GAME mode handles movement, pages, search, context and back itself.
+                        // SELECT still uses the shell path, so it clicks whatever item has focus.
+                        if (activeTab == LynTab.GAME && action != ControlActions.CONFIRM) {
+                            return@onPreviewKeyEvent false
+                        }
                         if (action == null) {
                             // LT/RT resize the selected card by one row in HOME edit mode.
                             if (activeTab == LynTab.HOME && bridge.editing) {
@@ -443,8 +447,8 @@ fun LynShell(
                                 true
                             }
                             ControlActions.CONFIRM -> {
-                                // GAME and HOME edit mode handle SELECT themselves.
-                                if (activeTab == LynTab.GAME || bridge.editing) return@onPreviewKeyEvent false
+                                // Every screen uses the same path: click the focused item if it handled
+                                // the click, otherwise let the mapped key fall through to the screen.
                                 if (repeat > 0) return@onPreviewKeyEvent true
                                 when (native.keyCode) {
                                     android.view.KeyEvent.KEYCODE_DPAD_CENTER,

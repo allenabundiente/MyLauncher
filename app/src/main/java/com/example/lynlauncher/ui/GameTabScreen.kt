@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
@@ -140,6 +142,7 @@ fun GameTabScreen(
     var lastInput by remember { mutableStateOf("WAITING FOR INPUT") }
     val gamepads = remember { mutableStateListOf<String>() }
     val focusRequester = remember { FocusRequester() }
+    var rootFocused by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val snap = rememberSnapFlingBehavior(lazyListState = listState)
     val scope = rememberCoroutineScope()
@@ -175,6 +178,8 @@ fun GameTabScreen(
     }
 
     LaunchedEffect(Unit) {
+        // Wait one frame so the deck is attached, then take focus from the dock.
+        withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
     }
 
@@ -243,6 +248,7 @@ fun GameTabScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .focusRequester(focusRequester)
+                .onFocusChanged { rootFocused = it.isFocused }
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (showIntro) {
@@ -252,6 +258,20 @@ fun GameTabScreen(
                     val code = event.nativeKeyEvent.keyCode
                     val repeat = event.nativeKeyEvent.repeatCount
                     val action = keyMappings.actionFor(code)
+                    val confirmKey = action == ControlActions.CONFIRM ||
+                        code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                        code == KeyEvent.KEYCODE_ENTER ||
+                        code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                    if (confirmKey) {
+                        // A focused chip or tile takes SELECT itself. On the deck frame,
+                        // SELECT launches the centered tile.
+                        if (!rootFocused) return@onPreviewKeyEvent false
+                        if (repeat == 0) {
+                            lastInput = "PAD: SELECT"
+                            launchAt(safeIndex)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     when {
                         action == ControlActions.MOVE_LEFT || action == ControlActions.MOVE_UP ||
                             code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP -> {
@@ -260,14 +280,6 @@ fun GameTabScreen(
                         action == ControlActions.MOVE_RIGHT || action == ControlActions.MOVE_DOWN ||
                             code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
                             moveSelection(1); lastInput = "PAD: D-PAD"; true
-                        }
-                        action == ControlActions.CONFIRM || code == KeyEvent.KEYCODE_DPAD_CENTER ||
-                            code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (repeat == 0) {
-                                lastInput = "PAD: SELECT"
-                                launchAt(safeIndex)
-                            }
-                            true
                         }
                         action == ControlActions.BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK -> {
                             if (repeat == 0) {

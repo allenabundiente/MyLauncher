@@ -13,12 +13,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -37,7 +40,9 @@ import dev.chrisbanes.haze.hazeChild
  * Liquid glass system.
  * Panels blur the wallpaper with Haze, add a light tint, a bright top edge, a soft inner highlight
  * and a soft shadow. On Android 13+ an AGSL shader draws edge refraction and specular shine.
- * Older versions use the plain frosted blur with a gradient top glow.
+ * QUALITY gets a still refraction rim: the AGSL shader on top-level panels where it is available,
+ * and a drawn prism rim on older phones and inner panels. Older phones in IDGAF use the plain
+ * frosted blur with a gradient top glow and a moving highlight.
  */
 
 /** Haze state of the wallpaper behind the shell. Null disables backdrop blur (for example in dialogs). */
@@ -144,8 +149,10 @@ fun Modifier.glass(
 
 /**
  * Edge refraction, bright top edge, inner highlight and gyro specular shine.
- * IDGAF uses AGSL on Android 13+ and a moving radial highlight on older phones.
- * QUALITY gets the soft top edge only. PERFORMANCE draws no shine.
+ * IDGAF uses the AGSL shader on Android 13+ and a moving radial highlight on older phones.
+ * QUALITY uses the same shader with still values on top-level panels (depth 0) on Android 13+.
+ * Inner panels and older phones in QUALITY get a drawn prism rim instead, so many cards stay fast.
+ * PERFORMANCE draws no shine.
  */
 @Composable
 private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
@@ -154,24 +161,39 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
     val geometry = LocalLynGeometry.current
     val density = LocalDensity.current
     val tilt = LocalLynGyroTilt.current
+    val depth = LocalLynGlassDepth.current
     val tint = geometry.glassTint.coerceIn(0f, 1f)
     val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val shader = remember(api33, refraction) {
-        if (api33 && refraction) runCatching { RuntimeShader(GLASS_AGSL) }.getOrNull() else null
+    val liquid = effects.liquidRefraction
+    // QUALITY: still liquid refraction shader only on top-level glass panels.
+    val stillShader = liquid && !refraction && api33 && depth == 0
+    val shader = remember(api33, refraction, stillShader) {
+        if (api33 && (refraction || stillShader)) {
+            runCatching { RuntimeShader(GLASS_AGSL) }.getOrNull()
+        } else {
+            null
+        }
     }
     val brush = remember(shader) { shader?.let { ShaderBrush(it) } }
-    if (shader != null && brush != null && refraction) {
+    if (shader != null && brush != null && (refraction || stillShader)) {
         val shine = 0.55f + 0.75f * tint
         val rim = 0.60f + 0.40f * tint
         return drawBehind {
             val radius = shape.radiusPx(size, density)
-            val t = tilt.value
             shader.setFloatUniform("size", size.width, size.height)
             shader.setFloatUniform("radius", radius)
-            shader.setFloatUniform("shine", shine)
-            shader.setFloatUniform("rim", rim)
             shader.setFloatUniform("highlight", 1f, 1f, 1f)
-            shader.setFloatUniform("tilt", t.x, t.y)
+            if (stillShader) {
+                // Still liquid glass: no gyro, softer shine and rim than IDGAF.
+                shader.setFloatUniform("shine", shine * 0.85f)
+                shader.setFloatUniform("rim", rim * 0.92f)
+                shader.setFloatUniform("tilt", 0f, 0f)
+            } else {
+                val t = tilt.value
+                shader.setFloatUniform("shine", shine)
+                shader.setFloatUniform("rim", rim)
+                shader.setFloatUniform("tilt", t.x, t.y)
+            }
             drawRect(brush = brush)
         }
     }
@@ -185,6 +207,7 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
         )
         onDrawBehind {
             drawRect(brush = glow)
+            if (liquid) drawLiquidRim(shape, tint)
             if (refraction) {
                 // Older phones: moving specular highlight driven by the gyroscope.
                 val t = tilt.value
@@ -207,6 +230,77 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
             }
         }
     }
+}
+
+/**
+ * Still liquid glass rim for QUALITY on older phones and inner panels:
+ * a cool-to-warm prism edge, a bright top edge and a soft diagonal sheen.
+ * It costs a few rounded rect strokes and needs no shader.
+ */
+private fun DrawScope.drawLiquidRim(shape: Shape, tint: Float) {
+    if (size.width <= 1f || size.height <= 1f) return
+    val radius = shape.radiusPx(size, this)
+    val rimWidth = (1.8f + 1.4f * tint).dp.toPx()
+    val outset = 0.5.dp.toPx() + rimWidth / 2f
+    val innerSize = Size(
+        (size.width - outset * 2f).coerceAtLeast(0f),
+        (size.height - outset * 2f).coerceAtLeast(0f),
+    )
+    if (innerSize.width <= 0f || innerSize.height <= 0f) return
+    val topLeft = Offset(outset, outset)
+    // Prism rim: cool light enters at the top-left, warm light leaves at the bottom-right.
+    val prism = Brush.linearGradient(
+        colors = listOf(
+            Color(0.78f, 0.92f, 1f, 0.46f + 0.22f * tint),
+            Color(1f, 1f, 1f, 0.20f + 0.14f * tint),
+            Color(1f, 0.88f, 0.72f, 0.36f + 0.22f * tint),
+        ),
+        start = topLeft,
+        end = Offset(size.width, size.height),
+    )
+    drawRoundRect(
+        brush = prism,
+        topLeft = topLeft,
+        size = innerSize,
+        cornerRadius = CornerRadius((radius - outset).coerceAtLeast(0f)),
+        style = Stroke(width = rimWidth),
+    )
+    // Bright top edge that fades down the sides.
+    val topGlow = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.30f + 0.20f * tint),
+        0.45f to Color.White.copy(alpha = 0.05f),
+        1f to Color.Transparent,
+        startY = 0f,
+        endY = size.height * 0.60f,
+    )
+    val innerInset = outset + 3.dp.toPx()
+    val innerWidth = 1.2.dp.toPx()
+    val innerCorner = (radius - innerInset).coerceAtLeast(0f)
+    val glowSize = Size(
+        (size.width - innerInset * 2f).coerceAtLeast(0f),
+        (size.height - innerInset * 2f).coerceAtLeast(0f),
+    )
+    if (glowSize.width > 0f && glowSize.height > 0f) {
+        drawRoundRect(
+            brush = topGlow,
+            topLeft = Offset(innerInset, innerInset),
+            size = glowSize,
+            cornerRadius = CornerRadius(innerCorner),
+            style = Stroke(width = innerWidth),
+        )
+    }
+    // Soft diagonal sheen across the top-left corner.
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.07f + 0.05f * tint),
+                Color.Transparent,
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width * 0.62f, size.height * 0.62f),
+        ),
+        cornerRadius = CornerRadius(radius.coerceAtMost(size.minDimension / 2f)),
+    )
 }
 
 private fun Shape.radiusPx(size: Size, density: Density): Float {

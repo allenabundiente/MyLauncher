@@ -52,8 +52,11 @@ data class LynEffects(
     /** One cached blurred wallpaper behind all panels. QUALITY only. */
     val cachedBlur: Boolean get() = quality
 
-    /** AGSL refraction and specular shine. IDGAF only. */
+    /** Live AGSL refraction, gyro tilt and moving specular shine. IDGAF only. */
     val refraction: Boolean get() = idgaf && visible
+
+    /** Still liquid glass refraction rim on glass panels. QUALITY and IDGAF. */
+    val liquidRefraction: Boolean get() = (quality || idgaf) && visible
 
     /** Gyroscope-driven specular shine and wallpaper parallax. */
     val gyroShine: Boolean get() = idgaf && visible

@@ -1932,8 +1932,8 @@ private fun EffectsSection(
         Spacer(Modifier.height(8.dp))
         Text(
             text = "PERFORMANCE: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
-                "QUALITY: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS AND SOFT SHADOWS. " +
-                "IDGAF: LIVE GLASS, REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
+                "QUALITY: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS, SOFT SHADOWS AND STILL LIQUID GLASS REFRACTION RIMS. " +
+                "IDGAF: LIVE GLASS, MOVING REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
             color = palette.surfaceSecondary,
             fontSize = 10.sp,
             lineHeight = 15.sp,

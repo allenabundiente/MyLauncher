@@ -330,7 +330,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val basePreset = sourcePreset.takeIf {
             it == LynPalettes.PACK || LynPalettes.PRESETS.any { preset -> preset.id == it }
         } ?: LynPalettes.PACK
-        return ThemeProfiles.fromPalette(id, name, basePreset, resolved)
+        return ThemeProfiles.fromPalette(
+            id = id,
+            name = name,
+            basePreset = basePreset,
+            palette = resolved,
+            style = LynPalettes.styleFor(sourcePreset),
+        )
     }
 
     fun editPalette() {
@@ -364,7 +370,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             state.customThemes,
             systemDark(),
         )
-        val reset = ThemeProfiles.fromPalette(existing.id, existing.name, existing.basePreset, basePalette)
+        // Reset colors to the base palette but keep the chosen design style.
+        val reset = ThemeProfiles.fromPalette(
+            id = existing.id,
+            name = existing.name,
+            basePreset = existing.basePreset,
+            palette = basePalette,
+            style = existing.style,
+        )
         val next = state.customThemes.map { if (it.id == existing.id) reset else it }
         saveTheme(reset, next, "PALETTE RESET")
     }

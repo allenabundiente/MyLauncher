@@ -213,6 +213,7 @@ object ThemeProfiles {
         name: String,
         basePreset: String,
         palette: LynPalette,
+        style: String = ThemeStyles.GLASS,
     ): CustomTheme = CustomTheme(
         id = id,
         name = sanitizeName(name) ?: "CUSTOM",
@@ -223,11 +224,12 @@ object ThemeProfiles {
         primary = palette.accentCoral,
         secondary = palette.accentAmber,
         accent = palette.accentRose,
+        style = ThemeStyles.clean(style),
     )
 
-    /** Style of the theme [id]. Built-in presets and the pack keep the GLASS look. */
+    /** Style of the theme [id]. Custom themes carry their own; built-in presets use their style. */
     fun styleFor(id: String, themes: List<CustomTheme>): String =
-        themes.firstOrNull { it.id == id }?.style?.let(ThemeStyles::clean) ?: ThemeStyles.GLASS
+        themes.firstOrNull { it.id == id }?.style?.let(ThemeStyles::clean) ?: LynPalettes.styleFor(id)
 
     fun paletteFor(
         id: String,

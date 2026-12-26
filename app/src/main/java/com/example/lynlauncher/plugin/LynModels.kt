@@ -273,7 +273,13 @@ object LynPalettes {
     const val PACK = "pack"
 
     @Immutable
-    data class Preset(val id: String, val label: String, val palette: LynPalette)
+    data class Preset(
+        val id: String,
+        val label: String,
+        val palette: LynPalette,
+        /** Overall design style of this preset. See [ThemeStyles]. */
+        val style: String = ThemeStyles.GLASS,
+    )
 
     val PRESETS: List<Preset> = listOf(
         Preset(
@@ -366,6 +372,54 @@ object LynPalettes {
                 accentRose = Color(0xFFF25F8A),
             ),
         ),
+        Preset(
+            id = "neo",
+            label = "NEO",
+            style = ThemeStyles.NEO,
+            palette = LynPalette(
+                bg = Color(0xFF221D1A),
+                surfacePrimary = Color(0xFFF0E7DA),
+                surfaceSecondary = Color(0xFFB3A594),
+                surfaceContrast = Color(0xFF3A322C),
+                textOnLight = Color(0xFF231C17),
+                textOnDark = Color(0xFFF0E7DA),
+                accentCoral = Color(0xFFE57E57),
+                accentAmber = Color(0xFFF5BE6B),
+                accentRose = Color(0xFFEC5E68),
+            ),
+        ),
+        Preset(
+            id = "flat",
+            label = "FLAT",
+            style = ThemeStyles.FLAT,
+            palette = LynPalette(
+                bg = Color(0xFF15181C),
+                surfacePrimary = Color(0xFFECEFF3),
+                surfaceSecondary = Color(0xFF97A0AB),
+                surfaceContrast = Color(0xFF252B33),
+                textOnLight = Color(0xFF15181C),
+                textOnDark = Color(0xFFECEFF3),
+                accentCoral = Color(0xFF4F9DFF),
+                accentAmber = Color(0xFFFFC94D),
+                accentRose = Color(0xFFFF5C7A),
+            ),
+        ),
+        Preset(
+            id = "outline",
+            label = "OUTLINE",
+            style = ThemeStyles.OUTLINE,
+            palette = LynPalette(
+                bg = Color(0xFF07090C),
+                surfacePrimary = Color(0xFFEAF6FF),
+                surfaceSecondary = Color(0xFF8FA3B8),
+                surfaceContrast = Color(0xFF10151B),
+                textOnLight = Color(0xFF0A1016),
+                textOnDark = Color(0xFFEAF6FF),
+                accentCoral = Color(0xFF4FE3FF),
+                accentAmber = Color(0xFFC8FF5C),
+                accentRose = Color(0xFFFF6BD6),
+            ),
+        ),
     )
 
     fun cleanPreset(id: String): String {
@@ -377,6 +431,13 @@ object LynPalettes {
         val clean = cleanPreset(id)
         if (clean == PACK) return packPalette
         return PRESETS.firstOrNull { it.id == clean }?.palette ?: packPalette
+    }
+
+    /** Design style of a built-in preset. The pack and unknown ids keep the GLASS look. */
+    fun styleFor(id: String): String {
+        val clean = cleanPreset(id)
+        if (clean == PACK) return ThemeStyles.GLASS
+        return PRESETS.firstOrNull { it.id == clean }?.let { ThemeStyles.clean(it.style) } ?: ThemeStyles.GLASS
     }
 }
 

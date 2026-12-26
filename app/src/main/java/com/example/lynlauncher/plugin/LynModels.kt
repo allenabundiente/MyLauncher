@@ -262,6 +262,8 @@ data class LynDesign(
     val focusRingColor: String = FocusRingColors.AMBER,
     /** Width of the focus ring in dp: 1.5 to 5. */
     val focusRingWidthDp: Float = 3f,
+    /** Per-tab theme ids. A missing tab follows [preset]. See [TabThemes]. */
+    val tabThemes: Map<String, String> = emptyMap(),
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

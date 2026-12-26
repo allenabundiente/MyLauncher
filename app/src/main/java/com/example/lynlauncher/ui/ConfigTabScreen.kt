@@ -115,6 +115,7 @@ import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.PageTransitions
+import com.example.lynlauncher.plugin.TabThemes
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
@@ -298,6 +299,10 @@ fun ConfigTabScreen(
             ) {
             ConfigCard {
                 PaletteEditor(state = state, viewModel = viewModel)
+            }
+            Spacer(Modifier.height(10.dp))
+            ConfigCard {
+                TabThemesEditor(state = state, viewModel = viewModel)
             }
             }
 
@@ -1617,6 +1622,43 @@ private fun PaletteEditor(
 }
 
 @Composable
+private fun TabThemesEditor(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalLynPalette.current
+    val presets = remember { listOf(LynPalettes.PACK to "PACK") + LynPalettes.PRESETS.map { it.id to it.label } }
+    val themes = state.customThemes
+    FieldLabel("TAB THEMES")
+    Text(
+        text = "GIVE EACH TAB ITS OWN ACCENT AND BACKGROUND. GLOBAL FOLLOWS THE PALETTE ABOVE.",
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    TabThemes.TABS.forEach { tabId ->
+        val selected = TabThemes.selectedFor(state.design.tabThemes, tabId, themes)
+        Spacer(Modifier.height(10.dp))
+        FieldLabel(TabThemes.label(tabId))
+        ChipRow {
+            PillChip(label = "GLOBAL", selected = selected == TabThemes.FOLLOW) {
+                viewModel.setTabTheme(tabId, TabThemes.FOLLOW)
+            }
+            presets.forEach { (id, label) ->
+                PillChip(label = label, selected = selected == id) {
+                    viewModel.setTabTheme(tabId, id)
+                }
+            }
+            themes.forEach { custom ->
+                PillChip(label = custom.name, selected = selected == custom.id) {
+                    viewModel.setTabTheme(tabId, custom.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PalettePreview(palette: LynPalette, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
     Column(
@@ -2663,7 +2705,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation super performance mode memory saver",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos",
+    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos tab themes per tab accent background",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card border width shadow depth",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
     "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",

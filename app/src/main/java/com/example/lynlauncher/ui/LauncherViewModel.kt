@@ -52,6 +52,7 @@ import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.MediaWaves
 import com.example.lynlauncher.plugin.PageTransitions
+import com.example.lynlauncher.plugin.TabThemes
 import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
@@ -287,6 +288,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             packs,
             _uiState.value.design.copy(preset = clean),
             message = "PALETTE: ${ThemeProfiles.selectedLabel(clean, themes)}",
+        )
+    }
+
+    /** Sets or clears the theme of one tab. [TabThemes.FOLLOW] makes the tab follow the global palette. */
+    fun setTabTheme(tabId: String, themeId: String) {
+        val state = _uiState.value
+        val tab = tabId.trim().lowercase()
+        if (tab !in TabThemes.TABS) return
+        val themes = state.customThemes
+        val clean = TabThemes.cleanSelection(themeId, themes)
+        val next = LinkedHashMap(state.design.tabThemes)
+        if (clean == TabThemes.FOLLOW) next.remove(tab) else next[tab] = clean
+        prefs.edit().putString(KEY_TAB_THEMES, TabThemes.encodePrefs(next)).apply()
+        publish(
+            packs,
+            state.design.copy(tabThemes = next),
+            message = "${TabThemes.label(tab)} THEME: ${TabThemes.labelFor(clean, themes)}",
         )
     }
 
@@ -908,6 +926,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_TEXT_SCALE)
                 .remove(KEY_FOCUS_COLOR)
                 .remove(KEY_FOCUS_WIDTH)
+                .remove(KEY_TAB_THEMES)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -1429,7 +1448,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("hideAppNames", design.hideAppNames)
                             .put("textScale", design.textScale.toDouble())
                             .put("focusRingColor", design.focusRingColor)
-                            .put("focusRingWidthDp", design.focusRingWidthDp.toDouble()),
+                            .put("focusRingWidthDp", design.focusRingWidthDp.toDouble())
+                            .put("tabThemes", TabThemes.encodeObject(design.tabThemes)),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -1582,6 +1602,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?: current.design.focusRingColor,
             focusRingWidthDp = designObj?.optDouble("focusRingWidthDp", Double.NaN)?.takeIf { it.isFinite() }
                 ?.let { ValueClamp.focusRingWidth(it.toFloat()) } ?: current.design.focusRingWidthDp,
+            tabThemes = designObj?.optJSONObject("tabThemes")?.let { TabThemes.decodeObject(it, customThemes) }
+                ?: current.design.tabThemes,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -1609,6 +1631,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putFloat(KEY_TEXT_SCALE, design.textScale)
         prefsEdit.putString(KEY_FOCUS_COLOR, design.focusRingColor)
         prefsEdit.putFloat(KEY_FOCUS_WIDTH, design.focusRingWidthDp)
+        prefsEdit.putString(KEY_TAB_THEMES, TabThemes.encodePrefs(design.tabThemes))
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -1786,6 +1809,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             textScale = ValueClamp.textScale(prefFloat(KEY_TEXT_SCALE, defaults.textScale)),
             focusRingColor = FocusRingColors.clean(prefs.getString(KEY_FOCUS_COLOR, null) ?: defaults.focusRingColor),
             focusRingWidthDp = ValueClamp.focusRingWidth(prefFloat(KEY_FOCUS_WIDTH, defaults.focusRingWidthDp)),
+            tabThemes = TabThemes.decodePrefs(prefs.getString(KEY_TAB_THEMES, null), customThemes),
         )
     }
 
@@ -1856,6 +1880,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_TEXT_SCALE)
             .remove(KEY_FOCUS_COLOR)
             .remove(KEY_FOCUS_WIDTH)
+            .remove(KEY_TAB_THEMES)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -1938,6 +1963,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_TEXT_SCALE = "design_text_scale"
         const val KEY_FOCUS_COLOR = "design_focus_ring_color"
         const val KEY_FOCUS_WIDTH = "design_focus_ring_width"
+        const val KEY_TAB_THEMES = "design_tab_themes"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

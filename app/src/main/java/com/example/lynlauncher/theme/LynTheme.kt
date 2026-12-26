@@ -44,23 +44,7 @@ fun LynTheme(
     gyroTilt: State<Offset>? = null,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = remember(palette) {
-        darkColorScheme(
-            primary = palette.accentCoral,
-            onPrimary = palette.bg,
-            secondary = palette.accentAmber,
-            onSecondary = palette.bg,
-            tertiary = palette.accentRose,
-            onTertiary = palette.bg,
-            background = palette.bg,
-            onBackground = palette.textOnDark,
-            surface = palette.surfaceContrast,
-            onSurface = palette.textOnDark,
-            surfaceVariant = palette.surfacePrimary,
-            onSurfaceVariant = palette.textOnLight,
-            outline = palette.surfaceSecondary,
-        )
-    }
+    val colorScheme = remember(palette) { lynColorScheme(palette) }
     val fallbackTilt = remember { mutableStateOf(Offset.Zero) }
     val tilt = gyroTilt ?: fallbackTilt
     val clean = remember(design) {
@@ -92,5 +76,36 @@ fun LynTheme(
             colorScheme = colorScheme,
             content = content,
         )
+    }
+}
+
+private fun lynColorScheme(palette: LynPalette) = darkColorScheme(
+    primary = palette.accentCoral,
+    onPrimary = palette.bg,
+    secondary = palette.accentAmber,
+    onSecondary = palette.bg,
+    tertiary = palette.accentRose,
+    onTertiary = palette.bg,
+    background = palette.bg,
+    onBackground = palette.textOnDark,
+    surface = palette.surfaceContrast,
+    onSurface = palette.textOnDark,
+    surfaceVariant = palette.surfacePrimary,
+    onSurfaceVariant = palette.textOnLight,
+    outline = palette.surfaceSecondary,
+)
+
+/**
+ * Swaps only the palette and Material colors inside [content].
+ * The shell uses this for per-tab themes. Text scale and other locals stay unchanged.
+ */
+@Composable
+fun LynPaletteScope(
+    palette: LynPalette,
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = remember(palette) { lynColorScheme(palette) }
+    CompositionLocalProvider(LocalLynPalette provides palette) {
+        MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }

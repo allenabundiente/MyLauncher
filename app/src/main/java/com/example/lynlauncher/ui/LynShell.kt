@@ -21,6 +21,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -76,12 +77,15 @@ import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.PageTransitions
+import com.example.lynlauncher.plugin.TabThemes
+import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.plugin.WallpaperStyles
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynGyroTilt
 import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.theme.LocalLynWallpaperColors
+import com.example.lynlauncher.theme.LynPaletteScope
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.launch
@@ -159,6 +163,16 @@ fun LynShell(
 
     var activeTabId by rememberSaveable { mutableStateOf(LynTab.HOME.id) }
     val activeTab = LynTab.fromId(activeTabId)
+    // Each tab can use its own theme. Tabs without a choice follow the global palette.
+    val systemDark = isSystemInDarkTheme()
+    val tabThemeId = TabThemes.selectedFor(launcherState.design.tabThemes, activeTabId, launcherState.customThemes)
+    val tabPalette = remember(palette, tabThemeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
+        if (tabThemeId == TabThemes.FOLLOW) {
+            palette
+        } else {
+            ThemeProfiles.paletteFor(tabThemeId, launcherState.packPalette, launcherState.customThemes, systemDark)
+        }
+    }
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
     // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
     val backStack = remember { mutableStateListOf<PageStep>() }
@@ -307,7 +321,7 @@ fun LynShell(
         modifier = modifier
             .fillMaxSize()
             .then(promptTracker.modifier)
-            .background(palette.bg),
+            .background(tabPalette.bg),
     ) {
         // Wallpaper layer. Only IDGAF panels blur this layer live with Haze.
         Box(
@@ -319,7 +333,7 @@ fun LynShell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.bg),
+                    .background(tabPalette.bg),
             )
             if (shownWallpaper != null) {
                 Image(
@@ -346,9 +360,9 @@ fun LynShell(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to palette.bg.copy(alpha = scrim),
-                            0.45f to palette.bg.copy(alpha = scrim * 0.78f),
-                            1f to palette.bg.copy(alpha = (scrim + 0.12f).coerceAtMost(0.8f)),
+                            0f to tabPalette.bg.copy(alpha = scrim),
+                            0.45f to tabPalette.bg.copy(alpha = scrim * 0.78f),
+                            1f to tabPalette.bg.copy(alpha = (scrim + 0.12f).coerceAtMost(0.8f)),
                         ),
                     ),
             )
@@ -405,6 +419,7 @@ fun LynShell(
         }
         BackHandler(enabled = true) { goBackPage() }
 
+        LynPaletteScope(tabPalette) {
         CompositionLocalProvider(
             LocalLynHaze provides hazeState,
             LocalLynWallpaperColors provides wallpaperSwatches,
@@ -622,7 +637,7 @@ fun LynShell(
                             .weight(1f)
                             .fillMaxHeight()
                             .glass(
-                                fill = palette.surfaceContrast,
+                                fill = tabPalette.surfaceContrast,
                                 shape = windowShape,
                                 elevation = 22.dp,
                                 opacityScale = geometry.mainCardOpacity,
@@ -728,6 +743,7 @@ fun LynShell(
                     appMenuTarget = null
                 },
             )
+        }
         }
     }
 }

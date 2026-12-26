@@ -358,3 +358,67 @@ object ThemeProfiles {
         return runCatching { Color(AndroidColor.parseColor(value)) }.getOrNull()
     }
 }
+
+/** Per-tab theme choices. A tab can follow the global palette or use its own theme. */
+object TabThemes {
+    const val FOLLOW = "follow"
+
+    /** Tab ids, in the same order as the dock tabs. */
+    val TABS: List<String> = listOf("home", "apps", "media", "sys", "game", "config")
+
+    fun label(tabId: String): String = when (tabId) {
+        "apps" -> "APPS"
+        "media" -> "MEDIA"
+        "sys" -> "SYS"
+        "game" -> "GAME"
+        "config" -> "CONFIG"
+        else -> "HOME"
+    }
+
+    /** Returns a valid theme id, or [FOLLOW] when the tab follows the global palette. */
+    fun cleanSelection(raw: String?, themes: List<CustomTheme>): String {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value == FOLLOW) return FOLLOW
+        return ThemeProfiles.cleanSelectedId(value, themes, fallback = FOLLOW)
+    }
+
+    /** Theme id for one tab. Missing, empty or invalid entries follow the global palette. */
+    fun selectedFor(map: Map<String, String>, tabId: String, themes: List<CustomTheme>): String {
+        if (tabId !in TABS) return FOLLOW
+        return cleanSelection(map[tabId], themes)
+    }
+
+    fun labelFor(id: String, themes: List<CustomTheme>): String =
+        if (id == FOLLOW) "GLOBAL" else ThemeProfiles.selectedLabel(id, themes)
+
+    /** Drops unknown tabs and invalid theme ids. */
+    fun clean(map: Map<String, String>, themes: List<CustomTheme>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        TABS.forEach { tab ->
+            val id = cleanSelection(map[tab], themes)
+            if (id != FOLLOW) out[tab] = id
+        }
+        return out
+    }
+
+    fun encodePrefs(map: Map<String, String>): String = encodeObject(map).toString()
+
+    fun encodeObject(map: Map<String, String>): JSONObject {
+        val obj = JSONObject()
+        TABS.forEach { tab -> map[tab]?.let { obj.put(tab, it) } }
+        return obj
+    }
+
+    fun decodePrefs(raw: String?, themes: List<CustomTheme>): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return decodeObject(obj, themes)
+    }
+
+    fun decodeObject(obj: JSONObject?, themes: List<CustomTheme>): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val raw = LinkedHashMap<String, String>()
+        TABS.forEach { tab -> if (obj.has(tab)) raw[tab] = obj.optString(tab, "") }
+        return clean(raw, themes)
+    }
+}

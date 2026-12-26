@@ -13,7 +13,8 @@ load. Bad or missing values fall back to the built-in defaults.
 | `pack.json` | Optional name, author, version and description. Shown in CONFIG. |
 
 A pack can be one JSON file or a `.zip` with any mix of these files plus optional sound files
-in a `sounds/` folder. Import packs in **CONFIG > PACKS > PACK IMPORT**.
+in a `sounds/` folder and icon files in an `icons/` folder. Import packs in
+**CONFIG > PACKS > PACK IMPORT**.
 Export one active pack file with the **EXPORT** button on its row in **ACTIVE PACK FILES**.
 Export all packs and settings together with **EXPORT BACKUP**.
 
@@ -23,10 +24,13 @@ Export all packs and settings together with **EXPORT BACKUP**.
 - A pack file with any other folder in its path rejects the zip.
 - Sound files must be named `sounds/<file>.wav` or `sounds/<file>.ogg`. The file name uses
   lowercase letters, digits, `_`, `.` and `-`, up to 64 characters.
+- Icon files must be named `icons/<file>.png` or `icons/<file>.webp`. The file name uses
+  lowercase letters, digits, `_`, `.` and `-`, up to 64 characters.
 - Other files are skipped. A zip must contain at least one pack JSON file.
 - No `..`, no backslash and no leading `/` in entry names.
 - At most 24 entries. Total unpacked size is at most 2 MB. Each JSON file is at most 64 KB.
 - Each sound file is at most 512 KB. A zip holds at most 8 sound files. Empty sound files are skipped.
+- Each icon file is at most 256 KB. A zip holds at most 12 icon files. Empty icon files are skipped.
 - A single JSON file import must be at most 64 KB.
 
 ## launcher_theme.json
@@ -59,12 +63,16 @@ Export all packs and settings together with **EXPORT BACKUP**.
   "cardOverrides": {
     "music_widget": { "bg": "#1B1917", "accent": "#E57E57", "text": "#EDE8D8" }
   },
-  "wallpaper": { "style": "aurora", "strength": 0.75 }
+  "wallpaper": { "style": "aurora", "strength": 0.75 },
+  "iconPack": {
+    "package": "com.example.iconpack",
+    "icons": { "com.spotify.music": "spotify_custom" }
+  }
 }
 ```
 
 - `palette` is accepted as another name for `colors`. The pack is valid when at least one of
-  `colors`, `palette`, `geometry`, `cardOverrides` or `wallpaper` is present.
+  `colors`, `palette`, `geometry`, `cardOverrides`, `wallpaper`, `iconPack` or `icons` is present.
 - Colors use `#RRGGBB` or `#AARRGGBB`. Bad colors keep the default.
 - `cardOverrides` keys must match `^[a-z0-9_]{1,32}$`, at most 24 entries. Known keys:
   `art_widget`, `music_widget`, `calendar_widget`, `notes_widget`, `memory_widget`,
@@ -133,6 +141,55 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
 - Apps hidden by a pack show in CONFIG > HIDDEN APPS with a `FROM PACK` note and a SHOW button.
   SHOW saves a user override, so the app stays visible until the user hides it again.
 - Removing the layout pack removes its rules. User overrides stay.
+
+## Icon pack and custom app icons
+
+A theme pack can point to an installed Android icon pack, give custom icons to some apps, or
+both. See the `iconPack` block in the `launcher_theme.json` example above.
+
+- `iconPack.package`: package name of an installed Android icon pack (for example
+  `com.example.iconpack`). The launcher reads the icon pack's `appfilter.xml` from its assets
+  (or from `res/xml`) and uses its drawables. Bad package names are dropped.
+- `iconPack.icons`: optional map of app package name to icon name, at most 100 entries.
+  Icon names use lowercase letters, digits, `_`, `.` and `-`, up to 64 characters.
+- `icons` at the root of `launcher_theme.json` works as another name for `iconPack.icons`.
+- Icon lookup order for an app:
+  1. An imported icon file from the pack zip (`icons/<name>.png` or `icons/<name>.webp`)
+     whose name matches the app icon name.
+  2. The drawable with the icon name in the icon pack package.
+  3. The icon pack's `appfilter.xml` entry for the app activity or package.
+  4. The app's own icon. A missing icon pack, missing drawable or bad file never breaks the
+     icon; the app's own icon shows instead.
+- Imported icon files live in `filesDir/pack_icons`. They show in CONFIG > PACKS > ACTIVE
+  PACK FILES as `icons/<name>` and are removed with `launcher_theme.json` or RESET TO DEFAULTS.
+- Imported icon files are not part of a backup file and are not saved by the single-file EXPORT
+  button. Share them in a zip.
+- The active icon pack package and the custom icon count show at the top of
+  **CONFIG > PACKS > ACTIVE PACK FILES**. A missing icon pack shows `NOT INSTALLED`.
+- Icon packs and icon files are data only. No code from an icon pack or a pack runs.
+
+Example theme zip with an icon pack and custom icons:
+
+```
+my_theme_pack.zip
+├── launcher_theme.json
+├── icons/
+│   ├── terminal.png
+│   └── notes.webp
+└── pack.json
+```
+
+```json
+{
+  "iconPack": {
+    "package": "com.example.iconpack",
+    "icons": {
+      "com.termux": "terminal",
+      "com.example.notes": "notes"
+    }
+  }
+}
+```
 
 ## sound.json
 
@@ -210,7 +267,8 @@ my_sound_pack.zip
 When a JSON file is imported alone, the launcher picks the pack type from its keys:
 
 1. `folders` or `apps` means `launcher_layout.json`.
-2. `colors`, `palette`, `cardOverrides`, `geometry` or `wallpaper` means `launcher_theme.json`.
+2. `colors`, `palette`, `cardOverrides`, `geometry`, `wallpaper`, `iconPack` or `icons` means
+   `launcher_theme.json`.
 3. `profiles`, `globalVolume`, `hapticMs` or `basePitch` means `sound.json`.
 4. `name`, `author` or `description` means `pack.json`.
 
@@ -218,5 +276,5 @@ When a JSON file is imported alone, the launcher picks the pack type from its ke
 
 **CONFIG > BACKUP > EXPORT BACKUP** writes a `lyn_backup` file (version 1, at most 512 KB):
 imported pack files, `launcher_layout_user.json` and all app settings. Art images, the
-wallpaper image, imported sound files and the intro video stay on the phone. Import validates
-the whole file before it replaces any pack file.
+wallpaper image, imported sound files, imported icon files and the intro video stay on the
+phone. Import validates the whole file before it replaces any pack file.

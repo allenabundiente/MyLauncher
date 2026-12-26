@@ -28,6 +28,7 @@ class LauncherPackLoader(private val context: Context) {
         val overrides: Map<String, CardOverride>,
         val wallpaperStyle: String,
         val wallpaperStrength: Float,
+        val icons: PackIcons = PackIcons(),
     )
 
     private data class LayoutPart(
@@ -65,6 +66,7 @@ class LauncherPackLoader(private val context: Context) {
             dockPins = layout?.pins ?: DockPin.DEFAULT_PINS,
             appRules = layout?.apps ?: emptyMap(),
             sound = sound ?: SoundPack(),
+            icons = theme?.icons ?: PackIcons(),
             defaultDesign = LynDesign(
                 wallpaperStyle = theme?.wallpaperStyle ?: WallpaperStyles.AURORA,
                 wallpaperStrength = theme?.wallpaperStrength ?: 0.75f,
@@ -81,12 +83,14 @@ class LauncherPackLoader(private val context: Context) {
 
         val files: Map<String, String>
         val sounds: Map<String, ByteArray>
+        val icons: Map<String, ByteArray>
         if (isZip(bytes)) {
             val zipped = unzipPacks(bytes)
                 ?: return ImportResult(false, "ZIP REJECTED: BAD PATH OR TOO LARGE")
             if (zipped.json.isEmpty()) return ImportResult(false, "ZIP HAS NO PACK FILES")
             files = zipped.json
             sounds = zipped.sounds
+            icons = zipped.icons
         } else {
             val text = String(bytes, Charsets.UTF_8)
             val obj = runCatching { JSONObject(text) }.getOrNull()
@@ -95,6 +99,7 @@ class LauncherPackLoader(private val context: Context) {
                 ?: return ImportResult(false, "UNKNOWN PACK: USE THEME, LAYOUT, SOUND OR PACK KEYS")
             files = mapOf(name to text)
             sounds = emptyMap()
+            icons = emptyMap()
         }
 
         for ((name, text) in files) {
@@ -116,11 +121,17 @@ class LauncherPackLoader(private val context: Context) {
         if (sounds.isNotEmpty() && !writeSounds(sounds)) {
             return ImportResult(false, "SOUND FILES COULD NOT BE SAVED")
         }
+        if (icons.isNotEmpty() && !writeIcons(icons)) {
+            return ImportResult(false, "ICON FILES COULD NOT BE SAVED")
+        }
 
         val soundNote = if (sounds.isEmpty()) "" else {
             ", ${sounds.size} SOUND FILE" + if (sounds.size == 1) "" else "S"
         }
-        return ImportResult(true, "PACK SAVED: ${files.keys.joinToString(", ")}$soundNote", files.keys.toList())
+        val iconNote = if (icons.isEmpty()) "" else {
+            ", ${icons.size} ICON FILE" + if (icons.size == 1) "" else "S"
+        }
+        return ImportResult(true, "PACK SAVED: ${files.keys.joinToString(", ")}$soundNote$iconNote", files.keys.toList())
     }
 
     // ---- pack management ----
@@ -132,6 +143,10 @@ class LauncherPackLoader(private val context: Context) {
         if (name == PackFiles.SOUND) {
             runCatching { soundFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() } }
         }
+        // Icon pack rules and custom icons belong to the theme pack, so they go with launcher_theme.json.
+        if (name == PackFiles.THEME) {
+            runCatching { iconFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() } }
+        }
         return runCatching { File(packsDir, name).delete() }.getOrDefault(false)
     }
 
@@ -141,10 +156,11 @@ class LauncherPackLoader(private val context: Context) {
         return readPack(name)
     }
 
-    /** Removes all imported packs and sound files, and the user folder layout. */
+    /** Removes all imported packs, sound files and icon files, and the user folder layout. */
     fun resetAll(): Boolean = runCatching {
         packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
         soundFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+        iconFilesDir().listFiles()?.forEach { file -> if (file.isFile) file.delete() }
         if (userLayoutFile.exists()) userLayoutFile.delete()
         true
     }.getOrDefault(false)
@@ -203,6 +219,19 @@ class LauncherPackLoader(private val context: Context) {
             list.add(
                 PackFileStatus(
                     name = "sounds/${file.name}",
+                    source = "IMPORTED",
+                    sizeBytes = bytes?.size ?: file.length().toInt(),
+                    fingerprint = bytes?.let { fingerprintBytes(it) } ?: "--",
+                ),
+            )
+        }
+        iconFilesDir().listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
+            val bytes = if (file.length() <= PackIcons.MAX_ICON_FILE_BYTES) {
+                runCatching { file.readBytes() }.getOrNull()
+            } else null
+            list.add(
+                PackFileStatus(
+                    name = "icons/${file.name}",
                     source = "IMPORTED",
                     sizeBytes = bytes?.size ?: file.length().toInt(),
                     fingerprint = bytes?.let { fingerprintBytes(it) } ?: "--",
@@ -347,15 +376,18 @@ class LauncherPackLoader(private val context: Context) {
     private data class ZipPack(
         val json: Map<String, String>,
         val sounds: Map<String, ByteArray>,
+        val icons: Map<String, ByteArray>,
     )
 
     /**
-     * Returns the allowed pack files and sound files from a zip, or null when the zip breaks a rule.
-     * Pack JSON files sit at the root or in packs/. Sound files sit in sounds/ with a safe name.
+     * Returns the allowed pack files, sound files and icon files from a zip, or null when the zip
+     * breaks a rule. Pack JSON files sit at the root or in packs/. Sound files sit in sounds/
+     * and icon files sit in icons/ with a safe name.
      */
     private fun unzipPacks(bytes: ByteArray): ZipPack? {
         val json = LinkedHashMap<String, String>()
         val sounds = LinkedHashMap<String, ByteArray>()
+        val icons = LinkedHashMap<String, ByteArray>()
         return runCatching {
             ZipInputStream(bytes.inputStream()).use { zip ->
                 var count = 0
@@ -371,12 +403,14 @@ class LauncherPackLoader(private val context: Context) {
                     val base = rawName.substringAfterLast('/')
                     val isPackFile = base in PackFiles.ALL
                     val isSoundFile = rawName == "sounds/$base" && SAFE_SOUND_FILE.matches(base)
+                    val isIconFile = rawName == "icons/$base" && SAFE_ICON_FILE.matches(base)
                     if (isPackFile) {
                         if (rawName != base && rawName != "packs/$base") return null
-                    } else if (!isSoundFile) {
+                    } else if (!isSoundFile && !isIconFile) {
                         continue
                     }
                     if (isSoundFile && sounds.size >= MAX_SOUND_FILES) return null
+                    if (isIconFile && icons.size >= PackIcons.MAX_IMPORTED_FILES) return null
                     val out = ByteArrayOutputStream()
                     val buffer = ByteArray(8 * 1024)
                     while (true) {
@@ -389,26 +423,36 @@ class LauncherPackLoader(private val context: Context) {
                     if (isPackFile) {
                         if (out.size() > MAX_JSON_BYTES) return null
                         json[base] = String(out.toByteArray(), Charsets.UTF_8)
-                    } else {
+                    } else if (isSoundFile) {
                         if (out.size() > MAX_SOUND_BYTES) return null
                         if (out.size() == 0) continue
                         sounds[base] = out.toByteArray()
+                    } else {
+                        if (out.size() > PackIcons.MAX_ICON_FILE_BYTES) return null
+                        if (out.size() == 0) continue
+                        icons[base] = out.toByteArray()
                     }
                 }
             }
-            ZipPack(json, sounds)
+            ZipPack(json, sounds, icons)
         }.getOrNull()
     }
 
     private fun soundFilesDir(): File = File(context.filesDir, "pack_sounds")
 
+    private fun iconFilesDir(): File = File(context.filesDir, "pack_icons")
+
     /** Replaces the imported sound files with the files from one pack zip. */
-    private fun writeSounds(sounds: Map<String, ByteArray>): Boolean {
+    private fun writeSounds(sounds: Map<String, ByteArray>): Boolean = writeFiles(soundFilesDir(), sounds)
+
+    /** Replaces the imported icon files with the files from one pack zip. */
+    private fun writeIcons(icons: Map<String, ByteArray>): Boolean = writeFiles(iconFilesDir(), icons)
+
+    private fun writeFiles(dir: File, files: Map<String, ByteArray>): Boolean {
         return runCatching {
-            val dir = soundFilesDir()
             if (!dir.isDirectory && !dir.mkdirs()) return false
             dir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
-            for ((name, bytes) in sounds) {
+            for ((name, bytes) in files) {
                 val tmp = File(dir, "$name.tmp")
                 tmp.writeBytes(bytes)
                 val target = File(dir, name)
@@ -421,8 +465,8 @@ class LauncherPackLoader(private val context: Context) {
 
     private fun detectPackName(obj: JSONObject): String? = when {
         obj.has("folders") || obj.has("apps") -> PackFiles.LAYOUT
-        obj.has("colors") || obj.has("palette") || obj.has("cardOverrides") || obj.has("geometry") || obj.has("wallpaper") ->
-            PackFiles.THEME
+        obj.has("colors") || obj.has("palette") || obj.has("cardOverrides") || obj.has("geometry") ||
+            obj.has("wallpaper") || obj.has("iconPack") || obj.has("icons") -> PackFiles.THEME
         obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch") ->
             PackFiles.SOUND
         MANIFEST_REQUIRED.any { obj.has(it) } -> PackFiles.MANIFEST
@@ -432,7 +476,7 @@ class LauncherPackLoader(private val context: Context) {
     private fun validate(name: String, obj: JSONObject): Boolean = when (name) {
         PackFiles.THEME ->
             obj.has("colors") || obj.has("palette") || obj.has("geometry") ||
-                obj.has("cardOverrides") || obj.has("wallpaper")
+                obj.has("cardOverrides") || obj.has("wallpaper") || obj.has("iconPack") || obj.has("icons")
         PackFiles.LAYOUT -> obj.has("folders") || obj.has("apps")
         PackFiles.SOUND -> obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch")
         PackFiles.MANIFEST -> MANIFEST_REQUIRED.any { obj.optString(it, "").isNotBlank() }
@@ -513,7 +557,28 @@ class LauncherPackLoader(private val context: Context) {
                 count++
             }
         }
-        return ThemePart(palette, geometry, overrides, wallpaperStyle, wallpaperStrength)
+        return ThemePart(palette, geometry, overrides, wallpaperStyle, wallpaperStrength, parseIcons(root))
+    }
+
+    /**
+     * Reads the optional `iconPack` block (package and custom app icons) and the root `icons` map.
+     * Package names and icon names must be safe. Bad entries are dropped.
+     */
+    private fun parseIcons(root: JSONObject): PackIcons {
+        val block = root.optJSONObject("iconPack")
+        val packPackage = PackIcons.cleanPackage(block?.optString("package", ""))
+        val mapObj = block?.optJSONObject("icons") ?: root.optJSONObject("icons")
+        val icons = LinkedHashMap<String, String>()
+        if (mapObj != null) {
+            val keys = mapObj.keys()
+            while (keys.hasNext() && icons.size < PackIcons.MAX_ICONS) {
+                val pkg = keys.next().trim()
+                if (pkg.length > 128 || !PACKAGE_NAME.matches(pkg)) continue
+                val name = PackIcons.cleanIconName(mapObj.optString(pkg, "")) ?: continue
+                icons[pkg] = name
+            }
+        }
+        return PackIcons(packPackage, icons)
     }
 
     private fun parseLayout(root: JSONObject): LayoutPart {
@@ -715,6 +780,7 @@ class LauncherPackLoader(private val context: Context) {
 
         val SAFE_ID = Regex("^[a-z0-9_]{1,32}$")
         val SAFE_SOUND_FILE = Regex("^[a-z0-9_.-]{1,64}\\.(ogg|wav)$")
+        val SAFE_ICON_FILE = Regex("^[a-z0-9_.-]{1,64}\\.(png|webp)$")
         val PACKAGE_NAME = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
         val COLOR_HEX = Regex("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
         val ACCENTS = setOf("coral", "amber", "rose")

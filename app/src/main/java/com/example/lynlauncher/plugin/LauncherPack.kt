@@ -276,6 +276,7 @@ data class LoadedPacks(
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
     val appRules: Map<String, PackAppRule> = emptyMap(),
     val sound: SoundPack = SoundPack(),
+    val icons: PackIcons = PackIcons(),
     val defaultDesign: LynDesign = LynDesign(),
     val imported: Boolean = false,
 ) {

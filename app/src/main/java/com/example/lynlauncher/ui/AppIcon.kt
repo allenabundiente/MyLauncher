@@ -2,7 +2,10 @@ package com.example.lynlauncher.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Resources
+import android.content.res.XmlResourceParser
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -11,12 +14,14 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
@@ -25,11 +30,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
 import com.example.lynlauncher.plugin.IconShapes
+import com.example.lynlauncher.plugin.PackIconRules
+import com.example.lynlauncher.plugin.PackIcons
 import com.example.lynlauncher.theme.LocalLynDesign
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynPalette
@@ -41,11 +49,14 @@ private val iconCache = LruCache<String, ImageBitmap>(192)
 private val arcadeIconCache = LruCache<String, ImageBitmap>(96)
 private const val ICON_PX = 168
 private const val ARCADE_ICON_PX = 384
+private const val MAX_FILTER_BYTES = 512 * 1024
+private const val MAX_FILTER_ENTRIES = 6000
 
 /** Drops cached icon bitmaps to free memory. Icons reload when they are shown again. */
 internal fun clearAppIconCaches() {
     iconCache.evictAll()
     arcadeIconCache.evictAll()
+    synchronized(filterLock) { filterCache = null }
 }
 
 /** What to draw on a glass tile. Null means show the plain app icon. */
@@ -115,7 +126,9 @@ fun rememberAppIcon(app: AppEntry): ImageBitmap? {
             )
         }
     }
-    val cacheKey = appKey + "|" + (spec?.cacheKey ?: "plain")
+    val packIcons by PackIconRules.icons.collectAsStateWithLifecycle()
+    val packKey = packIcons.packPackage + "|" + (packIcons.icons[app.packageName] ?: "")
+    val cacheKey = appKey + "|" + packKey + "|" + (spec?.cacheKey ?: "plain")
     val state = produceState<ImageBitmap?>(
         initialValue = iconCache.get(cacheKey),
         key1 = cacheKey,
@@ -125,7 +138,7 @@ fun rememberAppIcon(app: AppEntry): ImageBitmap? {
             value = cached
             return@produceState
         }
-        val loaded = withContext(Dispatchers.IO) { loadIcon(context, app, spec) }
+        val loaded = withContext(Dispatchers.IO) { loadIcon(context, app, spec, ICON_PX, packIcons) }
         if (loaded != null) iconCache.put(cacheKey, loaded)
         value = loaded
     }
@@ -136,18 +149,22 @@ fun rememberAppIcon(app: AppEntry): ImageBitmap? {
 @Composable
 fun rememberArcadeIcon(app: AppEntry): ImageBitmap? {
     val context = LocalContext.current
+    val packIcons by PackIconRules.icons.collectAsStateWithLifecycle()
     val appKey = app.packageName + "/" + app.activityName
+    val cacheKey = appKey + "|" + packIcons.packPackage + "|" + (packIcons.icons[app.packageName] ?: "")
     val state = produceState<ImageBitmap?>(
-        initialValue = arcadeIconCache.get(appKey),
-        key1 = appKey,
+        initialValue = arcadeIconCache.get(cacheKey),
+        key1 = cacheKey,
     ) {
-        val cached = arcadeIconCache.get(appKey)
+        val cached = arcadeIconCache.get(cacheKey)
         if (cached != null) {
             value = cached
             return@produceState
         }
-        val loaded = withContext(Dispatchers.IO) { loadIcon(context, app, null, ARCADE_ICON_PX) }
-        if (loaded != null) arcadeIconCache.put(appKey, loaded)
+        val loaded = withContext(Dispatchers.IO) {
+            loadIcon(context, app, null, ARCADE_ICON_PX, packIcons)
+        }
+        if (loaded != null) arcadeIconCache.put(cacheKey, loaded)
         value = loaded
     }
     return state.value
@@ -171,9 +188,22 @@ private fun loadIcon(
     app: AppEntry,
     glass: GlassSpec?,
     sizePx: Int = ICON_PX,
+    packIcons: PackIcons = PackIcons(),
 ): ImageBitmap? = runCatching {
+    // A pack icon wins when the theme pack points to an icon pack or a custom icon file.
+    // A missing icon pack, missing drawable or bad file falls back to the app's own icon.
+    val drawable = resolvePackIcon(context, app, packIcons) ?: loadAppDrawable(context, app)
+    val bitmap = if (glass == null) {
+        drawable.toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    } else {
+        compositeGlassIcon(drawable, glass)
+    }
+    bitmap.asImageBitmap()
+}.getOrNull()
+
+private fun loadAppDrawable(context: Context, app: AppEntry): Drawable {
     val pm = context.packageManager
-    val drawable = runCatching {
+    return runCatching {
         @Suppress("DEPRECATION")
         val info = pm.getActivityInfo(ComponentName(app.packageName, app.activityName), 0)
         info.loadIcon(pm)
@@ -182,13 +212,146 @@ private fun loadIcon(
     }.getOrElse {
         pm.defaultActivityIcon
     }
-    val bitmap = if (glass == null) {
-        drawable.toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    } else {
-        compositeGlassIcon(drawable, glass)
+}
+
+/** Icon pack appfilter cache: one mapping per icon pack package. */
+private val filterLock = Any()
+private var filterCache: Pair<String, Map<String, String>>? = null
+
+/**
+ * Resolves a pack icon for [app]. Order:
+ * 1. An imported icon file from the theme pack zip (`filesDir/pack_icons`).
+ * 2. The drawable named in `iconPack.icons` inside the icon pack package.
+ * 3. The icon pack's `appfilter.xml` mapping for the app package or activity.
+ * Returns null when the pack has no usable icon, so the app's own icon shows.
+ */
+private fun resolvePackIcon(context: Context, app: AppEntry, icons: PackIcons): Drawable? {
+    if (icons.isEmpty) return null
+    val named = icons.icons[app.packageName]
+    if (named != null) {
+        importedIconFile(context, named)?.let { file ->
+            val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            if (bitmap != null) return BitmapDrawable(context.resources, bitmap)
+        }
     }
-    bitmap.asImageBitmap()
+    val pack = icons.packPackage
+    if (pack.isEmpty()) return null
+    val name = named ?: iconPackMapping(context, pack, app) ?: return null
+    return iconPackDrawable(context, pack, name)
+}
+
+/** Finds an imported custom icon file by name, with or without the extension. */
+private fun importedIconFile(context: Context, name: String): java.io.File? {
+    val dir = java.io.File(context.filesDir, "pack_icons")
+    val candidates = listOf(name, "$name.png", "$name.webp")
+    for (candidate in candidates) {
+        val file = java.io.File(dir, candidate)
+        if (file.isFile && file.length() in 1..PackIcons.MAX_ICON_FILE_BYTES) return file
+    }
+    return null
+}
+
+/** Reads the appfilter.xml mapping of an installed icon pack. Returns an empty map on failure. */
+private fun iconPackMapping(context: Context, pack: String, app: AppEntry): String? {
+    val mapping = appFilter(context, pack)
+    if (mapping.isEmpty()) return null
+    val activity = app.activityName
+    val full = (app.packageName + "/" + activity).lowercase()
+    val short = (app.packageName + "/" + activity.substringAfterLast('.')).lowercase()
+    return mapping[full] ?: mapping[short] ?: mapping[app.packageName.lowercase()]
+}
+
+private fun appFilter(context: Context, pack: String): Map<String, String> {
+    synchronized(filterLock) {
+        filterCache?.let { (cachedPack, map) -> if (cachedPack == pack) return map }
+        val parsed = loadAppFilter(context, pack)
+        filterCache = pack to parsed
+        return parsed
+    }
+}
+
+private fun loadAppFilter(context: Context, pack: String): Map<String, String> {
+    val res = runCatching { context.packageManager.getResourcesForApplication(pack) }.getOrNull()
+        ?: return emptyMap()
+    // Most icon packs keep appfilter.xml in assets. Some keep it in res/xml.
+    val text = readAssetText(res, "appfilter.xml")
+    if (text != null) return parseAppFilter(text)
+    return runCatching {
+        val id = res.getIdentifier("appfilter", "xml", pack)
+        if (id == 0) return emptyMap()
+        res.getXml(id).use { parser -> parseAppFilterXml(parser) }
+    }.getOrDefault(emptyMap())
+}
+
+private fun readAssetText(res: Resources, name: String): String? = runCatching {
+    res.assets.open(name).use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_FILTER_BYTES) return@use null
+            out.write(buffer, 0, read)
+        }
+        String(out.toByteArray(), Charsets.UTF_8)
+    }
 }.getOrNull()
+
+private fun parseAppFilter(text: String): Map<String, String> {
+    val out = HashMap<String, String>()
+    for (match in ITEM_TAG.findAll(text)) {
+        if (out.size >= MAX_FILTER_ENTRIES) break
+        val raw = match.value
+        val component = ATTR_COMPONENT.find(raw)?.groupValues?.getOrNull(1) ?: continue
+        val drawable = ATTR_DRAWABLE.find(raw)?.groupValues?.getOrNull(1)
+            ?.trim()?.lowercase() ?: continue
+        addFilterEntry(out, component, drawable)
+    }
+    return out
+}
+
+private fun parseAppFilterXml(parser: XmlResourceParser): Map<String, String> {
+    val out = HashMap<String, String>()
+    var event = parser.eventType
+    while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+        if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "item") {
+            if (out.size >= MAX_FILTER_ENTRIES) break
+            val component = parser.getAttributeValue(null, "component")
+            val drawable = parser.getAttributeValue(null, "drawable")?.trim()?.lowercase()
+            if (component != null && drawable != null) addFilterEntry(out, component, drawable)
+        }
+        event = parser.next()
+    }
+    parser.close()
+    return out
+}
+
+/** Adds ComponentInfo{pkg/activity} as a component key and its package key to [out]. */
+private fun addFilterEntry(out: MutableMap<String, String>, component: String, drawable: String) {
+    if (!PackIcons.ICON_NAME.matches(drawable)) return
+    val inner = component.substringAfter('{', "").substringBefore('}', "").trim().lowercase()
+    if (inner.isEmpty() || inner.length > 256) return
+    out.putIfAbsent(inner, drawable)
+    if ('/' in inner) {
+        val pkg = inner.substringBefore('/')
+        if (pkg.isNotEmpty()) out.putIfAbsent(pkg, drawable)
+    }
+}
+
+/** Loads one drawable resource from the icon pack package by name. */
+private fun iconPackDrawable(context: Context, pack: String, name: String): Drawable? = runCatching {
+    if (!PackIcons.ICON_NAME.matches(name)) return null
+    val res = context.packageManager.getResourcesForApplication(pack)
+    val id = res.getIdentifier(name, "drawable", pack)
+    if (id == 0) return null
+    res.getDrawable(id, null)
+}.getOrNull()
+
+private val ITEM_TAG = Regex("<item\\b[^>]*>")
+private val ATTR_COMPONENT = Regex("component\\s*=\\s*\"([^\"]+)\"")
+private val ATTR_DRAWABLE = Regex("drawable\\s*=\\s*\"([^\"]+)\"")
 
 /**
  * Draws a frosted glass tile and puts the adaptive layer on it.

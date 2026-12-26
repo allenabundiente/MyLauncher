@@ -1273,6 +1273,42 @@ fun ConfigTabScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+                val packIcons = state.packIcons
+                if (!packIcons.isEmpty) {
+                    val packInstalled = remember(packIcons.packPackage) {
+                        packIcons.packPackage.isNotEmpty() && runCatching {
+                            context.packageManager.getApplicationInfo(packIcons.packPackage, 0)
+                        }.isSuccess
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    ) {
+                        if (packIcons.packPackage.isNotEmpty()) {
+                            Text(
+                                text = "ICON PACK: ${packIcons.packPackage} · " +
+                                    if (packInstalled) "INSTALLED" else "NOT INSTALLED",
+                                color = if (packInstalled) palette.accentAmber else palette.accentRose,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (packIcons.icons.isNotEmpty()) {
+                            Text(
+                                text = "CUSTOM APP ICONS: ${packIcons.icons.size}",
+                                color = palette.surfaceSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.4.sp,
+                            )
+                        }
+                    }
+                }
                 state.packFiles.forEach { file ->
                     Row(
                         modifier = Modifier
@@ -1299,7 +1335,7 @@ fun ConfigTabScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (!file.name.startsWith("sounds/")) {
+                        if (!file.name.startsWith("sounds/") && !file.name.startsWith("icons/")) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PillButton(
                                     label = "EXPORT",
@@ -1321,7 +1357,8 @@ fun ConfigTabScreen(
                 Text(
                     text = "PACKS ARE DATA ONLY. NO CODE RUNS. EVERY VALUE IS CLAMPED. " +
                         "FINGERPRINT = SHA-256, FIRST 8 HEX DIGITS. " +
-                        "SOUND FILES: PUT .WAV OR .OGG FILES UNDER sounds/ IN A PACK ZIP. THEY ARE REMOVED WITH sound.json.",
+                        "SOUND FILES: PUT .WAV OR .OGG FILES UNDER sounds/ IN A PACK ZIP. THEY ARE REMOVED WITH sound.json. " +
+                        "ICON FILES: PUT .PNG OR .WEBP FILES UNDER icons/ IN A PACK ZIP. THEY ARE REMOVED WITH launcher_theme.json.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1330,7 +1367,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "PACK IMPORT",
-                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them with sounds/ files. Zip limit: 2 MB.",
+                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them with sounds/ and icons/ files. Zip limit: 2 MB.",
                 actionLabel = "IMPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportPack,

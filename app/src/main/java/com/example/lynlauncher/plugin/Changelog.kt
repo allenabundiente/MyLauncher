@@ -11,6 +11,16 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.6.0",
+            title = "ICON PACKS & CUSTOM APP ICONS",
+            items = listOf(
+                "THEME PACKS CAN POINT TO AN INSTALLED ANDROID ICON PACK WITH AN iconPack BLOCK IN launcher_theme.json.",
+                "CUSTOM APP ICONS: MAP AN APP TO AN ICON NAME IN THE PACK OR PUT .PNG OR .WEBP FILES UNDER icons/ IN A PACK ZIP.",
+                "CONFIG > PACKS SHOWS THE ACTIVE ICON PACK, ITS STATE AND THE IMPORTED ICON FILES.",
+                "MISSING ICON PACKS AND BAD ICON NAMES FALL BACK TO THE APP ICON. PACKS STILL RUN NO CODE.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.5.0",
             title = "SHORTCUTS, LINKS, WIDGET & NOTIFICATION DOTS",
             items = listOf(

@@ -50,6 +50,8 @@ import com.example.lynlauncher.plugin.LauncherPackLoader
 import com.example.lynlauncher.plugin.LoadedPacks
 import com.example.lynlauncher.plugin.PackAppRule
 import com.example.lynlauncher.plugin.PackFileStatus
+import com.example.lynlauncher.plugin.PackIconRules
+import com.example.lynlauncher.plugin.PackIcons
 import com.example.lynlauncher.plugin.PackFiles
 import com.example.lynlauncher.plugin.LynDesign
 import com.example.lynlauncher.plugin.LynGameIntro
@@ -122,6 +124,8 @@ data class LauncherUiState(
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     /** Per-app rules from the active layout pack, keyed by package name. User overrides win. */
     val packApps: Map<String, PackAppRule> = emptyMap(),
+    /** Icon pack package and custom app icon names from the active theme pack. */
+    val packIcons: PackIcons = PackIcons(),
     val artPath: String? = null,
     val artVersion: Int = 0,
     val wallpaperPath: String? = null,
@@ -185,6 +189,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     init {
         val loaded = loader.load()
         packs = loaded
+        PackIconRules.set(loaded.icons)
         val savedVolume = prefs.getFloat(KEY_VOLUME, Float.NaN)
         val volume = if (savedVolume.isNaN()) loaded.sound.globalVolume else ValueClamp.volume(savedVolume)
         val haptics = prefs.getBoolean(KEY_HAPTICS, true)
@@ -248,6 +253,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             keyMappings = keyMappings,
             appOverrides = appOverrides,
             packApps = loaded.appRules,
+            packIcons = loaded.icons,
             artPath = artPath,
             wallpaperPath = wallpaperPath,
             gameIntro = gameIntro,
@@ -2325,6 +2331,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         status: List<PackFileStatus> = _uiState.value.packFiles,
         customThemes: List<CustomTheme> = _uiState.value.customThemes,
     ) {
+        // New icon rules change the icon cache key, so drop old bitmaps when rules change.
+        if (PackIconRules.set(loaded.icons)) clearAppIconCaches()
         _uiState.update {
             it.copy(
                 theme = it.theme.copy(
@@ -2343,6 +2351,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     iconDp = DockSettings.cleanIcon(it.dockIconDp),
                 ),
                 packApps = loaded.appRules,
+                packIcons = loaded.icons,
                 packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
                 packFiles = status,
                 message = message,

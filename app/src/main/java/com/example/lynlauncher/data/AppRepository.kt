@@ -130,6 +130,22 @@ class AppRepository(context: Context) {
         }
     }
 
+    /** Starts [packageName] from its launcher intent. Returns false if it is unknown or refuses. */
+    fun launchPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        launchIntent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
+        )
+        return try {
+            appContext.startActivity(launchIntent)
+            true
+        } catch (e: RuntimeException) {
+            refresh()
+            false
+        }
+    }
+
     private fun loadApps(): List<AppEntry> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved: List<ResolveInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

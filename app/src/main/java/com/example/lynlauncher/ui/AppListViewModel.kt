@@ -95,6 +95,9 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     /** Launches [app]. Must be called from the main thread. */
     fun launch(app: AppEntry): Boolean = repository.launch(app)
 
+    /** Starts an installed app by package name, for example from a lyn://app/ link. */
+    fun launchPackage(packageName: String): Boolean = repository.launchPackage(packageName)
+
     override fun onCleared() {
         repository.close()
         super.onCleared()

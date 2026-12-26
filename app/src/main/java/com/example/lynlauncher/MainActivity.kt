@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -24,6 +25,8 @@ import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.theme.LynTheme
 import com.example.lynlauncher.ui.AppListViewModel
 import com.example.lynlauncher.ui.LauncherViewModel
+import com.example.lynlauncher.ui.LynCommand
+import com.example.lynlauncher.ui.LynCommands
 import com.example.lynlauncher.ui.MediaViewModel
 import com.example.lynlauncher.ui.NowPlayingState
 import com.example.lynlauncher.ui.LynShell
@@ -36,6 +39,8 @@ class MainActivity : ComponentActivity() {
     private val mediaViewModel: MediaViewModel by viewModels()
     private val launcherViewModel: LauncherViewModel by viewModels()
     private val homeRequests = mutableIntStateOf(0)
+    private val command = mutableStateOf<LynCommand?>(null)
+    private val commandIds = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,18 +48,36 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        handleCommandIntent(intent)
         setContent {
-            LynTerminal(viewModel, mediaViewModel, launcherViewModel, homeRequests.intValue)
+            LynTerminal(
+                viewModel,
+                mediaViewModel,
+                launcherViewModel,
+                homeRequests.intValue,
+                command.value,
+                commandIds.intValue,
+            )
         }
     }
 
-    /** HOME pressed while LYN is already the top app: return to the HOME tab. */
+    /** HOME pressed while LYN is the top app returns to the HOME tab. A lyn:// link runs a command. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             homeRequests.intValue += 1
         }
+        if (handleCommandIntent(intent)) {
+            commandIds.intValue += 1
+        }
+    }
+
+    /** Reads a lyn:// link and keeps it for the shell. Returns true when the link is a command. */
+    private fun handleCommandIntent(intent: Intent?): Boolean {
+        val parsed = LynCommands.parse(intent?.data) ?: return false
+        command.value = parsed
+        return true
     }
 }
 
@@ -64,6 +87,8 @@ private fun LynTerminal(
     mediaViewModel: MediaViewModel,
     launcherViewModel: LauncherViewModel,
     homeRequest: Int,
+    command: LynCommand?,
+    commandId: Int,
 ) {
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
@@ -210,6 +235,8 @@ private fun LynTerminal(
                 onPickIntroVideo = openIntroVideoPicker,
                 onExportPack = openPackExport,
                 homeRequest = homeRequest,
+                command = command,
+                commandId = commandId,
             )
         }
     }

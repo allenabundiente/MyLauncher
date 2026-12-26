@@ -125,6 +125,8 @@ fun LynShell(
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit = {},
     homeRequest: Int = 0,
+    command: LynCommand? = null,
+    commandId: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -242,6 +244,22 @@ fun LynShell(
                 activeTabId = LynTab.HOME.id
             }
             backStack.clear()
+        }
+    }
+    // External lyn:// links: start an app, open search or switch tab.
+    LaunchedEffect(commandId, command) {
+        val action = command ?: return@LaunchedEffect
+        action.packageName?.let { pkg -> viewModel.launchPackage(pkg) }
+        action.search?.let { text ->
+            viewModel.onQueryChange(text)
+            openCommand()
+        }
+        action.tabId?.let { id ->
+            val tab = LynTab.entries.firstOrNull { it.id == id }
+            if (tab != null) {
+                openFolderId = null
+                selectTab(tab)
+            }
         }
     }
     // Opening a HOME folder adds a history step, so BACK returns to the page before it.

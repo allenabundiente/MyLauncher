@@ -41,6 +41,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Control links from other apps: lyn://tab/apps, lyn://search?q=..., lyn://app/<package>. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lyn" />
+            </intent-filter>
         </activity>
 
         <!-- Empty listener: lets the launcher read the active media session. -->

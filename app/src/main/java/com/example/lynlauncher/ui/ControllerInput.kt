@@ -1,5 +1,8 @@
 package com.example.lynlauncher.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -232,6 +236,12 @@ fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val bringIntoView = remember { BringIntoViewRequester() }
+    // A short spring bounce on focus shows the controller cursor without hiding the ring.
+    val focusScale by animateFloatAsState(
+        targetValue = if (focused) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "focusBounce",
+    )
     LaunchedEffect(focused) {
         if (focused) runCatching { bringIntoView.bringIntoView() }
     }
@@ -242,6 +252,10 @@ fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
             if (state.isFocused) FocusMemory.record(focusRequester)
         }
         .bringIntoViewRequester(bringIntoView)
+        .graphicsLayer {
+            scaleX = focusScale
+            scaleY = focusScale
+        }
         .border(ringWidth, if (focused) ringColor else Color.Transparent, shape)
 }
 
@@ -257,6 +271,15 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
     val view = LocalView.current
     var selfFocused by remember { mutableStateOf(false) }
     val opener = remember { FocusMemory.opener() }
+    // Dialogs grow and fade in quickly so they feel attached to the button that opened them.
+    val appear = remember {
+        androidx.compose.animation.core.Animatable(0f)
+    }
+    LaunchedEffect(Unit) {
+        runCatching {
+            appear.animateTo(1f, androidx.compose.animation.core.tween(170))
+        }
+    }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         runCatching {
@@ -271,6 +294,13 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
         onDispose { restoreFocusToOpener(opener) }
     }
     return this
+        .graphicsLayer {
+            val t = appear.value
+            alpha = 0.55f + 0.45f * t
+            val scale = 0.94f + 0.06f * t
+            scaleX = scale
+            scaleY = scale
+        }
         .focusRequester(focusRequester)
         .onFocusChanged { selfFocused = it.isFocused }
         .onPreviewKeyEvent { event ->

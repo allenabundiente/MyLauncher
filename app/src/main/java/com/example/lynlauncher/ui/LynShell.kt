@@ -74,6 +74,7 @@ import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.PageTransitions
@@ -383,6 +384,11 @@ fun LynShell(
         val isTablet = maxWidth >= 600.dp
         val bentoVariant = BentoLayouts.variantFor(isTablet, maxHeight >= maxWidth)
         val useRail = isTablet && geometry.dockMode != LynGeometry.DOCK_BOTTOM_SPLIT
+        // Dock buttons follow the user choices: order, hidden tabs and icon size.
+        val dockPins = remember(launcherState.dockPins, launcherState.dockOrder, launcherState.dockHidden) {
+            DockPin.arrange(launcherState.dockPins, launcherState.dockOrder, launcherState.dockHidden)
+        }
+        val dockIconDp = launcherState.dockIconDp.dp
         val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
 
         // Tells the user where BACK goes next: the tab, folder, page or edit mode it returns to.
@@ -636,11 +642,12 @@ fun LynShell(
                 ) {
                     if (useRail) {
                         CommandRailDock(
-                            pins = launcherState.dockPins,
+                            pins = dockPins,
                             activeTab = activeTab,
                             onSelectTab = selectTab,
                             modifier = Modifier.align(Alignment.CenterVertically),
                             selectedFocusRequester = dockFocus,
+                            iconSize = dockIconDp,
                         )
                         Spacer(Modifier.width(gap))
                     }
@@ -700,11 +707,12 @@ fun LynShell(
                 if (!useRail) {
                     Spacer(Modifier.height(8.dp))
                     SplitPillDock(
-                        pins = launcherState.dockPins,
+                        pins = dockPins,
                         activeTab = activeTab,
                         onSelectTab = selectTab,
                         modifier = Modifier.fillMaxWidth(),
                         selectedFocusRequester = dockFocus,
+                        iconSize = dockIconDp,
                     )
                 }
             }

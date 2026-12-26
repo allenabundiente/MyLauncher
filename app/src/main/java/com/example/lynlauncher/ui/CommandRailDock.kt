@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.DockPin
@@ -30,6 +31,7 @@ import com.example.lynlauncher.theme.LocalLynPalette
 
 /**
  * Narrow floating icon rail for tablets. All pins come from launcher_layout.json (dockPins).
+ * The button order, hidden buttons and icon size come from the dock choices in CONFIG.
  */
 @Composable
 fun CommandRailDock(
@@ -38,13 +40,15 @@ fun CommandRailDock(
     onSelectTab: (LynTab) -> Unit,
     modifier: Modifier = Modifier,
     selectedFocusRequester: FocusRequester? = null,
+    iconSize: Dp = 21.dp,
 ) {
     val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
     val items = pins.mapNotNull { pin -> DockPin.tabIdFor(pin.action)?.let { LynTab.fromId(it) to pin } }
+    val itemSize = maxOf(44.dp, iconSize + 22.dp)
     Column(
         modifier = modifier
-            .width(58.dp)
+            .width(itemSize + 14.dp)
             .glass(palette.surfaceContrast, RoundedCornerShape(29.dp), elevation = 18.dp)
             .padding(horizontal = 6.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -54,7 +58,7 @@ fun CommandRailDock(
             val isSelected = tab == activeTab
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(itemSize)
                     .then(
                         if (isSelected && selectedFocusRequester != null) {
                             Modifier.focusRequester(selectedFocusRequester)
@@ -78,7 +82,7 @@ fun CommandRailDock(
                 TabIcon(
                     tab = tab,
                     tint = if (isSelected) palette.bg else palette.textOnDark,
-                    iconSize = 21.dp,
+                    iconSize = iconSize,
                 )
             }
         }
@@ -96,10 +100,12 @@ fun SplitPillDock(
     onSelectTab: (LynTab) -> Unit,
     modifier: Modifier = Modifier,
     selectedFocusRequester: FocusRequester? = null,
+    iconSize: Dp = 21.dp,
 ) {
-    val palette = LocalLynPalette.current
+    val     palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
     val items = pins.mapNotNull { pin -> DockPin.tabIdFor(pin.action)?.let { LynTab.fromId(it) to pin } }
+    val itemSize = maxOf(44.dp, iconSize + 22.dp)
     Row(
         modifier = modifier
             .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 18.dp)
@@ -112,7 +118,7 @@ fun SplitPillDock(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .height(itemSize)
                     .then(
                         if (isSelected && selectedFocusRequester != null) {
                             Modifier.focusRequester(selectedFocusRequester)
@@ -136,7 +142,7 @@ fun SplitPillDock(
                 TabIcon(
                     tab = tab,
                     tint = if (isSelected) palette.bg else palette.textOnDark,
-                    iconSize = 21.dp,
+                    iconSize = iconSize,
                 )
             }
         }

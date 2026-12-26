@@ -54,6 +54,76 @@ data class DockPin(
             ACTION_CONFIG, ACTION_SETTINGS -> "config"
             else -> null
         }
+
+        /** Tab ids in their default dock order. */
+        val TAB_IDS: List<String> = listOf("home", "apps", "media", "sys", "game", "config")
+
+        /** Action for a tab id, used when the pack has no pin for that tab. */
+        fun actionForTab(tabId: String): String = when (tabId) {
+            "apps" -> ACTION_APPS
+            "media" -> ACTION_MEDIA
+            "sys" -> ACTION_SYS
+            "game" -> ACTION_GAME
+            "config" -> ACTION_CONFIG
+            else -> ACTION_HOME
+        }
+
+        /**
+         * Tab ids in the user dock order. Saved order entries come first, then the pack pins,
+         * then any missing tab. Unknown ids are dropped.
+         */
+        fun orderedTabs(pins: List<DockPin>, order: List<String>): List<String> {
+            val packOrder = pins.mapNotNull { tabIdFor(it.action) }
+            val saved = order.map { it.trim().lowercase() }.filter { it in TAB_IDS }
+            val out = LinkedHashSet<String>()
+            saved.forEach { out.add(it) }
+            packOrder.forEach { out.add(it) }
+            TAB_IDS.forEach { out.add(it) }
+            return out.toList()
+        }
+
+        /**
+         * Dock buttons to show: tab order from [orderedTabs], hidden tabs left out, labels from the
+         * pack pins. Falls back to all tabs when every tab is hidden.
+         */
+        fun arrange(pins: List<DockPin>, order: List<String>, hidden: Set<String>): List<DockPin> {
+            val cleanHidden = hidden.map { it.trim().lowercase() }.filter { it in TAB_IDS }.toSet()
+            val byTab = LinkedHashMap<String, DockPin>()
+            pins.forEach { pin -> tabIdFor(pin.action)?.let { byTab.putIfAbsent(it, pin) } }
+            val all = orderedTabs(pins, order).map { tab ->
+                byTab[tab] ?: DockPin(tab, tab.uppercase(), actionForTab(tab))
+            }
+            val shown = all.filterNot { tabIdFor(it.action) in cleanHidden }
+            return shown.ifEmpty { all }
+        }
+    }
+}
+
+/** Dock choices made in CONFIG: button order, hidden tabs and icon size. */
+object DockSettings {
+    const val DEFAULT_ICON_DP = 21f
+    const val MIN_ICON_DP = 16f
+    const val MAX_ICON_DP = 30f
+
+    fun cleanIcon(raw: Float): Float =
+        if (raw.isFinite()) raw.coerceIn(MIN_ICON_DP, MAX_ICON_DP) else DEFAULT_ICON_DP
+
+    fun cleanOrder(raw: List<String>): List<String> {
+        val out = ArrayList<String>()
+        raw.forEach { id ->
+            val clean = id.trim().lowercase()
+            if (clean in DockPin.TAB_IDS && clean !in out) out.add(clean)
+        }
+        return out
+    }
+
+    fun cleanHidden(raw: Set<String>): Set<String> {
+        val out = LinkedHashSet<String>()
+        raw.forEach { id ->
+            val clean = id.trim().lowercase()
+            if (clean in DockPin.TAB_IDS) out.add(clean)
+        }
+        return out
     }
 }
 

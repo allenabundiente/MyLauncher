@@ -30,6 +30,7 @@ import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.DockPin
+import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
 import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -89,6 +91,9 @@ data class LauncherUiState(
     val keyMappings: KeyMappings = KeyMappings(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
+    val dockOrder: List<String> = emptyList(),
+    val dockHidden: Set<String> = emptySet(),
+    val dockIconDp: Float = DockSettings.DEFAULT_ICON_DP,
     val artPath: String? = null,
     val artVersion: Int = 0,
     val heroArts: Map<String, String> = emptyMap(),
@@ -185,6 +190,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             keyMappings = keyMappings,
             appOverrides = appOverrides,
             dockPins = loaded.dockPins,
+            dockOrder = DockSettings.cleanOrder(readDockOrder()),
+            dockHidden = DockSettings.cleanHidden(readDockHidden()),
+            dockIconDp = DockSettings.cleanIcon(prefFloat(KEY_DOCK_ICON, DockSettings.DEFAULT_ICON_DP)),
             artPath = artPath,
             heroArts = heroArts,
             wallpaperPath = wallpaperPath,
@@ -761,6 +769,83 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---- dock layout ----
+
+    /** Tab ids in the user dock order, with hidden tabs kept in place. */
+    private fun currentDockTabs(): List<String> =
+        DockPin.orderedTabs(_uiState.value.dockPins, _uiState.value.dockOrder)
+
+    /** Moves one dock button by [delta] places. Returns true when the order changed. */
+    fun moveDockTab(tabId: String, delta: Int): Boolean {
+        val state = _uiState.value
+        val tabs = currentDockTabs().toMutableList()
+        val from = tabs.indexOf(tabId)
+        if (from < 0) return false
+        val to = (from + delta).coerceIn(0, tabs.lastIndex)
+        if (to == from) return false
+        val item = tabs.removeAt(from)
+        tabs.add(to, item)
+        prefs.edit().putString(KEY_DOCK_ORDER, tabs.joinToString(",")).apply()
+        _uiState.update { it.copy(dockOrder = tabs, message = "DOCK ORDER SAVED") }
+        return true
+    }
+
+    /** Shows or hides one dock button. At least one button always stays shown. */
+    fun setDockTabVisible(tabId: String, visible: Boolean) {
+        val state = _uiState.value
+        if (tabId !in DockPin.TAB_IDS) return
+        val next = state.dockHidden.toMutableSet()
+        if (visible) {
+            next.remove(tabId)
+        } else {
+            val shown = DockPin.arrange(state.dockPins, state.dockOrder, state.dockHidden)
+            if (shown.size <= 1) {
+                _uiState.update { it.copy(message = "KEEP ONE DOCK BUTTON") }
+                return
+            }
+            next.add(tabId)
+        }
+        val clean = DockSettings.cleanHidden(next)
+        prefs.edit().putString(KEY_DOCK_HIDDEN, clean.joinToString(",")).apply()
+        _uiState.update {
+            it.copy(
+                dockHidden = clean,
+                message = "${TabThemes.label(tabId)} DOCK BUTTON: ${if (visible) "SHOWN" else "HIDDEN"}",
+            )
+        }
+    }
+
+    fun setDockIconSize(dp: Float) {
+        val clean = DockSettings.cleanIcon(dp)
+        prefs.edit().putFloat(KEY_DOCK_ICON, clean).apply()
+        _uiState.update {
+            it.copy(dockIconDp = clean, message = "DOCK ICON SIZE: ${clean.roundToInt()} DP")
+        }
+    }
+
+    /** Restores the pack dock: pack order, all tabs shown and the default icon size. */
+    fun resetDock() {
+        prefs.edit()
+            .remove(KEY_DOCK_ORDER)
+            .remove(KEY_DOCK_HIDDEN)
+            .remove(KEY_DOCK_ICON)
+            .apply()
+        _uiState.update {
+            it.copy(
+                dockOrder = emptyList(),
+                dockHidden = emptySet(),
+                dockIconDp = DockSettings.DEFAULT_ICON_DP,
+                message = "DOCK RESET",
+            )
+        }
+    }
+
+    private fun readDockOrder(): List<String> =
+        prefs.getString(KEY_DOCK_ORDER, null)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
+    private fun readDockHidden(): Set<String> =
+        prefs.getString(KEY_DOCK_HIDDEN, null)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+
     // ---- sound ----
 
     fun setVolume(value: Float) {
@@ -967,6 +1052,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_GEO_BORDER)
                 .remove(KEY_GEO_SHADOW)
                 .remove(KEY_GEO_DOCK)
+                .remove(KEY_DOCK_ORDER)
+                .remove(KEY_DOCK_HIDDEN)
+                .remove(KEY_DOCK_ICON)
                 .remove(KEY_WALLPAPER)
                 .remove(KEY_BENTO)
                 .remove(KEY_HOME_PAGES)
@@ -1013,6 +1101,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     appOverrides = emptyMap(),
                     customThemes = emptyList(),
                     gameIntro = LynGameIntro(),
+                    dockOrder = emptyList(),
+                    dockHidden = emptySet(),
+                    dockIconDp = DockSettings.DEFAULT_ICON_DP,
                 )
             }
             publish(loaded, readDesign(loaded), message = "RESET TO DEFAULTS", status = status)
@@ -1499,6 +1590,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("shadowScale", geometry.shadowScale.toDouble())
                             .put("dockMode", geometry.dockMode),
                     )
+                    root.put(
+                        "dock",
+                        JSONObject()
+                            .put("order", JSONArray(state.dockOrder))
+                            .put("hidden", JSONArray(state.dockHidden.toList()))
+                            .put("iconDp", state.dockIconDp.toDouble()),
+                    )
                     root.put("bento", BentoLayouts.encode(BentoPages.firstPages(state.homePages)))
                     root.put("homePages", BentoPages.encode(state.homePages))
                     root.put("homeOrientation", state.homeOrientation)
@@ -1690,6 +1788,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 prefsEdit.putString(KEY_GEO_DOCK, dockMode)
             }
         }
+        val dockObj = settings.optJSONObject("dock")
+        val dockOrder = dockObj?.optJSONArray("order")?.let { arr ->
+            val list = ArrayList<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotBlank()) list.add(id)
+            }
+            DockSettings.cleanOrder(list)
+        } ?: current.dockOrder
+        val dockHidden = dockObj?.optJSONArray("hidden")?.let { arr ->
+            val set = LinkedHashSet<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotBlank()) set.add(id)
+            }
+            DockSettings.cleanHidden(set)
+        } ?: current.dockHidden
+        val dockIconDp = dockObj?.optDouble("iconDp", Double.NaN)?.takeIf { it.isFinite() }
+            ?.let { DockSettings.cleanIcon(it.toFloat()) } ?: current.dockIconDp
+        prefsEdit.putString(KEY_DOCK_ORDER, dockOrder.joinToString(","))
+        prefsEdit.putString(KEY_DOCK_HIDDEN, dockHidden.joinToString(","))
+        prefsEdit.putFloat(KEY_DOCK_ICON, dockIconDp)
         val legacyBentoObj = settings.optJSONObject("bento")
         val legacyBento = if (legacyBentoObj != null) BentoLayouts.decode(legacyBentoObj) else emptyMap()
         val pagesObj = settings.optJSONObject("homePages")
@@ -1797,6 +1917,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 artVersion = it.artVersion + 1,
                 appOverrides = appOverrides,
                 gameIntro = gameIntro,
+                dockOrder = dockOrder,
+                dockHidden = dockHidden,
+                dockIconDp = dockIconDp,
             )
         }
     }
@@ -1929,6 +2052,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_GEO_BORDER)
             .remove(KEY_GEO_SHADOW)
             .remove(KEY_GEO_DOCK)
+            .remove(KEY_DOCK_ORDER)
+            .remove(KEY_DOCK_HIDDEN)
+            .remove(KEY_DOCK_ICON)
             .remove(KEY_EFFECT_FORCE)
             .apply()
     }
@@ -1950,6 +2076,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 customThemes = customThemes,
                 folders = loaded.folders,
                 dockPins = loaded.dockPins,
+                dockOrder = DockSettings.cleanOrder(it.dockOrder),
+                dockHidden = DockSettings.cleanHidden(it.dockHidden),
+                dockIconDp = DockSettings.cleanIcon(it.dockIconDp),
                 packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
                 packFiles = status,
                 message = message,
@@ -2013,6 +2142,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_GEO_BORDER = "geo_border_width"
         const val KEY_GEO_SHADOW = "geo_shadow_scale"
         const val KEY_GEO_DOCK = "geo_dock_mode"
+        const val KEY_DOCK_ORDER = "dock_order"
+        const val KEY_DOCK_HIDDEN = "dock_hidden"
+        const val KEY_DOCK_ICON = "dock_icon_dp"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

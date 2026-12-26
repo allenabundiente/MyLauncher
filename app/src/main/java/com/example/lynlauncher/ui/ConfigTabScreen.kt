@@ -98,6 +98,8 @@ import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.DockPin
+import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
 import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
@@ -343,7 +345,10 @@ fun ConfigTabScreen(
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(12.dp))
+
+                DockEditor(state = state, viewModel = viewModel)
+                Spacer(Modifier.height(12.dp))
 
                 ConfigSlider(
                     label = "CARD RADIUS",
@@ -1486,6 +1491,89 @@ private fun CleanToggle(
         }
         LynToggleSwitch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+// ---- dock editor ----
+
+@Composable
+private fun DockEditor(
+    state: LauncherUiState,
+    viewModel: LauncherViewModel,
+) {
+    val palette = LocalLynPalette.current
+    val tabs = remember(state.dockPins, state.dockOrder) {
+        DockPin.orderedTabs(state.dockPins, state.dockOrder)
+    }
+    FieldLabel("DOCK BUTTONS")
+    Text(
+        text = "CHOOSE WHICH TAB BUTTONS THE DOCK SHOWS, THEIR ORDER AND THE ICON SIZE. " +
+            "HIDDEN TABS STAY REACHABLE WITH THE SHOULDER KEYS, BACK AND SETTINGS. " +
+            "AT LEAST ONE BUTTON STAYS SHOWN.",
+        color = palette.surfaceSecondary,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    Spacer(Modifier.height(8.dp))
+    tabs.forEachIndexed { index, tabId ->
+        val hidden = tabId in state.dockHidden
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = TabThemes.label(tabId),
+                    color = if (hidden) palette.surfaceSecondary else palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp,
+                )
+                Text(
+                    text = if (hidden) "HIDDEN" else "SHOWN",
+                    color = palette.surfaceSecondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            PillButton(
+                label = "UP",
+                bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                fg = palette.textOnDark,
+                enabled = index > 0,
+            ) { viewModel.moveDockTab(tabId, -1) }
+            PillButton(
+                label = "DOWN",
+                bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                fg = palette.textOnDark,
+                enabled = index < tabs.lastIndex,
+            ) { viewModel.moveDockTab(tabId, 1) }
+            PillButton(
+                label = if (hidden) "SHOW" else "HIDE",
+                bg = if (hidden) palette.surfaceSecondary.copy(alpha = 0.25f) else palette.accentCoral,
+                fg = if (hidden) palette.textOnDark else palette.bg,
+            ) { viewModel.setDockTabVisible(tabId, hidden) }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    ConfigSlider(
+        label = "DOCK ICON SIZE",
+        value = state.dockIconDp,
+        range = DockSettings.MIN_ICON_DP..DockSettings.MAX_ICON_DP,
+        format = { "${it.roundToInt()} DP" },
+        onCommit = viewModel::setDockIconSize,
+    )
+    Spacer(Modifier.height(8.dp))
+    PillButton(
+        label = "RESET DOCK",
+        bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+        fg = palette.textOnDark,
+        onClick = viewModel::resetDock,
+    )
 }
 
 // ---- palette editor ----

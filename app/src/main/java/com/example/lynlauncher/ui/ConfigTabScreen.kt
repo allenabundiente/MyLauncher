@@ -99,6 +99,7 @@ import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.EffectPresets
+import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GameIntroColors
 import com.example.lynlauncher.plugin.GameIntroEffects
@@ -929,6 +930,21 @@ fun ConfigTabScreen(
                     checked = state.design.hideAppNames,
                     onChange = viewModel::setHideAppNames,
                 )
+                Spacer(Modifier.height(10.dp))
+                ConfigSlider(
+                    label = "TEXT SCALE",
+                    value = state.design.textScale,
+                    range = 0.85f..1.2f,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = viewModel::setTextScale,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "SCALES ALL TEXT IN THE LAUNCHER. CARDS AND ICONS KEEP THEIR SIZE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
             }
             }
 
@@ -940,6 +956,33 @@ fun ConfigTabScreen(
             ) {
 
             ControllerPromptsSection(state = state, viewModel = viewModel)
+            }
+
+            ConfigSection(
+                id = "focus_ring",
+                title = "FOCUS RING",
+                subtitle = "Color and width of the outline around the focused item.",
+                activeId = activeSectionId,
+            ) {
+            ConfigCard {
+                FieldLabel("COLOR")
+                ChipRow {
+                    FocusRingColors.ALL.forEach { colorId ->
+                        PillChip(
+                            label = FocusRingColors.label(colorId),
+                            selected = FocusRingColors.clean(state.design.focusRingColor) == colorId,
+                        ) { viewModel.setFocusRingColor(colorId) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                ConfigSlider(
+                    label = "WIDTH",
+                    value = state.design.focusRingWidthDp,
+                    range = 1.5f..5f,
+                    format = { "${(it * 10).roundToInt() / 10f} DP" },
+                    onCommit = viewModel::setFocusRingWidth,
+                )
+            }
             }
 
             ConfigSection(
@@ -2628,8 +2671,9 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "glass_icons" to "GLASS ICONS layer color per app override mono foreground",
     "wallpaper" to "WALLPAPER style strength pick image",
     "app_index" to "APP INDEX apps layout grid waterfall carousel show icons",
-    "cleaner" to "CLEANER SCREEN hide titles subtitles controller help bar status labels app names",
+    "cleaner" to "CLEANER SCREEN hide titles subtitles controller help bar status labels app names text scale font size",
     "prompts" to "CONTROLLER PROMPTS family style live state preview hints gamepad",
+    "focus_ring" to "FOCUS RING focus outline controller border width color",
     "artifact" to "ARTIFACT IMAGE default hero image remove art",
     "media_wave" to "MEDIA WAVE sound background animation style color speed height album",
     "sound" to "SOUND // FEEDBACK tap volume haptics vibrate",
@@ -2665,6 +2709,7 @@ private val ConfigSidebarLabels = mapOf(
     "app_index" to "App index",
     "cleaner" to "Cleaner screen",
     "prompts" to "Controller prompts",
+    "focus_ring" to "Focus ring",
     "artifact" to "Artifact image",
     "media_wave" to "Media wave",
     "sound" to "Sound & feedback",

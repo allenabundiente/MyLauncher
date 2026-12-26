@@ -9,12 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.example.lynlauncher.plugin.CardOverride
 import com.example.lynlauncher.plugin.LynClean
 import com.example.lynlauncher.plugin.LynDesign
 import com.example.lynlauncher.plugin.LynEffects
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
+import com.example.lynlauncher.plugin.ValueClamp
 
 val LocalLynPalette = staticCompositionLocalOf { LynPalette() }
 val LocalLynGeometry = staticCompositionLocalOf { LynGeometry() }
@@ -69,7 +72,14 @@ fun LynTheme(
             hideAppNames = design.hideAppNames,
         )
     }
+    // TEXT SCALE in CONFIG scales all sp text. Layout sizes in dp do not change.
+    val density = LocalDensity.current
+    val textScale = ValueClamp.textScale(design.textScale)
+    val scaledDensity = remember(density, textScale) {
+        Density(density.density, density.fontScale * textScale)
+    }
     CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
         LocalLynPalette provides palette,
         LocalLynGeometry provides geometry,
         LocalLynCardOverrides provides cardOverrides,

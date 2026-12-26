@@ -80,6 +80,21 @@ object IconShapes {
     fun clean(raw: String): String = raw.lowercase().takeIf { it in ALL } ?: ROUND
 }
 
+/** Color choices for the focus ring around the focused control. */
+object FocusRingColors {
+    const val AMBER = "amber"
+    const val CORAL = "coral"
+    const val ROSE = "rose"
+    const val WHITE = "white"
+
+    val ALL: List<String> = listOf(AMBER, CORAL, ROSE, WHITE)
+
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: AMBER
+
+    fun label(id: String): String = clean(id).uppercase()
+}
+
 /** Optional glass icon tile: which adaptive layer goes on the frosted tile. */
 object GlassIconLayers {
     const val MONO = "mono"
@@ -241,6 +256,12 @@ data class LynDesign(
     val hideControllerHelp: Boolean = false,
     val hideStatusLabels: Boolean = false,
     val hideAppNames: Boolean = false,
+    /** Text scale multiplier for all text: 0.85 to 1.2. */
+    val textScale: Float = 1f,
+    /** Color of the focus ring around the focused control. See [FocusRingColors]. */
+    val focusRingColor: String = FocusRingColors.AMBER,
+    /** Width of the focus ring in dp: 1.5 to 5. */
+    val focusRingWidthDp: Float = 3f,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */
@@ -371,6 +392,8 @@ object ValueClamp {
     fun shadowScale(raw: Float): Float = raw.coerceIn(0f, 2f)
     fun wallpaperStrength(raw: Float): Float = raw.coerceIn(0.15f, 1f)
     fun wallpaperStyle(raw: String): String = WallpaperStyles.clean(raw)
+    fun textScale(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(0.85f, 1.2f) else 1f
+    fun focusRingWidth(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(1.5f, 5f) else 3f
     fun introSpeed(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(0.5f, 2f) else 1f
     fun introAngle(raw: Float): Float {
         if (!raw.isFinite()) return 0f

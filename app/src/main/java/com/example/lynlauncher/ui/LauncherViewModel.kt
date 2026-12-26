@@ -31,6 +31,7 @@ import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.EffectPresets
+import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GameIntroColors
 import com.example.lynlauncher.plugin.GameIntroEffects
@@ -608,6 +609,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHideAppNames(hide: Boolean) =
         setCleanFlag(KEY_CLEAN_APP_NAMES, hide, "APP NAMES") { it.copy(hideAppNames = hide) }
 
+    fun setTextScale(value: Float) {
+        val clean = ValueClamp.textScale(value)
+        prefs.edit().putFloat(KEY_TEXT_SCALE, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(textScale = clean),
+            message = "TEXT SCALE: ${(clean * 100).roundToInt()}%",
+        )
+    }
+
+    fun setFocusRingColor(id: String) {
+        val clean = FocusRingColors.clean(id)
+        prefs.edit().putString(KEY_FOCUS_COLOR, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(focusRingColor = clean),
+            message = "FOCUS RING COLOR: ${FocusRingColors.label(clean)}",
+        )
+    }
+
+    fun setFocusRingWidth(value: Float) {
+        val clean = ValueClamp.focusRingWidth(value)
+        prefs.edit().putFloat(KEY_FOCUS_WIDTH, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(focusRingWidthDp = clean),
+            message = "FOCUS RING WIDTH: ${(clean * 10).roundToInt() / 10f} DP",
+        )
+    }
+
     fun setCardRadius(value: Float) {
         val clean = ValueClamp.cardRadius(value)
         prefs.edit().putFloat(KEY_GEO_RADIUS, clean).apply()
@@ -874,6 +905,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_CLEAN_HELP)
                 .remove(KEY_CLEAN_STATUS)
                 .remove(KEY_CLEAN_APP_NAMES)
+                .remove(KEY_TEXT_SCALE)
+                .remove(KEY_FOCUS_COLOR)
+                .remove(KEY_FOCUS_WIDTH)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -1392,7 +1426,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("hideSubtitles", design.hideSubtitles)
                             .put("hideControllerHelp", design.hideControllerHelp)
                             .put("hideStatusLabels", design.hideStatusLabels)
-                            .put("hideAppNames", design.hideAppNames),
+                            .put("hideAppNames", design.hideAppNames)
+                            .put("textScale", design.textScale.toDouble())
+                            .put("focusRingColor", design.focusRingColor)
+                            .put("focusRingWidthDp", design.focusRingWidthDp.toDouble()),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -1539,6 +1576,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hideControllerHelp = designObj?.optBoolean("hideControllerHelp", current.design.hideControllerHelp) ?: current.design.hideControllerHelp,
             hideStatusLabels = designObj?.optBoolean("hideStatusLabels", current.design.hideStatusLabels) ?: current.design.hideStatusLabels,
             hideAppNames = designObj?.optBoolean("hideAppNames", current.design.hideAppNames) ?: current.design.hideAppNames,
+            textScale = designObj?.optDouble("textScale", Double.NaN)?.takeIf { it.isFinite() }
+                ?.let { ValueClamp.textScale(it.toFloat()) } ?: current.design.textScale,
+            focusRingColor = designObj?.optString("focusRingColor")?.let { FocusRingColors.clean(it) }
+                ?: current.design.focusRingColor,
+            focusRingWidthDp = designObj?.optDouble("focusRingWidthDp", Double.NaN)?.takeIf { it.isFinite() }
+                ?.let { ValueClamp.focusRingWidth(it.toFloat()) } ?: current.design.focusRingWidthDp,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -1563,6 +1606,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putBoolean(KEY_CLEAN_HELP, design.hideControllerHelp)
         prefsEdit.putBoolean(KEY_CLEAN_STATUS, design.hideStatusLabels)
         prefsEdit.putBoolean(KEY_CLEAN_APP_NAMES, design.hideAppNames)
+        prefsEdit.putFloat(KEY_TEXT_SCALE, design.textScale)
+        prefsEdit.putString(KEY_FOCUS_COLOR, design.focusRingColor)
+        prefsEdit.putFloat(KEY_FOCUS_WIDTH, design.focusRingWidthDp)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -1737,6 +1783,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hideControllerHelp = prefs.getBoolean(KEY_CLEAN_HELP, false),
             hideStatusLabels = prefs.getBoolean(KEY_CLEAN_STATUS, false),
             hideAppNames = prefs.getBoolean(KEY_CLEAN_APP_NAMES, false),
+            textScale = ValueClamp.textScale(prefFloat(KEY_TEXT_SCALE, defaults.textScale)),
+            focusRingColor = FocusRingColors.clean(prefs.getString(KEY_FOCUS_COLOR, null) ?: defaults.focusRingColor),
+            focusRingWidthDp = ValueClamp.focusRingWidth(prefFloat(KEY_FOCUS_WIDTH, defaults.focusRingWidthDp)),
         )
     }
 
@@ -1804,6 +1853,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_CLEAN_HELP)
             .remove(KEY_CLEAN_STATUS)
             .remove(KEY_CLEAN_APP_NAMES)
+            .remove(KEY_TEXT_SCALE)
+            .remove(KEY_FOCUS_COLOR)
+            .remove(KEY_FOCUS_WIDTH)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -1883,6 +1935,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_CLEAN_HELP = "clean_hide_controller_help"
         const val KEY_CLEAN_STATUS = "clean_hide_status_labels"
         const val KEY_CLEAN_APP_NAMES = "clean_hide_app_names"
+        const val KEY_TEXT_SCALE = "design_text_scale"
+        const val KEY_FOCUS_COLOR = "design_focus_ring_color"
+        const val KEY_FOCUS_WIDTH = "design_focus_ring_width"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

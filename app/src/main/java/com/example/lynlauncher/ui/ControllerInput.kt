@@ -33,7 +33,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.KeyMappings
+import com.example.lynlauncher.plugin.ValueClamp
+import com.example.lynlauncher.theme.LocalLynDesign
 import com.example.lynlauncher.theme.LocalLynPalette
 
 /** Saved key mappings for the whole launcher. */
@@ -218,6 +221,14 @@ internal fun restoreFocusToOpener(opener: FocusRequester?) {
 @Composable
 fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
     val palette = LocalLynPalette.current
+    val design = LocalLynDesign.current
+    val ringColor = when (FocusRingColors.clean(design.focusRingColor)) {
+        FocusRingColors.CORAL -> palette.accentCoral
+        FocusRingColors.ROSE -> palette.accentRose
+        FocusRingColors.WHITE -> palette.textOnDark
+        else -> palette.accentAmber
+    }
+    val ringWidth = ValueClamp.focusRingWidth(design.focusRingWidthDp).dp
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val bringIntoView = remember { BringIntoViewRequester() }
@@ -231,7 +242,7 @@ fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
             if (state.isFocused) FocusMemory.record(focusRequester)
         }
         .bringIntoViewRequester(bringIntoView)
-        .border(3.dp, if (focused) palette.accentAmber else Color.Transparent, shape)
+        .border(ringWidth, if (focused) ringColor else Color.Transparent, shape)
 }
 
 /**

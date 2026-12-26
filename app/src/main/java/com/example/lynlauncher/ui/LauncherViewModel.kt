@@ -36,6 +36,7 @@ import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GameIntroColors
 import com.example.lynlauncher.plugin.GameIntroEffects
+import com.example.lynlauncher.plugin.GameRules
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
@@ -728,6 +729,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(geometry = it.geometry.copy(mainCardBlur = clean)) }
     }
 
+    // ---- GAME rules ----
+
+    fun setGameDeck(id: String) {
+        val clean = GameRules.cleanDeck(id)
+        prefs.edit().putString(KEY_GAME_DECK, clean).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(gameDeck = clean),
+            message = "GAME DECK START: ${GameRules.label(clean)}",
+        )
+    }
+
+    fun setGameFavoritesFirst(on: Boolean) {
+        prefs.edit().putBoolean(KEY_GAME_FAV_FIRST, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(gameFavoritesFirst = on),
+            message = if (on) "GAME FAVORITES FIRST: ON" else "GAME FAVORITES FIRST: OFF",
+        )
+    }
+
+    fun setGameShowAdd(on: Boolean) {
+        prefs.edit().putBoolean(KEY_GAME_SHOW_ADD, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(gameShowAdd = on),
+            message = if (on) "ADD MORE GAMES TILE: ON" else "ADD MORE GAMES TILE: OFF",
+        )
+    }
+
     /** Shows or hides the large glass window card around each screen. */
     fun setBackgroundCard(on: Boolean) {
         prefs.edit().putBoolean(KEY_WINDOW_CARD, on).apply()
@@ -1044,6 +1075,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_FOCUS_WIDTH)
                 .remove(KEY_TAB_THEMES)
                 .remove(KEY_WINDOW_CARD)
+                .remove(KEY_GAME_DECK)
+                .remove(KEY_GAME_FAV_FIRST)
+                .remove(KEY_GAME_SHOW_ADD)
                 .remove(KEY_GEO_RADIUS)
                 .remove(KEY_GEO_GAP)
                 .remove(KEY_GEO_GLASS)
@@ -1573,7 +1607,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("focusRingColor", design.focusRingColor)
                             .put("focusRingWidthDp", design.focusRingWidthDp.toDouble())
                             .put("tabThemes", TabThemes.encodeObject(design.tabThemes))
-                            .put("backgroundCard", design.backgroundCard),
+                            .put("backgroundCard", design.backgroundCard)
+                            .put("gameDeck", design.gameDeck)
+                            .put("gameFavoritesFirst", design.gameFavoritesFirst)
+                            .put("gameShowAdd", design.gameShowAdd),
                     )
                     val geometry = state.geometry
                     root.put(
@@ -1737,6 +1774,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?: current.design.tabThemes,
             backgroundCard = designObj?.optBoolean("backgroundCard", current.design.backgroundCard)
                 ?: current.design.backgroundCard,
+            gameDeck = designObj?.optString("gameDeck")?.let { GameRules.cleanDeck(it) }
+                ?: current.design.gameDeck,
+            gameFavoritesFirst = designObj?.optBoolean("gameFavoritesFirst", current.design.gameFavoritesFirst)
+                ?: current.design.gameFavoritesFirst,
+            gameShowAdd = designObj?.optBoolean("gameShowAdd", current.design.gameShowAdd)
+                ?: current.design.gameShowAdd,
         )
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
@@ -1766,6 +1809,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putFloat(KEY_FOCUS_WIDTH, design.focusRingWidthDp)
         prefsEdit.putString(KEY_TAB_THEMES, TabThemes.encodePrefs(design.tabThemes))
         prefsEdit.putBoolean(KEY_WINDOW_CARD, design.backgroundCard)
+        prefsEdit.putString(KEY_GAME_DECK, design.gameDeck)
+        prefsEdit.putBoolean(KEY_GAME_FAV_FIRST, design.gameFavoritesFirst)
+        prefsEdit.putBoolean(KEY_GAME_SHOW_ADD, design.gameShowAdd)
 
         val geoObj = settings.optJSONObject("geometry")
         if (geoObj != null) {
@@ -1970,6 +2016,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             focusRingWidthDp = ValueClamp.focusRingWidth(prefFloat(KEY_FOCUS_WIDTH, defaults.focusRingWidthDp)),
             tabThemes = TabThemes.decodePrefs(prefs.getString(KEY_TAB_THEMES, null), customThemes),
             backgroundCard = prefs.getBoolean(KEY_WINDOW_CARD, true),
+            gameDeck = GameRules.cleanDeck(prefs.getString(KEY_GAME_DECK, null)),
+            gameFavoritesFirst = prefs.getBoolean(KEY_GAME_FAV_FIRST, false),
+            gameShowAdd = prefs.getBoolean(KEY_GAME_SHOW_ADD, true),
         )
     }
 
@@ -2042,6 +2091,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_FOCUS_WIDTH)
             .remove(KEY_TAB_THEMES)
             .remove(KEY_WINDOW_CARD)
+            .remove(KEY_GAME_DECK)
+            .remove(KEY_GAME_FAV_FIRST)
+            .remove(KEY_GAME_SHOW_ADD)
             .remove(KEY_GEO_RADIUS)
             .remove(KEY_GEO_GAP)
             .remove(KEY_GEO_GLASS)
@@ -2132,6 +2184,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_FOCUS_WIDTH = "design_focus_ring_width"
         const val KEY_TAB_THEMES = "design_tab_themes"
         const val KEY_WINDOW_CARD = "design_background_card"
+        const val KEY_GAME_DECK = "game_deck_start"
+        const val KEY_GAME_FAV_FIRST = "game_favorites_first"
+        const val KEY_GAME_SHOW_ADD = "game_show_add_tile"
         const val KEY_GEO_RADIUS = "geo_card_radius"
         const val KEY_GEO_GAP = "geo_grid_gap"
         const val KEY_GEO_GLASS = "geo_glass_opacity"

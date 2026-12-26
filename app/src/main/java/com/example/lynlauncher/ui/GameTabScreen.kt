@@ -84,6 +84,7 @@ import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.GameRules
 import com.example.lynlauncher.plugin.KeyMappings
 import com.example.lynlauncher.plugin.LynGameIntro
 import com.example.lynlauncher.theme.LocalLynClean
@@ -112,6 +113,9 @@ fun GameTabScreen(
     apps: List<AppEntry>,
     intro: LynGameIntro = LynGameIntro(),
     keyMappings: KeyMappings = KeyMappings.DEFAULT,
+    deck: String = GameRules.DECK_GAMES,
+    favoritesFirst: Boolean = false,
+    showAddTile: Boolean = true,
     onSearch: () -> Unit = {},
     onLaunchApp: (AppEntry) -> Unit,
     onBack: () -> Unit,
@@ -134,9 +138,19 @@ fun GameTabScreen(
     // The intro plays each time GAME mode opens. Any key or tap skips it.
     var showIntro by remember { mutableStateOf(intro.enabled) }
     BackHandler(enabled = showIntro) { showIntro = false }
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    val listed = remember(apps, showAll) { if (showAll) apps else apps.filter { it.isGame } }
-    val showAddCard = !showAll
+    // GAME rules pick the start view. The header chips still switch the view for this visit.
+    var mode by rememberSaveable { mutableStateOf(GameRules.cleanDeck(deck)) }
+    LaunchedEffect(deck) { mode = GameRules.cleanDeck(deck) }
+    val showAll = mode == GameRules.DECK_ALL
+    val listed = remember(apps, mode, favoritesFirst) {
+        val base = when (mode) {
+            GameRules.DECK_FAVORITES -> apps.filter { it.favorite }
+            GameRules.DECK_ALL -> apps
+            else -> apps.filter { it.isGame }
+        }
+        if (favoritesFirst) base.sortedByDescending { it.favorite } else base
+    }
+    val showAddCard = !showAll && showAddTile
     val deckCount = listed.size + if (showAddCard) 1 else 0
     var addDialog by remember { mutableStateOf(false) }
     var lastInput by remember { mutableStateOf("WAITING FOR INPUT") }
@@ -198,7 +212,7 @@ fun GameTabScreen(
     }
     val safeIndex = centeredIndex.coerceIn(0, (deckCount - 1).coerceAtLeast(0))
 
-    LaunchedEffect(showAll) {
+    LaunchedEffect(mode) {
         runCatching { listState.scrollToItem(0) }
     }
     LaunchedEffect(deckCount) {
@@ -384,7 +398,11 @@ fun GameTabScreen(
                             }
                             if (!clean.hideSubtitles) {
                                 Text(
-                                    text = if (showAll) "ALL APPS" else "GAME MODE · ${listed.size.toString().padStart(2, '0')} GAMES",
+                                    text = when (mode) {
+                                        GameRules.DECK_ALL -> "ALL APPS · ${listed.size.toString().padStart(2, '0')}"
+                                        GameRules.DECK_FAVORITES -> "FAVORITES · ${listed.size.toString().padStart(2, '0')}"
+                                        else -> "GAME MODE · ${listed.size.toString().padStart(2, '0')} GAMES"
+                                    },
                                     color = palette.accentAmber,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -421,8 +439,9 @@ fun GameTabScreen(
                                 )
                             }
                         }
-                        ModeChip("GAMES", selected = !showAll) { showAll = false }
-                        ModeChip("ALL", selected = showAll) { showAll = true }
+                        ModeChip("GAMES", selected = mode == GameRules.DECK_GAMES) { mode = GameRules.DECK_GAMES }
+                        ModeChip("FAV", selected = mode == GameRules.DECK_FAVORITES) { mode = GameRules.DECK_FAVORITES }
+                        ModeChip("ALL", selected = showAll) { mode = GameRules.DECK_ALL }
                     }
                 }
             }
@@ -444,7 +463,11 @@ fun GameTabScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (!showAll) "PICK ALL TO SHOW EVERY APP" else "INSTALL APPS TO ADD GAMES",
+                            text = when (mode) {
+                                GameRules.DECK_FAVORITES -> "MARK A GAME AS FAVORITE TO SHOW IT HERE"
+                                GameRules.DECK_ALL -> "INSTALL APPS TO ADD GAMES"
+                                else -> "PICK ALL TO SHOW EVERY APP"
+                            },
                             color = palette.accentAmber,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,

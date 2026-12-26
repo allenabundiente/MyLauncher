@@ -105,6 +105,7 @@ import com.example.lynlauncher.plugin.FocusRingColors
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GameIntroColors
 import com.example.lynlauncher.plugin.GameIntroEffects
+import com.example.lynlauncher.plugin.GameRules
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
@@ -663,6 +664,48 @@ fun ConfigTabScreen(
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
+                )
+            }
+            }
+
+            ConfigSection(
+                id = "game_rules",
+                title = "GAME RULES",
+                subtitle = "Deck start view, favorite order and add tile.",
+                activeId = activeSectionId,
+            ) {
+
+            ConfigCard {
+                FieldLabel("DECK START VIEW")
+                ChipRow {
+                    GameRules.DECKS.forEach { id ->
+                        PillChip(
+                            label = GameRules.label(id),
+                            selected = state.design.gameDeck == id,
+                        ) { viewModel.setGameDeck(id) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "GAMES SHOWS APPS ANDROID MARKS AS GAMES PLUS YOUR MANUAL GAMES. " +
+                        "FAVORITES SHOWS ONLY STARRED GAMES. ALL APPS SHOWS EVERY APP. " +
+                        "THE CHIPS ON THE GAME TAB STILL SWITCH THE VIEW FOR ONE VISIT.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                CleanToggle(
+                    title = "FAVORITES FIRST",
+                    description = "Keeps starred games at the start of the GAME deck.",
+                    checked = state.design.gameFavoritesFirst,
+                    onChange = viewModel::setGameFavoritesFirst,
+                )
+                CleanToggle(
+                    title = "ADD MORE GAMES TILE",
+                    description = "Shows the last tile that adds apps hidden from the deck. Off hides it.",
+                    checked = state.design.gameShowAdd,
+                    onChange = viewModel::setGameShowAdd,
                 )
             }
             }
@@ -2924,6 +2967,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
     "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",
     "game_intro" to "GAME INTRO startup animation effect color speed angle custom video",
+    "game_rules" to "GAME RULES deck start view games favorites all apps favorites first add more games tile y star",
     "glass_icons" to "GLASS ICONS layer color per app override mono foreground",
     "wallpaper" to "WALLPAPER style strength pick image",
     "app_index" to "APP INDEX apps layout grid waterfall carousel show icons",
@@ -2960,6 +3004,7 @@ private val ConfigSidebarLabels = mapOf(
     "home_pages" to "Home pages",
     "key_mapping" to "Key mapping",
     "game_intro" to "Game intro",
+    "game_rules" to "Game rules",
     "glass_icons" to "Glass icons",
     "wallpaper" to "Wallpaper",
     "app_index" to "App index",

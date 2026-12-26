@@ -215,6 +215,24 @@ data class LynGameIntro(
     val videoPath: String? = null,
 )
 
+/** GAME tab rules: default deck view, favorite order and the add tile. */
+object GameRules {
+    const val DECK_GAMES = "games"
+    const val DECK_FAVORITES = "favorites"
+    const val DECK_ALL = "all"
+
+    val DECKS: List<String> = listOf(DECK_GAMES, DECK_FAVORITES, DECK_ALL)
+
+    fun cleanDeck(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in DECKS } ?: DECK_GAMES
+
+    fun label(id: String): String = when (cleanDeck(id)) {
+        DECK_FAVORITES -> "FAVORITES"
+        DECK_ALL -> "ALL APPS"
+        else -> "GAMES"
+    }
+}
+
 /** Cleaner screen toggles. Errors and permission messages are never hidden. */
 @Immutable
 data class LynClean(
@@ -266,6 +284,12 @@ data class LynDesign(
     val tabThemes: Map<String, String> = emptyMap(),
     /** Shows the large glass window card around each screen. Off shows the wallpaper directly. */
     val backgroundCard: Boolean = true,
+    /** Start view of the GAME deck. See [GameRules]. */
+    val gameDeck: String = GameRules.DECK_GAMES,
+    /** Puts favorite games first in the GAME deck. */
+    val gameFavoritesFirst: Boolean = false,
+    /** Shows the ADD MORE GAMES tile at the end of the GAME deck. */
+    val gameShowAdd: Boolean = true,
 )
 
 /** Built-in palette presets. PACK keeps the colors from launcher_theme.json. */

@@ -1568,30 +1568,36 @@ private fun FolderDialogTile(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(iconShape)
-                .background(palette.surfacePrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = app.label,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(iconShape),
-                )
-            } else {
-                Text(
-                    text = app.label.take(1).uppercase(),
-                    color = palette.textOnLight,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                )
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(iconShape)
+                    .background(palette.surfacePrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = app.label,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(iconShape),
+                    )
+                } else {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        color = palette.textOnLight,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                    )
+                }
             }
+            AppNotificationDot(
+                packageName = app.packageName,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
         if (!clean.hideAppNames) {
             Spacer(Modifier.height(5.dp))

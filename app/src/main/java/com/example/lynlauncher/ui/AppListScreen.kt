@@ -1113,31 +1113,37 @@ private fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(iconShape)
-                .background(palette.surfacePrimary),
-            contentAlignment = Alignment.Center,
-        ) {
-            val bitmap = icon
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = app.label,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(iconShape),
-                )
-            } else {
-                Text(
-                    text = app.label.take(1).uppercase(),
-                    color = palette.textOnLight,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                )
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(iconShape)
+                    .background(palette.surfacePrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bitmap = icon
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = app.label,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(iconShape),
+                    )
+                } else {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        color = palette.textOnLight,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                    )
+                }
             }
+            AppNotificationDot(
+                packageName = app.packageName,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
         if (!clean.hideAppNames) {
             Spacer(Modifier.height(8.dp))

@@ -16,11 +16,23 @@ class LynNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         runCatching {
             activeNotifications?.forEach { sbn -> cacheIcon(sbn) }
+            NotificationDots.sync(activeNotifications, applicationContext.packageName)
         }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        NotificationDots.clear()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn?.let { cacheIcon(it) }
+        NotificationDots.onPosted(sbn, applicationContext.packageName)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        super.onNotificationRemoved(sbn)
+        NotificationDots.onRemoved(sbn)
     }
 
     private fun cacheIcon(sbn: StatusBarNotification) {

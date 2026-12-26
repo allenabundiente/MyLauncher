@@ -1369,30 +1369,36 @@ fun BentoAppCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(iconSize)
-                        .clip(iconShape)
-                        .background(palette.surfacePrimary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (icon != null) {
-                        Image(
-                            bitmap = icon,
-                            contentDescription = app.label,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(iconShape),
-                        )
-                    } else {
-                        Text(
-                            text = app.label.take(1).uppercase(),
-                            color = palette.textOnLight,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (iconSize.value * 0.4f).sp,
-                        )
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(iconSize)
+                            .clip(iconShape)
+                            .background(palette.surfacePrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (icon != null) {
+                            Image(
+                                bitmap = icon,
+                                contentDescription = app.label,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(iconShape),
+                            )
+                        } else {
+                            Text(
+                                text = app.label.take(1).uppercase(),
+                                color = palette.textOnLight,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (iconSize.value * 0.4f).sp,
+                            )
+                        }
                     }
+                    AppNotificationDot(
+                        packageName = app.packageName,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
                 }
                 if (showLabel && !clean.hideAppNames) {
                     Spacer(Modifier.height(6.dp))

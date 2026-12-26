@@ -9,6 +9,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -188,8 +190,27 @@ fun Modifier.navSlider(
         }
 }
 
+/** Remembers the last focused control so a dialog can put focus back on it when it closes. */
+@Stable
+internal object FocusMemory {
+    private var last: FocusRequester? = null
+
+    fun record(requester: FocusRequester) {
+        last = requester
+    }
+
+    fun opener(): FocusRequester? = last
+}
+
+/** Puts focus back on the control that opened a dialog, after the dialog window is gone. */
+internal fun restoreFocusToOpener(opener: FocusRequester?) {
+    if (opener == null) return
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    handler.postDelayed({ runCatching { opener.requestFocus() } }, 100L)
+}
+
 /**
- * Visible focus highlight for controller and keyboard focus.
+ * Visible focus ring for controller and keyboard focus.
  * The chain shape stays the same when focus changes, so the focus target never resets.
  * A focused item scrolls into view inside a scrollable section or dialog.
  */
@@ -197,15 +218,20 @@ fun Modifier.navSlider(
 @Composable
 fun Modifier.navFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
     val palette = LocalLynPalette.current
+    val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(focused) {
         if (focused) runCatching { bringIntoView.bringIntoView() }
     }
     return this
-        .onFocusChanged { focused = it.isFocused || it.hasFocus }
+        .focusRequester(focusRequester)
+        .onFocusChanged { state ->
+            focused = state.isFocused || state.hasFocus
+            if (state.isFocused) FocusMemory.record(focusRequester)
+        }
         .bringIntoViewRequester(bringIntoView)
-        .border(2.dp, if (focused) palette.accentAmber else Color.Transparent, shape)
+        .border(3.dp, if (focused) palette.accentAmber else Color.Transparent, shape)
 }
 
 /**
@@ -219,12 +245,19 @@ fun Modifier.controllerDialog(onBack: () -> Unit): Modifier {
     val focusManager = LocalFocusManager.current
     val view = LocalView.current
     var selfFocused by remember { mutableStateOf(false) }
+    val opener = remember { FocusMemory.opener() }
     LaunchedEffect(Unit) {
+        withFrameNanos { }
         runCatching {
             focusRequester.requestFocus()
             // Start on the first button, not on the dialog frame.
-            focusManager.moveFocus(FocusDirection.Next)
+            if (!focusManager.moveFocus(FocusDirection.Next)) {
+                focusManager.moveFocus(FocusDirection.Next)
+            }
         }
+    }
+    DisposableEffect(Unit) {
+        onDispose { restoreFocusToOpener(opener) }
     }
     return this
         .focusRequester(focusRequester)

@@ -426,6 +426,7 @@ private fun LookSlider(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .navFocus(RoundedCornerShape(12.dp))
                 .navSlider(value.coerceIn(range.start, range.endInclusive), range, onChange)
                 .semantics { contentDescription = label },
         )

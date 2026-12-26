@@ -844,7 +844,7 @@ fun ConfigTabScreen(
                         .fillMaxWidth()
                         .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { viewModel.setAppIndexShowIcons(!state.design.appIndexShowIcons) }
+                        .navClickable(onClickLabel = "Show app icons") { viewModel.setAppIndexShowIcons(!state.design.appIndexShowIcons) }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -998,7 +998,7 @@ fun ConfigTabScreen(
                         .fillMaxWidth()
                         .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { viewModel.setHaptics(!state.hapticsEnabled) }
+                        .navClickable(onClickLabel = "Toggle haptics") { viewModel.setHaptics(!state.hapticsEnabled) }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1403,7 +1403,7 @@ private fun CleanToggle(
             .fillMaxWidth()
             .navFocus(RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
-            .clickable { onChange(!checked) }
+            .navClickable(onClickLabel = title) { onChange(!checked) }
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1805,7 +1805,7 @@ private fun EffectsSection(
                 .fillMaxWidth()
                 .navFocus(RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
-                .clickable { viewModel.setSuperPerformance(!state.design.superPerformance) }
+                .navClickable(onClickLabel = "Toggle super performance mode") { viewModel.setSuperPerformance(!state.design.superPerformance) }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2530,8 +2530,12 @@ private fun KeyCaptureDialog(
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     val focusRequester = remember { FocusRequester() }
+    val opener = remember { FocusMemory.opener() }
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    DisposableEffect(Unit) {
+        onDispose { restoreFocusToOpener(opener) }
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -2765,6 +2769,7 @@ private fun SettingsSearchField(
                 fontSize = 9.sp,
                 letterSpacing = 0.8.sp,
                 modifier = Modifier
+                    .navFocus(RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .navClickable(onClickLabel = "Clear search") { onValueChange("") }
                     .padding(horizontal = 6.dp, vertical = 4.dp),

@@ -621,6 +621,7 @@ private fun ArcadeTile(
                             Modifier
                         },
                     )
+                    .navFocus(shape)
                     .clip(shape)
                     .background(palette.surfacePrimary)
                     .border(
@@ -662,6 +663,7 @@ private fun ArcadeTile(
                         .align(Alignment.BottomStart)
                         .padding(start = tileSize * 0.03f, bottom = tileSize * 0.03f)
                         .size(badgeSize)
+                        .navFocus(CircleShape)
                         .clip(CircleShape)
                         .background(ArcadeGreen)
                         .semantics { contentDescription = if (app.favorite) "Favorite" else "Not favorite" }
@@ -746,6 +748,7 @@ private fun ArcadeAddTile(
                             Modifier
                         },
                     )
+                    .navFocus(shape)
                     .clip(shape)
                     .background(palette.surfaceContrast.copy(alpha = 0.78f))
                     .border(

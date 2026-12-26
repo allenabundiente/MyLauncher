@@ -320,6 +320,7 @@ fun BentoGrid(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(6.dp)
+                                    .navFocus(RoundedCornerShape(999.dp))
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(palette.accentAmber)
                                     .semantics { contentDescription = optionLabel }
@@ -343,6 +344,7 @@ fun BentoGrid(
                                 .align(Alignment.TopEnd)
                                 .padding(6.dp)
                                 .size(28.dp)
+                                .navFocus(CircleShape)
                                 .clip(CircleShape)
                                 .background(palette.accentRose)
                                 .semantics { contentDescription = "Remove card" }

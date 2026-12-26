@@ -662,6 +662,7 @@ private fun WallpaperPromptCard(
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     Row(
         modifier = modifier
+            .navFocus(RoundedCornerShape(radius))
             .glass(palette.surfacePrimary, RoundedCornerShape(radius))
             .navClickable(onClickLabel = "Pick custom wallpaper image") { onClick() }
             .padding(16.dp),

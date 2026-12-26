@@ -142,6 +142,7 @@ fun AppActionDialog(
                 Box(
                     modifier = Modifier
                         .size(30.dp)
+                        .navFocus(CircleShape)
                         .clip(CircleShape)
                         .background(palette.surfaceSecondary.copy(alpha = 0.22f))
                         .semantics { contentDescription = "Close" }

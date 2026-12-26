@@ -761,6 +761,7 @@ private fun CarouselAppCard(
     }
     Column(
         modifier = modifier
+            .navFocus(radius)
             .then(fill)
             .then(gestureModifier)
             .padding(horizontal = 18.dp, vertical = 16.dp),

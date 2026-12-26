@@ -295,6 +295,7 @@ internal fun LynToggleSwitch(
     Box(
         modifier = modifier
             .size(width = 49.dp, height = 28.dp)
+            .navFocus(shape)
             .clip(shape)
             .background(track)
             .then(

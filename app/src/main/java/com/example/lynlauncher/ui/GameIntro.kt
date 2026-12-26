@@ -120,6 +120,7 @@ fun GameModeIntro(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .navFocus()
             .graphicsLayer { alpha = fade.value }
             .navClickable(onClickLabel = "Skip intro") { done() },
     ) {
@@ -451,6 +452,7 @@ private fun VideoIntro(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .navFocus()
             .semantics { contentDescription = "Game mode intro video" }
             .navClickable(onClickLabel = "Skip intro") { finish() },
         contentAlignment = Alignment.Center,

@@ -198,7 +198,8 @@ my_sound_pack.zip
 }
 ```
 
-- All fields are optional, but at least one must be a non-empty text.
+- `version` alone is not enough: at least one of `name`, `author` or `description` must be a
+  non-empty text.
 - `name`: up to 32 characters. `author`: up to 24. `version`: up to 12. `description`: up to 80.
 - Control characters are removed. The line `NAME · V1.2 · BY AUTHOR` and the description show
   at the top of **CONFIG > PACKS > ACTIVE PACK FILES**.
@@ -211,7 +212,7 @@ When a JSON file is imported alone, the launcher picks the pack type from its ke
 1. `folders` or `apps` means `launcher_layout.json`.
 2. `colors`, `palette`, `cardOverrides`, `geometry` or `wallpaper` means `launcher_theme.json`.
 3. `profiles`, `globalVolume`, `hapticMs` or `basePitch` means `sound.json`.
-4. `name`, `author`, `version` or `description` means `pack.json`.
+4. `name`, `author` or `description` means `pack.json`.
 
 ## Backups
 

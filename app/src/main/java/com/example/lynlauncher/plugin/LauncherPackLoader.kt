@@ -171,7 +171,9 @@ class LauncherPackLoader(private val context: Context) {
                 source = "BUILT-IN"
                 text = readAssetPack(name)
             }
-            val manifest = if (name == PackFiles.MANIFEST && text != null) {
+            // A manifest row shows only when a pack.json exists; there is no built-in manifest.
+            if (name == PackFiles.MANIFEST && text == null) return@forEach
+            val manifest = if (name == PackFiles.MANIFEST) {
                 runCatching { parseManifest(JSONObject(text)) }.getOrNull()?.takeIf { !it.isEmpty }
             } else null
             list.add(
@@ -423,7 +425,7 @@ class LauncherPackLoader(private val context: Context) {
             PackFiles.THEME
         obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch") ->
             PackFiles.SOUND
-        MANIFEST_KEYS.any { obj.has(it) } -> PackFiles.MANIFEST
+        MANIFEST_REQUIRED.any { obj.has(it) } -> PackFiles.MANIFEST
         else -> null
     }
 
@@ -433,7 +435,7 @@ class LauncherPackLoader(private val context: Context) {
                 obj.has("cardOverrides") || obj.has("wallpaper")
         PackFiles.LAYOUT -> obj.has("folders") || obj.has("apps")
         PackFiles.SOUND -> obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch")
-        PackFiles.MANIFEST -> MANIFEST_KEYS.any { obj.optString(it, "").isNotBlank() }
+        PackFiles.MANIFEST -> MANIFEST_REQUIRED.any { obj.optString(it, "").isNotBlank() }
         else -> false
     }
 
@@ -708,7 +710,8 @@ class LauncherPackLoader(private val context: Context) {
         const val MAX_MANIFEST_VERSION = 12
         const val MAX_MANIFEST_DESCRIPTION = 80
 
-        val MANIFEST_KEYS = listOf("name", "author", "version", "description")
+        // A manifest needs a name, author or description. A bare version key is not a manifest.
+        val MANIFEST_REQUIRED = listOf("name", "author", "description")
 
         val SAFE_ID = Regex("^[a-z0-9_]{1,32}$")
         val SAFE_SOUND_FILE = Regex("^[a-z0-9_.-]{1,64}\\.(ogg|wav)$")

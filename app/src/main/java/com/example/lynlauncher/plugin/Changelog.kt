@@ -11,6 +11,17 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.5.0",
+            title = "SHORTCUTS, LINKS, WIDGET & NOTIFICATION DOTS",
+            items = listOf(
+                "APP SHORTCUTS: LONG PRESS AN APP ICON TO RUN ITS ANDROID SHORTCUTS.",
+                "HOME KEY RETURNS TO THE HOME TAB. ASSIST AND SEARCH INTENTS OPEN APPS SEARCH.",
+                "LYN:// LINKS AND THE LYN QUICK TABS WIDGET OPEN TABS, SEARCH OR AN APP FROM OTHER APPS AND LAUNCHERS.",
+                "NOTIFICATION DOTS ON APP ICONS IN APPS, HOME FOLDERS AND HOME SHORTCUT CARDS.",
+                "PACKS: PACK.JSON MANIFEST, SINGLE PACK EXPORT, SOUND FILES IN ZIPS, APPS RULES IN LAYOUT PACKS AND PACK_FORMAT.MD.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.4.1",
             title = "UNIVERSAL SELECT & PAGE BACK",
             items = listOf(

@@ -1111,6 +1111,43 @@ fun ConfigTabScreen(
 
                 Spacer(Modifier.height(8.dp))
                 FieldLabel("SOUND STYLE // TAP TO CHANGE")
+                run {
+                    val selected = controls.soundStyle == SoundStyles.PACK
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navFocus(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .navClickable(onClickLabel = "Use pack sounds") {
+                                viewModel.setSoundStyle(SoundStyles.PACK)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (selected) "PACK // ON" else "PACK",
+                                color = if (selected) palette.accentAmber else palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp,
+                            )
+                            Text(
+                                text = "Use the sound.json profiles from the loaded pack. Default.",
+                                color = palette.surfaceSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        PillButton(
+                            label = "PREVIEW",
+                            bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                            fg = palette.textOnDark,
+                        ) { feedback?.previewProfile("media_button") }
+                    }
+                }
                 SoundStyles.ALL.forEach { style ->
                     val selected = controls.soundStyle == style.id
                     Row(

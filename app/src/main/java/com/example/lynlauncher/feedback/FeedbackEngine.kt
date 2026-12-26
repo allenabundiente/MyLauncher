@@ -103,6 +103,15 @@ class FeedbackEngine(context: Context) {
         runCatching { pool.play(id, vol, vol, 1, 0, basePitch.coerceIn(0.5f, 2f)) }
     }
 
+    /** Plays one loaded pack profile once, for the PACK preview button. */
+    fun previewProfile(profile: String) {
+        val id = sounds[profile] ?: return
+        val pool = soundPool ?: return
+        val vol = volume
+        if (vol <= 0.001f) return
+        runCatching { pool.play(id, vol, vol, 1, 0, basePitch.coerceIn(0.5f, 2f)) }
+    }
+
     fun haptic() {
         if (!hapticsEnabled || hapticMs <= 0) return
         val vib = vibrator ?: return

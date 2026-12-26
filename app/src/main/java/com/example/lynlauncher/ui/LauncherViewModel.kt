@@ -1032,7 +1032,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString(KEY_SOUND_STYLE, clean).apply()
         feedback.applySoundPack(SoundStyles.withProfiles(packs.sound, clean), _controls.value.hapticsEnabled)
         _controls.update { it.copy(soundStyle = clean) }
-        _uiState.update { it.copy(message = "SOUND STYLE: ${SoundStyles.style(clean).label}") }
+        _uiState.update { it.copy(message = "SOUND STYLE: ${SoundStyles.label(clean)}") }
     }
 
     /** Applies the loaded pack with the chosen sound style. */

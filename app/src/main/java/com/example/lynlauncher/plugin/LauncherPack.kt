@@ -138,7 +138,9 @@ data class SoundStyle(
 
 /** Sound styles the user can pick in CONFIG. Each style has its own preview sound. */
 object SoundStyles {
-    const val DEFAULT = "soft"
+    /** No built-in style picked: the loaded sound pack profiles play as they are. */
+    const val PACK = "pack"
+    const val DEFAULT = PACK
 
     val SOFT = SoundStyle(
         id = "soft",
@@ -201,17 +203,23 @@ object SoundStyles {
     /** Every WAV file the styles use, so the engine can preload them for the preview buttons. */
     val FILES: List<String> = ALL.flatMap { style -> style.profiles.values + style.preview }.distinct()
 
+    /** Returns a built-in style id, or [PACK] when no built-in style is picked. */
     fun clean(raw: String?): String {
         val id = raw?.trim()?.lowercase()
-        return ALL.firstOrNull { it.id == id }?.id ?: DEFAULT
+        return ALL.firstOrNull { it.id == id }?.id ?: PACK
     }
 
-    fun style(id: String?): SoundStyle =
-        ALL.firstOrNull { it.id == clean(id) } ?: SOFT
+    /** The built-in style for [id], or null when [PACK] (the pack profiles) is active. */
+    fun style(id: String?): SoundStyle? =
+        ALL.firstOrNull { it.id == clean(id) }
 
-    /** Keeps the pack volume, pitch and haptics, and swaps the profiles for the chosen style. */
-    fun withProfiles(pack: SoundPack, id: String?): SoundPack =
-        pack.copy(profiles = style(id).profiles)
+    fun label(id: String?): String = style(id)?.label ?: "PACK"
+
+    /** Keeps the pack volume, pitch, haptics and profiles, and swaps profiles only for a picked style. */
+    fun withProfiles(pack: SoundPack, id: String?): SoundPack {
+        val picked = style(id) ?: return pack
+        return pack.copy(profiles = picked.profiles)
+    }
 }
 
 /** Sound and haptic settings from sound.json. */

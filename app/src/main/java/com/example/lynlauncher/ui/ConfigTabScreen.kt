@@ -491,10 +491,11 @@ fun ConfigTabScreen(
                             .fillMaxWidth()
                             .navFocus(RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
+                            .heightIn(min = 48.dp)
                             .navClickable(onClickLabel = "Map ${ControlActions.label(action)}") {
                                 keyCapture = action
                             }
-                            .padding(vertical = 7.dp, horizontal = 4.dp),
+                            .padding(vertical = 10.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -1513,10 +1514,11 @@ private fun CleanToggle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .navFocus(RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .navClickable(onClickLabel = title) { onChange(!checked) }
-            .padding(vertical = 6.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2091,7 +2093,7 @@ private fun IntroColorSwatch(color: Color, selected: Boolean, onClick: () -> Uni
     val shape = CircleShape
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(40.dp)
             .navFocus(shape)
             .clip(shape)
             .background(color)
@@ -2119,7 +2121,7 @@ private fun ColorSwatch(color: Color, label: String, onClick: () -> Unit) {
     val palette = LocalLynPalette.current
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(40.dp)
             .navFocus(CircleShape)
             .clip(CircleShape)
             .background(color)
@@ -2141,12 +2143,13 @@ private fun ComboChip(combo: ThemeCombo, selected: Boolean, onClick: () -> Unit)
     val palette = LocalLynPalette.current
     Row(
         modifier = Modifier
+            .heightIn(min = 42.dp)
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
             .semantics { contentDescription = combo.label }
             .navClickable(onClickLabel = combo.label) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3269,11 +3272,12 @@ private fun SettingsChipRow(
                             Modifier
                         },
                     )
+                    .heightIn(min = 44.dp)
                     .navFocus(shape)
                     .clip(shape)
                     .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.18f))
                     .navClickable(onClickLabel = "Open $label") { onSelect(id) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -3516,15 +3520,24 @@ private fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalLynPalette.current
     Box(
         modifier = Modifier
+            .heightIn(min = 44.dp)
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
+            // A clear frame on the chosen chip helps touch use on bright wallpapers.
+            .then(
+                if (selected) {
+                    Modifier.border(1.5.dp, palette.accentAmber, RoundedCornerShape(999.dp))
+                } else {
+                    Modifier
+                },
+            )
             .semantics {
                 contentDescription = label
                 this.selected = selected
             }
             .navClickable(onClickLabel = label) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -3548,11 +3561,12 @@ private fun PillButton(
 ) {
     Box(
         modifier = Modifier
+            .heightIn(min = 44.dp)
             .navFocus(RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (enabled) bg else bg.copy(alpha = 0.2f))
             .navClickable(enabled = enabled, onClickLabel = label) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -1,0 +1,183 @@
+# LYN PACK FORMAT
+
+LYN packs are data files only. No code from a pack runs. Every value is checked and clamped on
+load. Bad or missing values fall back to the built-in defaults.
+
+## Pack files
+
+| File | Purpose |
+| --- | --- |
+| `launcher_theme.json` | Colors, shape, glass, card color overrides and wallpaper style. |
+| `launcher_layout.json` | HOME folders and dock buttons. |
+| `sound.json` | Sound volume, pitch, haptics and feedback profiles. |
+| `pack.json` | Optional name, author, version and description. Shown in CONFIG. |
+
+A pack can be one JSON file or a `.zip` with any mix of these files.
+Import packs in **CONFIG > PACKS > PACK IMPORT**.
+Export one active pack file with the **EXPORT** button on its row in **ACTIVE PACK FILES**.
+Export all packs and settings together with **EXPORT BACKUP**.
+
+## Zip rules
+
+- Entry names must be exactly a pack file name, or `packs/<name>` (for example `packs/sound.json`).
+- A pack file with any other folder in its path rejects the zip.
+- Other files are skipped. A zip must contain at least one pack file.
+- No `..`, no backslash and no leading `/` in entry names.
+- At most 16 entries, at most 256 KB total unpacked size, at most 64 KB per JSON file.
+- A single JSON file import must be at most 64 KB.
+
+## launcher_theme.json
+
+```json
+{
+  "colors": {
+    "bg": "#13110F",
+    "surfacePrimary": "#EDE8D8",
+    "surfaceSecondary": "#A89A87",
+    "surfaceContrast": "#1B1917",
+    "textOnLight": "#1A1715",
+    "textOnDark": "#EDE8D8",
+    "accentCoral": "#E57E57",
+    "accentAmber": "#F5BE6B",
+    "accentRose": "#EC5E68"
+  },
+  "geometry": {
+    "cardRadiusDp": 26,
+    "gridGapDp": 12,
+    "dockMode": "rail_left",
+    "glassOpacity": 1,
+    "glassBlur": 0.65,
+    "glassTint": 0.45,
+    "mainCardOpacity": 1,
+    "mainCardBlur": 1,
+    "borderWidthDp": 1,
+    "shadowScale": 1
+  },
+  "cardOverrides": {
+    "music_widget": { "bg": "#1B1917", "accent": "#E57E57", "text": "#EDE8D8" }
+  },
+  "wallpaper": { "style": "aurora", "strength": 0.75 }
+}
+```
+
+- `palette` is accepted as another name for `colors`. The pack is valid when at least one of
+  `colors`, `palette`, `geometry`, `cardOverrides` or `wallpaper` is present.
+- Colors use `#RRGGBB` or `#AARRGGBB`. Bad colors keep the default.
+- `cardOverrides` keys must match `^[a-z0-9_]{1,32}$`, at most 24 entries. Known keys:
+  `art_widget`, `music_widget`, `calendar_widget`, `notes_widget`, `memory_widget`,
+  `uptime_widget`. Each entry can set `bg`, `accent` and `text`.
+
+| Field | Default | Allowed range |
+| --- | --- | --- |
+| `cardRadiusDp` | 26 | 0 to 40 |
+| `gridGapDp` | 12 | 0 to 28 |
+| `dockMode` | `rail_left` | `rail_left` or `bottom_split` |
+| `glassOpacity` | 1 | 0.4 to 1 |
+| `glassBlur` | 0.65 | 0 to 1 |
+| `glassTint` | 0.45 | 0 to 1 |
+| `mainCardOpacity` | 1 | 0 to 1 |
+| `mainCardBlur` | 1 | 0 to 1 |
+| `borderWidthDp` | 1 | 0 to 3 |
+| `shadowScale` | 1 | 0 to 2 |
+| `wallpaperStrength` | 0.75 | 0.15 to 1 |
+
+Wallpaper styles: `aurora`, `grid`, `orbit`, `waves`, `solid`, `custom`. `custom` needs a
+wallpaper image picked on the phone. Image files inside packs are not supported yet.
+
+## launcher_layout.json
+
+```json
+{
+  "folders": [
+    {
+      "id": "folder_dev",
+      "title": "DEV",
+      "accent": "coral",
+      "packages": ["com.termux", "com.android.chrome"]
+    }
+  ],
+  "dockPins": [
+    { "id": "home", "label": "HOME", "action": "TAB_HOME" },
+    { "id": "apps", "label": "APPS", "action": "TAB_APPS" },
+    { "id": "game", "label": "GAME", "action": "TAB_GAME" }
+  ]
+}
+```
+
+- `folders` is required. At most 8 folders. At most 12 apps per folder.
+- Folder `id` must match `^[a-z0-9_]{1,32}$` and be unique.
+- Folder `title` is limited to 20 characters.
+- Folder `accent` is `coral`, `amber` or `rose`.
+- Each package must be a valid Android package name. Unknown packages stay in the folder list
+  but show no icon until the app is installed.
+- `dockPins` has at most 8 entries. The `id` uses the same rule as folder ids.
+- Dock actions: `TAB_HOME`, `TAB_APPS`, `TAB_MEDIA`, `TAB_SYS`, `TAB_GAME`, `TAB_CONFIG`,
+  `OPEN_SETTINGS`. Unknown actions are dropped.
+- Pin labels are limited to 7 characters: letters, digits, space, `&`, `+`, `/`.
+- When no `game` pin is present, the launcher adds a GAME pin so the tab stays reachable.
+- Folder edits made in CONFIG save to `launcher_layout_user.json` and beat the pack layout.
+  Dock pins still come from the pack.
+
+## sound.json
+
+```json
+{
+  "globalVolume": 0.65,
+  "basePitch": 1.0,
+  "pitchJitter": 0.03,
+  "hapticMs": 7,
+  "profiles": {
+    "dock_tap": "my_tap.wav",
+    "folder_open": "my_open.wav",
+    "media_button": "my_select.wav",
+    "toggle": "my_toggle.wav",
+    "back": "my_back.wav"
+  }
+}
+```
+
+- `globalVolume`: 0 to 1, default 0.65.
+- `basePitch`: 0.5 to 2, default 1.
+- `pitchJitter`: 0 to 0.2, default 0.03.
+- `hapticMs`: 0 to 40, default 7.
+- `profiles`: at most 12 entries. Keys match `^[a-z0-9_]{1,32}$`.
+- Profile values must be a plain file name ending in `.wav` or `.ogg` (lowercase, letters,
+  digits, `_`, `.`, `-`). Folder parts are removed and only the base name is kept.
+- Profile keys used by the launcher: `dock_tap`, `folder_open`, `media_button`, `toggle`, `back`.
+- Missing keys get the SOFT style file names as defaults.
+- The launcher plays profile files from its built-in sounds and from sound files imported with
+  the pack. When the user picks a built-in style in CONFIG, that style's profiles replace the
+  pack profiles. With the default PACK style, the pack profiles play as written.
+
+## pack.json
+
+```json
+{
+  "name": "MIRA SOUND",
+  "author": "AVA",
+  "version": "1.2",
+  "description": "Soft clicks with a deep open sound."
+}
+```
+
+- All fields are optional, but at least one must be a non-empty text.
+- `name`: up to 32 characters. `author`: up to 24. `version`: up to 12. `description`: up to 80.
+- Control characters are removed. The line `NAME · V1.2 · BY AUTHOR` and the description show
+  at the top of **CONFIG > PACKS > ACTIVE PACK FILES**.
+- `pack.json` is included in backups and can be exported like any other pack file.
+
+## Detection
+
+When a JSON file is imported alone, the launcher picks the pack type from its keys:
+
+1. `folders` means `launcher_layout.json`.
+2. `colors`, `palette`, `cardOverrides`, `geometry` or `wallpaper` means `launcher_theme.json`.
+3. `profiles`, `globalVolume`, `hapticMs` or `basePitch` means `sound.json`.
+4. `name`, `author`, `version` or `description` means `pack.json`.
+
+## Backups
+
+**CONFIG > BACKUP > EXPORT BACKUP** writes a `lyn_backup` file (version 1, at most 512 KB):
+imported pack files, `launcher_layout_user.json` and all app settings. Art images, the
+wallpaper image and the intro video stay on the phone. Import validates the whole file before
+it replaces any pack file.

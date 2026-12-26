@@ -5,7 +5,30 @@ object PackFiles {
     const val THEME = "launcher_theme.json"
     const val LAYOUT = "launcher_layout.json"
     const val SOUND = "sound.json"
-    val ALL: Set<String> = setOf(THEME, LAYOUT, SOUND)
+    const val MANIFEST = "pack.json"
+    val ALL: Set<String> = setOf(THEME, LAYOUT, SOUND, MANIFEST)
+}
+
+/** Optional metadata from pack.json: name, author, version and description. */
+data class PackManifest(
+    val name: String = "",
+    val author: String = "",
+    val version: String = "",
+    val description: String = "",
+) {
+    val isEmpty: Boolean
+        get() = name.isEmpty() && author.isEmpty() && version.isEmpty() && description.isEmpty()
+
+    /** One line for the PACKS card, for example "MIRA SOUND · V1.2 · BY AVA". */
+    val line: String
+        get() {
+            val cleanVersion = version.uppercase().let { if (it.startsWith("V")) it else "V$it" }
+            return listOf(
+                name.ifEmpty { "UNNAMED PACK" }.uppercase(),
+                if (version.isNotEmpty()) cleanVersion else "",
+                if (author.isNotEmpty()) "BY ${author.uppercase()}" else "",
+            ).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
 }
 
 /** One HOME folder from launcher_layout.json. */
@@ -270,6 +293,7 @@ data class PackFileStatus(
     val source: String,
     val sizeBytes: Int,
     val fingerprint: String,
+    val manifest: PackManifest? = null,
 )
 
 /** Result of a pack import, shown in CONFIG. */

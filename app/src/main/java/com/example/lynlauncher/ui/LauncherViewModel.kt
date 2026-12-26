@@ -1726,6 +1726,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(appOverrides = next, message = message) }
     }
 
+    // ---- single pack export ----
+
+    /** Pack file chosen for the next "save file" picker result. */
+    private var pendingPackExport: String? = null
+
+    /** Remembers which pack file the picker result belongs to. Call before the picker opens. */
+    fun beginPackExport(name: String) {
+        pendingPackExport = if (name in PackFiles.ALL) name else null
+    }
+
+    /** Writes one active pack file (imported or built-in) to the picked file, so packs can be shared. */
+    fun exportPack(uri: Uri) {
+        val name = pendingPackExport
+        pendingPackExport = null
+        if (name == null) return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = loader.packText(name) ?: return@runCatching false
+                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+            }
+            _uiState.update { it.copy(message = if (ok) "PACK SAVED: $name" else "PACK NOT SAVED: $name") }
+        }
+    }
+
     // ---- backup ----
 
     fun exportBackup(uri: Uri) {

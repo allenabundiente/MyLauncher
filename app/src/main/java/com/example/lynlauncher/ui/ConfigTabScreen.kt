@@ -122,6 +122,7 @@ import com.example.lynlauncher.plugin.LynEffects
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
+import com.example.lynlauncher.plugin.PackFiles
 import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.SoundStyles
 import com.example.lynlauncher.plugin.TabThemes
@@ -157,6 +158,7 @@ fun ConfigTabScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
+    onExportPack: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -1244,6 +1246,25 @@ fun ConfigTabScreen(
 
             ConfigCard {
                 FieldLabel("ACTIVE PACK FILES")
+                state.packFiles.firstOrNull { it.name == PackFiles.MANIFEST }?.manifest?.let { manifest ->
+                    Text(
+                        text = manifest.line,
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    if (manifest.description.isNotEmpty()) {
+                        Text(
+                            text = manifest.description,
+                            color = palette.surfaceSecondary,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 state.packFiles.forEach { file ->
                     Row(
                         modifier = Modifier
@@ -1270,12 +1291,19 @@ fun ConfigTabScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (file.source == "IMPORTED") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             PillButton(
-                                label = "REMOVE",
+                                label = "EXPORT",
                                 bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                                fg = palette.accentRose,
-                            ) { viewModel.removePack(file.name) }
+                                fg = palette.accentAmber,
+                            ) { onExportPack(file.name) }
+                            if (file.source == "IMPORTED") {
+                                PillButton(
+                                    label = "REMOVE",
+                                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                                    fg = palette.accentRose,
+                                ) { viewModel.removePack(file.name) }
+                            }
                         }
                     }
                 }
@@ -1291,7 +1319,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "PACK IMPORT",
-                description = "Load launcher_theme, launcher_layout and sound JSON files, or a zip of them.",
+                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them.",
                 actionLabel = "IMPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportPack,

@@ -119,6 +119,12 @@ class LauncherPackLoader(private val context: Context) {
         return runCatching { File(packsDir, name).delete() }.getOrDefault(false)
     }
 
+    /** Active text of one pack file: the imported file when present, else the bundled file. */
+    fun packText(name: String): String? {
+        if (name !in PackFiles.ALL) return null
+        return readPack(name)
+    }
+
     /** Removes all imported packs and the user folder layout. */
     fun resetAll(): Boolean = runCatching {
         packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
@@ -148,12 +154,16 @@ class LauncherPackLoader(private val context: Context) {
                 source = "BUILT-IN"
                 text = readAssetPack(name)
             }
+            val manifest = if (name == PackFiles.MANIFEST && text != null) {
+                runCatching { parseManifest(JSONObject(text)) }.getOrNull()?.takeIf { !it.isEmpty }
+            } else null
             list.add(
                 PackFileStatus(
                     name = name,
                     source = source,
                     sizeBytes = text?.toByteArray(Charsets.UTF_8)?.size ?: 0,
                     fingerprint = text?.let { fingerprint(it) } ?: "--",
+                    manifest = manifest,
                 ),
             )
         }
@@ -343,6 +353,7 @@ class LauncherPackLoader(private val context: Context) {
             PackFiles.THEME
         obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch") ->
             PackFiles.SOUND
+        MANIFEST_KEYS.any { obj.has(it) } -> PackFiles.MANIFEST
         else -> null
     }
 
@@ -352,6 +363,7 @@ class LauncherPackLoader(private val context: Context) {
                 obj.has("cardOverrides") || obj.has("wallpaper")
         PackFiles.LAYOUT -> obj.has("folders")
         PackFiles.SOUND -> obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch")
+        PackFiles.MANIFEST -> MANIFEST_KEYS.any { obj.optString(it, "").isNotBlank() }
         else -> false
     }
 
@@ -546,6 +558,18 @@ class LauncherPackLoader(private val context: Context) {
         )
     }
 
+    /** Reads pack.json metadata. Every field is cleaned, clamped and optional. */
+    private fun parseManifest(root: JSONObject): PackManifest {
+        fun field(key: String, max: Int): String =
+            root.optString(key, "").filterNot { it.isISOControl() }.trim().take(max)
+        return PackManifest(
+            name = field("name", MAX_MANIFEST_NAME),
+            author = field("author", MAX_MANIFEST_AUTHOR),
+            version = field("version", MAX_MANIFEST_VERSION),
+            description = field("description", MAX_MANIFEST_DESCRIPTION),
+        )
+    }
+
     private fun readFloat(obj: JSONObject, key: String, default: Float): Float {
         val value = (obj.opt(key) as? Number)?.toFloat() ?: return default
         return if (value.isFinite()) value else default
@@ -582,6 +606,12 @@ class LauncherPackLoader(private val context: Context) {
         const val MAX_PINS = 8
         const val MAX_PIN_LABEL = 7
         const val MAX_PITCH_JITTER = 0.2f
+        const val MAX_MANIFEST_NAME = 32
+        const val MAX_MANIFEST_AUTHOR = 24
+        const val MAX_MANIFEST_VERSION = 12
+        const val MAX_MANIFEST_DESCRIPTION = 80
+
+        val MANIFEST_KEYS = listOf("name", "author", "version", "description")
 
         val SAFE_ID = Regex("^[a-z0-9_]{1,32}$")
         val SAFE_SOUND_FILE = Regex("^[a-z0-9_.-]{1,64}\\.(ogg|wav)$")

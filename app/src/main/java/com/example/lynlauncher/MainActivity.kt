@@ -114,6 +114,11 @@ private fun LynTerminal(
     ) { uri ->
         if (uri != null) launcherViewModel.exportBackup(uri)
     }
+    val exportPackDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) launcherViewModel.exportPack(uri)
+    }
     val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launcherViewModel.importBackup(uri)
     }
@@ -138,6 +143,11 @@ private fun LynTerminal(
     val openBackupExport: () -> Unit = {
         feedback.dockTap()
         exportBackup.launch("lyn_backup.json")
+    }
+    val openPackExport: (String) -> Unit = { name ->
+        feedback.dockTap()
+        launcherViewModel.beginPackExport(name)
+        exportPackDoc.launch(name)
     }
     val openBackupImport: () -> Unit = {
         feedback.dockTap()
@@ -198,6 +208,7 @@ private fun LynTerminal(
                 onExportBackup = openBackupExport,
                 onImportBackup = openBackupImport,
                 onPickIntroVideo = openIntroVideoPicker,
+                onExportPack = openPackExport,
                 homeRequest = homeRequest,
             )
         }

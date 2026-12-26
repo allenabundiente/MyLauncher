@@ -4,14 +4,19 @@ import org.json.JSONObject
 
 /** Local per-app icon choices: hidden from lists, custom label, game mark and favorite mark. */
 data class AppOverride(
-    val hidden: Boolean = false,
+    /** True hides the app, false shows it even when the layout pack hides it, null keeps the pack rule. */
+    val hidden: Boolean? = null,
     val label: String? = null,
     val name: String? = null,
     /** True when the user added this app to the GAME arcade deck by hand. */
     val game: Boolean = false,
     /** True when the user marked this app as a favorite in the GAME arcade deck. */
     val favorite: Boolean = false,
-)
+) {
+    /** True when this override changes nothing and can be dropped. */
+    fun isDefault(): Boolean =
+        hidden == null && label == null && name == null && !game && !favorite
+}
 
 /**
  * Rules and JSON codec for app overrides.
@@ -42,7 +47,8 @@ object AppOverrides {
         for ((key, override) in overrides) {
             if (key.isBlank() || '/' !in key) continue
             val obj = JSONObject()
-            if (override.hidden) obj.put("hidden", true)
+            if (override.hidden == true) obj.put("hidden", true)
+            if (override.hidden == false) obj.put("hidden", false)
             override.label?.let { obj.put("label", it) }
             override.name?.let { obj.put("name", it) }
             if (override.game) obj.put("game", true)
@@ -63,12 +69,12 @@ object AppOverrides {
             val key = rawKey.trim()
             if (key.isEmpty() || key.length > MAX_KEY || '/' !in key) continue
             val obj = root.optJSONObject(key) ?: continue
-            val hidden = obj.optBoolean("hidden", false)
+            val hidden = if (obj.has("hidden")) obj.optBoolean("hidden", false) else null
             val label = sanitizeLabel(obj.optString("label", ""))
             val name = sanitizeName(obj.optString("name", ""))
             val game = obj.optBoolean("game", false)
             val favorite = obj.optBoolean("favorite", false)
-            if (!hidden && label == null && name == null && !game && !favorite) continue
+            if (hidden == null && label == null && name == null && !game && !favorite) continue
             result[key] = AppOverride(
                 hidden = hidden,
                 label = label,

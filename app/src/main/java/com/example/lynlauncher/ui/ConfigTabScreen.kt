@@ -262,7 +262,15 @@ fun ConfigTabScreen(
                 }
 
                 val sectionContent: @Composable () -> Unit = {
-            val hiddenApps = state.appOverrides.filterValues { it.hidden }
+            val hiddenApps = state.appOverrides.filterValues { it.hidden == true }
+            // Apps hidden by the layout pack, unless the user chose SHOW for them.
+            val packHiddenApps = state.packApps.values
+                .filter { it.hidden }
+                .mapNotNull { rule ->
+                    val app = apps.firstOrNull { it.packageName == rule.packageName } ?: return@mapNotNull null
+                    val override = state.appOverrides[AppOverrides.key(app.packageName, app.activityName)]
+                    if (override?.hidden == false) null else app
+                }
             val performanceNow = LocalLynEffects.current.performance
 
             ConfigSection(
@@ -1435,13 +1443,13 @@ fun ConfigTabScreen(
 
             ConfigSection(
                 id = "hidden",
-                title = "HIDDEN APPS // ${hiddenApps.size}",
+                title = "HIDDEN APPS // ${hiddenApps.size + packHiddenApps.size}",
                 subtitle = "Hidden apps list.",
                 activeId = activeSectionId,
             ) {
 
             ConfigCard {
-                if (hiddenApps.isEmpty()) {
+                if (hiddenApps.isEmpty() && packHiddenApps.isEmpty()) {
                     Text(
                         text = "NO HIDDEN APPS. LONG PRESS AN APP ICON TO HIDE, RENAME OR PIN IT.",
                         color = palette.surfaceSecondary,
@@ -1487,6 +1495,42 @@ fun ConfigTabScreen(
                                     displayName = override.name ?: override.label ?: "",
                                     hidden = false,
                                 )
+                            }
+                        }
+                    }
+                    packHiddenApps.forEach { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = app.label,
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${app.packageName} · FROM PACK",
+                                    color = palette.surfaceSecondary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 8.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            PillButton(
+                                label = "SHOW",
+                                bg = palette.accentCoral,
+                                fg = palette.bg,
+                            ) {
+                                viewModel.setAppHidden(app.packageName, app.activityName, app.label, false)
                             }
                         }
                     }

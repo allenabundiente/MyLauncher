@@ -33,6 +33,7 @@ class LauncherPackLoader(private val context: Context) {
     private data class LayoutPart(
         val folders: List<FolderSpec>,
         val pins: List<DockPin>,
+        val apps: Map<String, PackAppRule>,
     )
 
     /** Reads imported packs when present, else the bundled packs in assets. */
@@ -62,6 +63,7 @@ class LauncherPackLoader(private val context: Context) {
             cardOverrides = theme?.overrides ?: emptyMap(),
             folders = userFolders ?: layout?.folders ?: LoadedPacks.DEFAULT_FOLDERS,
             dockPins = layout?.pins ?: DockPin.DEFAULT_PINS,
+            appRules = layout?.apps ?: emptyMap(),
             sound = sound ?: SoundPack(),
             defaultDesign = LynDesign(
                 wallpaperStyle = theme?.wallpaperStyle ?: WallpaperStyles.AURORA,
@@ -416,7 +418,7 @@ class LauncherPackLoader(private val context: Context) {
     }
 
     private fun detectPackName(obj: JSONObject): String? = when {
-        obj.has("folders") -> PackFiles.LAYOUT
+        obj.has("folders") || obj.has("apps") -> PackFiles.LAYOUT
         obj.has("colors") || obj.has("palette") || obj.has("cardOverrides") || obj.has("geometry") || obj.has("wallpaper") ->
             PackFiles.THEME
         obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch") ->
@@ -429,7 +431,7 @@ class LauncherPackLoader(private val context: Context) {
         PackFiles.THEME ->
             obj.has("colors") || obj.has("palette") || obj.has("geometry") ||
                 obj.has("cardOverrides") || obj.has("wallpaper")
-        PackFiles.LAYOUT -> obj.has("folders")
+        PackFiles.LAYOUT -> obj.has("folders") || obj.has("apps")
         PackFiles.SOUND -> obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch")
         PackFiles.MANIFEST -> MANIFEST_KEYS.any { obj.optString(it, "").isNotBlank() }
         else -> false
@@ -515,7 +517,28 @@ class LauncherPackLoader(private val context: Context) {
     private fun parseLayout(root: JSONObject): LayoutPart {
         val folders = parseFoldersStrict(root) ?: LoadedPacks.DEFAULT_FOLDERS
         val pins = parsePins(root)
-        return LayoutPart(folders, pins)
+        val apps = parsePackApps(root)
+        return LayoutPart(folders, pins, apps)
+    }
+
+    /** Reads the optional `apps` rules from launcher_layout.json. Keys must be Android package names. */
+    private fun parsePackApps(root: JSONObject): Map<String, PackAppRule> {
+        val obj = root.optJSONObject("apps") ?: return emptyMap()
+        val result = LinkedHashMap<String, PackAppRule>()
+        val keys = obj.keys()
+        while (keys.hasNext() && result.size < MAX_APP_RULES) {
+            val pkg = keys.next().trim()
+            if (pkg.length > 128 || !PACKAGE_NAME.matches(pkg)) continue
+            val app = obj.optJSONObject(pkg) ?: continue
+            val label = app.optString("label", "")
+                .filterNot { it.isISOControl() }.trim().take(MAX_APP_LABEL).ifEmpty { null }
+            val hidden = app.optBoolean("hidden", false)
+            val game = app.optBoolean("game", false)
+            val favorite = app.optBoolean("favorite", false)
+            if (label == null && !hidden && !game && !favorite) continue
+            result[pkg] = PackAppRule(pkg, label, hidden, game, favorite)
+        }
+        return result
     }
 
     /** Returns valid folders, or null when none exist. Never falls back to defaults. */
@@ -673,6 +696,8 @@ class LauncherPackLoader(private val context: Context) {
         const val MAX_OVERRIDES = 24
         const val MAX_FOLDERS = 8
         const val MAX_FOLDER_APPS = 12
+        const val MAX_APP_RULES = 100
+        const val MAX_APP_LABEL = 24
         const val MAX_PROFILES = 12
         const val MAX_TITLE = 20
         const val MAX_PINS = 8

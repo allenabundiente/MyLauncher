@@ -48,6 +48,7 @@ import com.example.lynlauncher.plugin.IconShapes
 import com.example.lynlauncher.plugin.ImportResult
 import com.example.lynlauncher.plugin.LauncherPackLoader
 import com.example.lynlauncher.plugin.LoadedPacks
+import com.example.lynlauncher.plugin.PackAppRule
 import com.example.lynlauncher.plugin.PackFileStatus
 import com.example.lynlauncher.plugin.PackFiles
 import com.example.lynlauncher.plugin.LynDesign
@@ -119,6 +120,8 @@ data class LauncherUiState(
     val dock: DockUiState = DockUiState(),
     val keyMappings: KeyMappings = KeyMappings(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
+    /** Per-app rules from the active layout pack, keyed by package name. User overrides win. */
+    val packApps: Map<String, PackAppRule> = emptyMap(),
     val artPath: String? = null,
     val artVersion: Int = 0,
     val wallpaperPath: String? = null,
@@ -244,6 +247,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ),
             keyMappings = keyMappings,
             appOverrides = appOverrides,
+            packApps = loaded.appRules,
             artPath = artPath,
             wallpaperPath = wallpaperPath,
             gameIntro = gameIntro,
@@ -1646,13 +1650,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val existing = current[key] ?: AppOverride()
+        // Showing an app that the layout pack hides keeps hidden=false, so the user choice wins.
+        val packHides = _uiState.value.packApps[packageName]?.hidden == true
         val updated = if (hidden) {
             existing.copy(hidden = true, name = AppOverrides.sanitizeName(displayName))
         } else {
-            existing.copy(hidden = false, name = null)
+            existing.copy(hidden = if (packHides) false else null, name = null)
         }
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+        if (updated.isDefault()) {
             next.remove(key)
         } else {
             next[key] = updated
@@ -1672,7 +1678,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val existing = current[key] ?: AppOverride()
         val updated = existing.copy(game = isGame)
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+        if (updated.isDefault()) {
             next.remove(key)
         } else {
             next[key] = updated
@@ -1692,7 +1698,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val existing = current[key] ?: AppOverride()
         val updated = existing.copy(favorite = favorite)
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null && !updated.game && !updated.favorite) {
+        if (updated.isDefault()) {
             next.remove(key)
         } else {
             next[key] = updated
@@ -1713,7 +1719,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val label = AppOverrides.sanitizeLabel(rawLabel)
         val updated = existing.copy(label = label)
         val next = current.toMutableMap()
-        if (!updated.hidden && updated.label == null && updated.name == null && !updated.game && !updated.favorite) {
+        if (updated.isDefault()) {
             next.remove(key)
         } else {
             next[key] = updated
@@ -2336,6 +2342,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     hidden = DockSettings.cleanHidden(it.dockHidden),
                     iconDp = DockSettings.cleanIcon(it.dockIconDp),
                 ),
+                packApps = loaded.appRules,
                 packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
                 packFiles = status,
                 message = message,

@@ -149,16 +149,20 @@ fun LynShell(
     )
 
     // Hidden apps leave every list; renamed apps show their custom label everywhere.
-    val displayApps = remember(apps, launcherState.appOverrides) {
+    val displayApps = remember(apps, launcherState.appOverrides, launcherState.packApps) {
         val overrides = launcherState.appOverrides
+        val packApps = launcherState.packApps
         apps.mapNotNull { app ->
+            // User overrides beat layout pack rules, and layout pack rules beat the real app data.
+            val packRule = packApps[app.packageName]
             val override = overrides[AppOverrides.key(app.packageName, app.activityName)]
+            val hidden = override?.hidden ?: packRule?.hidden ?: false
             when {
-                override?.hidden == true -> null
+                hidden -> null
                 else -> app.copy(
-                    label = override?.label ?: app.label,
-                    isGame = app.isGame || override?.game == true,
-                    favorite = override?.favorite == true,
+                    label = override?.label ?: packRule?.label ?: app.label,
+                    isGame = app.isGame || override?.game == true || packRule?.game == true,
+                    favorite = override?.favorite == true || packRule?.favorite == true,
                 )
             }
         }
@@ -166,7 +170,7 @@ fun LynShell(
     LaunchedEffect(launcherState.appOverrides) {
         val overrides = launcherState.appOverrides
         viewModel.setAppOverrides(
-            hidden = overrides.filterValues { it.hidden }.keys.toSet(),
+            hidden = overrides.filterValues { it.hidden == true }.keys.toSet(),
             labels = overrides.mapNotNull { (key, value) -> value.label?.let { key to it } }.toMap(),
         )
     }

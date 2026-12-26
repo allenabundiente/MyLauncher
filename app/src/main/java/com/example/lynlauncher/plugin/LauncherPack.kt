@@ -39,6 +39,15 @@ data class FolderSpec(
     val packages: List<String>,
 )
 
+/** Per-app rule from the `apps` block of launcher_layout.json, keyed by package name. */
+data class PackAppRule(
+    val packageName: String,
+    val label: String? = null,
+    val hidden: Boolean = false,
+    val game: Boolean = false,
+    val favorite: Boolean = false,
+)
+
 /** One dock button from launcher_layout.json (dockPins). */
 data class DockPin(
     val id: String,
@@ -265,6 +274,7 @@ data class LoadedPacks(
     val cardOverrides: Map<String, CardOverride> = emptyMap(),
     val folders: List<FolderSpec> = DEFAULT_FOLDERS,
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
+    val appRules: Map<String, PackAppRule> = emptyMap(),
     val sound: SoundPack = SoundPack(),
     val defaultDesign: LynDesign = LynDesign(),
     val imported: Boolean = false,

@@ -103,11 +103,16 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
     { "id": "home", "label": "HOME", "action": "TAB_HOME" },
     { "id": "apps", "label": "APPS", "action": "TAB_APPS" },
     { "id": "game", "label": "GAME", "action": "TAB_GAME" }
-  ]
+  ],
+  "apps": {
+    "com.spotify.music": { "label": "MUSIC", "favorite": true, "game": true },
+    "com.android.chrome": { "hidden": true }
+  }
 }
 ```
 
-- `folders` is required. At most 8 folders. At most 12 apps per folder.
+- At least one of `folders` or `apps` is required. At most 8 folders. At most 12 apps per folder.
+-   `folders` missing or invalid falls back to the default folders.
 - Folder `id` must match `^[a-z0-9_]{1,32}$` and be unique.
 - Folder `title` is limited to 20 characters.
 - Folder `accent` is `coral`, `amber` or `rose`.
@@ -120,6 +125,14 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
 - When no `game` pin is present, the launcher adds a GAME pin so the tab stays reachable.
 - Folder edits made in CONFIG save to `launcher_layout_user.json` and beat the pack layout.
   Dock pins still come from the pack.
+- `apps` holds optional per-app rules, at most 100 entries. Keys must be valid Android package
+  names. Each entry can set `label` (up to 24 characters), `hidden`, `game` and `favorite`.
+- Pack app rules apply to every activity of that package. The user's own rename, hide, favorite
+  or game marks win over pack rules. A CONFIG change is saved in `app_overrides` and is not part
+  of the layout pack.
+- Apps hidden by a pack show in CONFIG > HIDDEN APPS with a `FROM PACK` note and a SHOW button.
+  SHOW saves a user override, so the app stays visible until the user hides it again.
+- Removing the layout pack removes its rules. User overrides stay.
 
 ## sound.json
 
@@ -195,7 +208,7 @@ my_sound_pack.zip
 
 When a JSON file is imported alone, the launcher picks the pack type from its keys:
 
-1. `folders` means `launcher_layout.json`.
+1. `folders` or `apps` means `launcher_layout.json`.
 2. `colors`, `palette`, `cardOverrides`, `geometry` or `wallpaper` means `launcher_theme.json`.
 3. `profiles`, `globalVolume`, `hapticMs` or `basePitch` means `sound.json`.
 4. `name`, `author`, `version` or `description` means `pack.json`.

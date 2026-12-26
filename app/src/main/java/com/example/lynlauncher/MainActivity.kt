@@ -1,5 +1,6 @@
 package com.example.lynlauncher
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +14,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -33,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: AppListViewModel by viewModels()
     private val mediaViewModel: MediaViewModel by viewModels()
     private val launcherViewModel: LauncherViewModel by viewModels()
+    private val homeRequests = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +44,16 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            LynTerminal(viewModel, mediaViewModel, launcherViewModel)
+            LynTerminal(viewModel, mediaViewModel, launcherViewModel, homeRequests.intValue)
+        }
+    }
+
+    /** HOME pressed while LYN is already the top app: return to the HOME tab. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            homeRequests.intValue += 1
         }
     }
 }
@@ -51,6 +63,7 @@ private fun LynTerminal(
     viewModel: AppListViewModel,
     mediaViewModel: MediaViewModel,
     launcherViewModel: LauncherViewModel,
+    homeRequest: Int,
 ) {
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
@@ -185,6 +198,7 @@ private fun LynTerminal(
                 onExportBackup = openBackupExport,
                 onImportBackup = openBackupImport,
                 onPickIntroVideo = openIntroVideoPicker,
+                homeRequest = homeRequest,
             )
         }
     }

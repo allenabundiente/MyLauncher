@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.AppShortcut
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 
@@ -59,12 +60,15 @@ internal fun openAppInfo(context: Context, app: AppEntry) {
 
 /**
  * Long-press menu for an app icon.
- * Actions: open the app, open Android app info, rename the icon, pin it as a HOME card, or hide it.
- * Renaming runs in the same dialog. Pinning reports back when the HOME grid is full.
+ * Actions: open the app, run one of its Android app shortcuts, open Android app info, rename the
+ * icon, pin it as a HOME card, or hide it. Renaming runs in the same dialog. Pinning reports
+ * back when the HOME grid is full.
  */
 @Composable
 fun AppActionDialog(
     app: AppEntry,
+    shortcuts: List<AppShortcut> = emptyList(),
+    onShortcut: (AppShortcut) -> Unit = {},
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onOpenInfo: () -> Unit,
@@ -156,6 +160,13 @@ fun AppActionDialog(
 
             if (!renaming) {
                 ActionRow("OPEN APP", "Launch this app", palette.accentCoral) { onOpen() }
+                shortcuts.forEach { shortcut ->
+                    ActionRow(
+                        title = shortcut.label.uppercase(),
+                        subtitle = "App shortcut",
+                        accent = palette.accentAmber,
+                    ) { onShortcut(shortcut) }
+                }
                 ActionRow("APP INFO", "Open Android app settings", palette.accentAmber) { onOpenInfo() }
                 ActionRow("RENAME", "Set a short label for this icon", palette.accentRose) {
                     renaming = true

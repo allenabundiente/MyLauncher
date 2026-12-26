@@ -71,6 +71,7 @@ import androidx.compose.ui.zIndex
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.AppShortcuts
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
@@ -122,6 +123,7 @@ fun LynShell(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
+    homeRequest: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -230,6 +232,17 @@ fun LynShell(
         searchFocusRequest += 1
     }
     val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
+    // HOME pressed while the launcher is open: go back to the HOME tab and clear page history.
+    LaunchedEffect(homeRequest) {
+        if (homeRequest > 0 && (activeTabId != LynTab.HOME.id || openFolderId != null)) {
+            openFolderId = null
+            if (activeTabId != LynTab.HOME.id) {
+                focusDockOnTab = true
+                activeTabId = LynTab.HOME.id
+            }
+            backStack.clear()
+        }
+    }
     // Opening a HOME folder adds a history step, so BACK returns to the page before it.
     val openFolderStep: (FolderSpec) -> Unit = { folder ->
         if (openFolderId == null) {
@@ -760,8 +773,16 @@ fun LynShell(
         }
 
         appMenuTarget?.let { target ->
+            val shortcuts = remember(target.packageName, target.activityName) {
+                AppShortcuts.list(context, target.packageName)
+            }
             AppActionDialog(
                 app = target,
+                shortcuts = shortcuts,
+                onShortcut = { shortcut ->
+                    AppShortcuts.launch(context, shortcut)
+                    appMenuTarget = null
+                },
                 onDismiss = { appMenuTarget = null },
                 onOpen = {
                     viewModel.launch(target)

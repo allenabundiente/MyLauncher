@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
@@ -150,6 +151,7 @@ fun ConfigTabScreen(
     val clean = LocalLynClean.current
     val gap = geometry.gridGapDp.dp
     val radius = geometry.cardRadiusDp.dp
+    val controls by viewModel.controls.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
@@ -973,7 +975,7 @@ fun ConfigTabScreen(
                 activeId = activeSectionId,
             ) {
             ConfigCard {
-                MediaWaveControls(state = state, viewModel = viewModel)
+                MediaWaveControls(controls = controls, viewModel = viewModel)
             }
             }
 
@@ -987,7 +989,7 @@ fun ConfigTabScreen(
             ConfigCard {
                 ConfigSlider(
                     label = "VOLUME",
-                    value = state.soundVolume,
+                    value = controls.soundVolume,
                     range = 0f..1f,
                     format = { "${(it * 100).roundToInt()}%" },
                     onCommit = viewModel::setVolume,
@@ -998,7 +1000,7 @@ fun ConfigTabScreen(
                         .fillMaxWidth()
                         .navFocus(RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
-                        .navClickable(onClickLabel = "Toggle haptics") { viewModel.setHaptics(!state.hapticsEnabled) }
+                        .navClickable(onClickLabel = "Toggle haptics") { viewModel.setHaptics(!controls.hapticsEnabled) }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1020,7 +1022,7 @@ fun ConfigTabScreen(
                             lineHeight = 17.sp,
                         )
                     }
-                    LynToggleSwitch(checked = state.hapticsEnabled, onCheckedChange = viewModel::setHaptics)
+                    LynToggleSwitch(checked = controls.hapticsEnabled, onCheckedChange = viewModel::setHaptics)
                 }
             }
             }

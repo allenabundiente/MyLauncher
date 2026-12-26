@@ -91,6 +91,15 @@ data class LauncherUiState(
     val heroArts: Map<String, String> = emptyMap(),
     val wallpaperPath: String? = null,
     val wallpaperVersion: Int = 0,
+    val gameIntro: LynGameIntro = LynGameIntro(),
+    val packSource: String = "BUILT-IN PACK",
+    val packFiles: List<PackFileStatus> = emptyList(),
+    val message: String? = null,
+)
+
+/** Sound, haptics and MEDIA wave settings. Kept apart so slider drags do not recompose every screen. */
+@Immutable
+data class LauncherControls(
     val soundVolume: Float = 0.65f,
     val hapticsEnabled: Boolean = true,
     val mediaWaveEnabled: Boolean = true,
@@ -98,10 +107,6 @@ data class LauncherUiState(
     val mediaWaveColor: String = MediaWaves.COLOR_THEME,
     val mediaWaveSpeed: Float = 1f,
     val mediaWaveHeight: Float = 0.7f,
-    val gameIntro: LynGameIntro = LynGameIntro(),
-    val packSource: String = "BUILT-IN PACK",
-    val packFiles: List<PackFileStatus> = emptyList(),
-    val message: String? = null,
 )
 
 /**
@@ -118,6 +123,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private val _controls = MutableStateFlow(LauncherControls())
+    val controls: StateFlow<LauncherControls> = _controls.asStateFlow()
 
     private var packs: LoadedPacks = LoadedPacks()
 
@@ -151,6 +159,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         feedback.applySoundPack(loaded.sound, haptics)
         feedback.setVolume(volume)
+        _controls.value = LauncherControls(
+            soundVolume = volume,
+            hapticsEnabled = haptics,
+            mediaWaveEnabled = mediaWaveEnabled,
+            mediaWaveStyle = mediaWaveStyle,
+            mediaWaveColor = mediaWaveColor,
+            mediaWaveSpeed = mediaWaveSpeed,
+            mediaWaveHeight = mediaWaveHeight,
+        )
         _uiState.value = LauncherUiState(
             palette = ThemeProfiles.paletteFor(design.preset, loaded.palette, customThemes, systemDark()),
             packPalette = loaded.palette,
@@ -168,13 +185,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             artPath = artPath,
             heroArts = heroArts,
             wallpaperPath = wallpaperPath,
-            soundVolume = volume,
-            hapticsEnabled = haptics,
-            mediaWaveEnabled = mediaWaveEnabled,
-            mediaWaveStyle = mediaWaveStyle,
-            mediaWaveColor = mediaWaveColor,
-            mediaWaveSpeed = mediaWaveSpeed,
-            mediaWaveHeight = mediaWaveHeight,
             gameIntro = gameIntro,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
@@ -677,44 +687,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clamped = ValueClamp.volume(value)
         prefs.edit().putFloat(KEY_VOLUME, clamped).apply()
         feedback.setVolume(clamped)
-        _uiState.update { it.copy(soundVolume = clamped) }
+        _controls.update { it.copy(soundVolume = clamped) }
     }
 
     fun setHaptics(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
         feedback.setHaptics(enabled)
-        _uiState.update { it.copy(hapticsEnabled = enabled) }
+        _controls.update { it.copy(hapticsEnabled = enabled) }
     }
 
     // ---- MEDIA tab sound wave ----
 
     fun setMediaWaveEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WAVE_ENABLED, enabled).apply()
-        _uiState.update { it.copy(mediaWaveEnabled = enabled) }
+        _controls.update { it.copy(mediaWaveEnabled = enabled) }
     }
 
     fun setMediaWaveStyle(style: String) {
         val clean = MediaWaves.cleanStyle(style)
         prefs.edit().putString(KEY_WAVE_STYLE, clean).apply()
-        _uiState.update { it.copy(mediaWaveStyle = clean) }
+        _controls.update { it.copy(mediaWaveStyle = clean) }
     }
 
     fun setMediaWaveColor(color: String) {
         val clean = MediaWaves.cleanColor(color)
         prefs.edit().putString(KEY_WAVE_COLOR, clean).apply()
-        _uiState.update { it.copy(mediaWaveColor = clean) }
+        _controls.update { it.copy(mediaWaveColor = clean) }
     }
 
     fun setMediaWaveSpeed(speed: Float) {
         val clean = MediaWaves.cleanSpeed(speed)
         prefs.edit().putFloat(KEY_WAVE_SPEED, clean).apply()
-        _uiState.update { it.copy(mediaWaveSpeed = clean) }
+        _controls.update { it.copy(mediaWaveSpeed = clean) }
     }
 
     fun setMediaWaveHeight(height: Float) {
         val clean = MediaWaves.cleanHeight(height)
         prefs.edit().putFloat(KEY_WAVE_HEIGHT, clean).apply()
-        _uiState.update { it.copy(mediaWaveHeight = clean) }
+        _controls.update { it.copy(mediaWaveHeight = clean) }
     }
 
     // ---- game mode intro ----
@@ -820,7 +830,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }
     }
@@ -833,7 +843,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
             publish(loaded, readDesign(loaded), message = "PACK REMOVED: $name", status = status)
         }
     }
@@ -904,6 +914,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             packs = loaded
             feedback.applySoundPack(loaded.sound, true)
             feedback.setVolume(loaded.sound.globalVolume)
+            _controls.value = LauncherControls(soundVolume = loaded.sound.globalVolume)
             _uiState.update {
                 it.copy(
                     wallpaperPath = null,
@@ -916,13 +927,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     artVersion = it.artVersion + 1,
                     appOverrides = emptyMap(),
                     customThemes = emptyList(),
-                    soundVolume = loaded.sound.globalVolume,
-                    hapticsEnabled = true,
-                    mediaWaveEnabled = true,
-                    mediaWaveStyle = MediaWaves.WAVE,
-                    mediaWaveColor = MediaWaves.COLOR_THEME,
-                    mediaWaveSpeed = 1f,
-                    mediaWaveHeight = 0.7f,
                     gameIntro = LynGameIntro(),
                 )
             }
@@ -1356,11 +1360,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
             val state = _uiState.value
+            val controls = _controls.value
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val root = JSONObject()
-                    root.put("volume", state.soundVolume.toDouble())
-                    root.put("haptics", state.hapticsEnabled)
+                    root.put("volume", controls.soundVolume.toDouble())
+                    root.put("haptics", controls.hapticsEnabled)
                     val design = state.design
                     root.put(
                         "design",
@@ -1411,11 +1416,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     root.put(
                         "mediaWave",
                         JSONObject()
-                            .put("enabled", state.mediaWaveEnabled)
-                            .put("style", state.mediaWaveStyle)
-                            .put("color", state.mediaWaveColor)
-                            .put("speed", state.mediaWaveSpeed.toDouble())
-                            .put("height", state.mediaWaveHeight.toDouble()),
+                            .put("enabled", controls.mediaWaveEnabled)
+                            .put("style", controls.mediaWaveStyle)
+                            .put("color", controls.mediaWaveColor)
+                            .put("speed", controls.mediaWaveSpeed.toDouble())
+                            .put("height", controls.mediaWaveHeight.toDouble()),
                     )
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
@@ -1473,7 +1478,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
-            feedback.applySoundPack(loaded.sound, _uiState.value.hapticsEnabled)
+            feedback.applySoundPack(loaded.sound, _controls.value.hapticsEnabled)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }
     }
@@ -1483,15 +1488,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun applyBackupSettings(settings: JSONObject) {
         val prefsEdit = prefs.edit()
         val current = _uiState.value
+        val control = _controls.value
 
         val volume = if (settings.has("volume")) {
             val raw = settings.optDouble("volume", Double.NaN)
-            if (raw.isFinite()) ValueClamp.volume(raw.toFloat()) else current.soundVolume
-        } else current.soundVolume
+            if (raw.isFinite()) ValueClamp.volume(raw.toFloat()) else control.soundVolume
+        } else control.soundVolume
         prefsEdit.putFloat(KEY_VOLUME, volume)
         feedback.setVolume(volume)
 
-        val haptics = if (settings.has("haptics")) settings.optBoolean("haptics", current.hapticsEnabled) else current.hapticsEnabled
+        val haptics = if (settings.has("haptics")) settings.optBoolean("haptics", control.hapticsEnabled) else control.hapticsEnabled
         prefsEdit.putBoolean(KEY_HAPTICS, haptics)
         feedback.setHaptics(haptics)
 
@@ -1605,13 +1611,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             current.keyMappings
         }
         val waveObj = settings.optJSONObject("mediaWave")
-        val waveEnabled = waveObj?.optBoolean("enabled", current.mediaWaveEnabled) ?: current.mediaWaveEnabled
-        val waveStyle = waveObj?.optString("style")?.let { MediaWaves.cleanStyle(it) } ?: current.mediaWaveStyle
-        val waveColor = waveObj?.optString("color")?.let { MediaWaves.cleanColor(it) } ?: current.mediaWaveColor
+        val waveEnabled = waveObj?.optBoolean("enabled", control.mediaWaveEnabled) ?: control.mediaWaveEnabled
+        val waveStyle = waveObj?.optString("style")?.let { MediaWaves.cleanStyle(it) } ?: control.mediaWaveStyle
+        val waveColor = waveObj?.optString("color")?.let { MediaWaves.cleanColor(it) } ?: control.mediaWaveColor
         val waveSpeed = waveObj?.optDouble("speed", Double.NaN)?.takeIf { it.isFinite() }
-            ?.let { MediaWaves.cleanSpeed(it.toFloat()) } ?: current.mediaWaveSpeed
+            ?.let { MediaWaves.cleanSpeed(it.toFloat()) } ?: control.mediaWaveSpeed
         val waveHeight = waveObj?.optDouble("height", Double.NaN)?.takeIf { it.isFinite() }
-            ?.let { MediaWaves.cleanHeight(it.toFloat()) } ?: current.mediaWaveHeight
+            ?.let { MediaWaves.cleanHeight(it.toFloat()) } ?: control.mediaWaveHeight
         prefsEdit.putBoolean(KEY_WAVE_ENABLED, waveEnabled)
         prefsEdit.putString(KEY_WAVE_STYLE, waveStyle)
         prefsEdit.putString(KEY_WAVE_COLOR, waveColor)
@@ -1665,15 +1671,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         prefsEdit.apply()
 
+        _controls.value = LauncherControls(
+            soundVolume = volume,
+            hapticsEnabled = haptics,
+            mediaWaveEnabled = waveEnabled,
+            mediaWaveStyle = waveStyle,
+            mediaWaveColor = waveColor,
+            mediaWaveSpeed = waveSpeed,
+            mediaWaveHeight = waveHeight,
+        )
         _uiState.update {
             it.copy(
-                soundVolume = volume,
-                hapticsEnabled = haptics,
-                mediaWaveEnabled = waveEnabled,
-                mediaWaveStyle = waveStyle,
-                mediaWaveColor = waveColor,
-                mediaWaveSpeed = waveSpeed,
-                mediaWaveHeight = waveHeight,
                 design = design,
                 customThemes = customThemes,
                 homePages = homePages,

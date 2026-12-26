@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.example.lynlauncher.data.AppEntry
@@ -122,6 +123,7 @@ fun MediaTabScreen(
     val clean = LocalLynClean.current
     val geometry = LocalLynGeometry.current
     val effects = LocalLynEffects.current
+    val controls by launcherViewModel.controls.collectAsStateWithLifecycle()
     val gap = geometry.gridGapDp.dp
     val sessions = state.sessions
     val selectedIndex = sessions.indexOfFirst { it.key == state.selected?.key }.coerceAtLeast(0)
@@ -130,7 +132,7 @@ fun MediaTabScreen(
 
     val selected = state.selected
     val albumColor = rememberAlbumGlowColor(selected?.artwork)
-    val waveColors = when (launcherState.mediaWaveColor) {
+    val waveColors = when (controls.mediaWaveColor) {
         MediaWaves.COLOR_ALBUM -> listOf(albumColor ?: palette.accentCoral, palette.accentAmber)
         MediaWaves.COLOR_CORAL -> listOf(palette.accentCoral, palette.accentRose)
         MediaWaves.COLOR_AMBER -> listOf(palette.accentAmber, palette.accentCoral)
@@ -143,16 +145,16 @@ fun MediaTabScreen(
     val energy = 0.65f + ((trackSeed and 0xFF) / 255f) * 0.35f
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (launcherState.mediaWaveEnabled) {
+        if (controls.mediaWaveEnabled) {
             SoundWaveBackground(
                 playing = selected?.isPlaying == true,
                 energy = energy,
                 seed = trackSeed,
-                style = launcherState.mediaWaveStyle,
+                style = controls.mediaWaveStyle,
                 colors = waveColors,
-                speed = launcherState.mediaWaveSpeed,
-                heightScale = launcherState.mediaWaveHeight,
-                animate = !effects.superPerformance,
+                speed = controls.mediaWaveSpeed,
+                heightScale = controls.mediaWaveHeight,
+                animate = !effects.superPerformance && effects.visible,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -269,7 +271,7 @@ fun MediaTabScreen(
 
         if (showWaveDialog) {
             WaveSettingsDialog(
-                state = launcherState,
+                controls = controls,
                 viewModel = launcherViewModel,
                 onDismiss = { showWaveDialog = false },
             )
@@ -403,7 +405,7 @@ private fun SoundWaveBackground(
 
 @Composable
 private fun WaveSettingsDialog(
-    state: LauncherUiState,
+    controls: LauncherControls,
     viewModel: LauncherViewModel,
     onDismiss: () -> Unit,
 ) {
@@ -426,7 +428,7 @@ private fun WaveSettingsDialog(
                 letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.height(10.dp))
-            MediaWaveControls(state = state, viewModel = viewModel)
+            MediaWaveControls(controls = controls, viewModel = viewModel)
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -719,7 +721,7 @@ private fun CoverFlow(
     val scope = rememberCoroutineScope()
     val centerSession = sessions.firstOrNull { it.key == selectedKey } ?: sessions.firstOrNull()
     val artworkColor = rememberAlbumGlowColor(centerSession?.artwork)
-    val wave = rememberWavePhase(effects.richAnimations)
+    val wave = rememberWavePhase(effects.richAnimations && effects.visible)
     val scrollSpec: AnimationSpec<Float> = if (effects.shortFades) {
         tween(durationMillis = 120)
     } else {
@@ -969,7 +971,7 @@ private fun CarouselDots(
 ) {
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
-    val wave = rememberWavePhase(effects.richAnimations)
+    val wave = rememberWavePhase(effects.richAnimations && effects.visible)
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

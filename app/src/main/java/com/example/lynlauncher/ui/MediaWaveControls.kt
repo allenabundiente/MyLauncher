@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun MediaWaveControls(
-    state: LauncherUiState,
+    controls: LauncherControls,
     viewModel: LauncherViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -62,7 +62,7 @@ fun MediaWaveControls(
                 .fillMaxWidth()
                 .navFocus(RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
-                .clickable { viewModel.setMediaWaveEnabled(!state.mediaWaveEnabled) }
+                .clickable { viewModel.setMediaWaveEnabled(!controls.mediaWaveEnabled) }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -85,9 +85,9 @@ fun MediaWaveControls(
                     lineHeight = 17.sp,
                 )
             }
-            LynToggleSwitch(checked = state.mediaWaveEnabled, onCheckedChange = viewModel::setMediaWaveEnabled)
+            LynToggleSwitch(checked = controls.mediaWaveEnabled, onCheckedChange = viewModel::setMediaWaveEnabled)
         }
-        if (state.mediaWaveEnabled) {
+        if (controls.mediaWaveEnabled) {
             Spacer(Modifier.height(8.dp))
             WaveFieldLabel("STYLE")
             Row(
@@ -100,7 +100,7 @@ fun MediaWaveControls(
                 MediaWaves.STYLES.forEach { style ->
                     WaveChip(
                         label = MediaWaves.styleLabel(style),
-                        selected = state.mediaWaveStyle == style,
+                        selected = controls.mediaWaveStyle == style,
                     ) { viewModel.setMediaWaveStyle(style) }
                 }
             }
@@ -116,20 +116,20 @@ fun MediaWaveControls(
                 MediaWaves.COLORS.forEach { color ->
                     WaveChip(
                         label = MediaWaves.colorLabel(color),
-                        selected = state.mediaWaveColor == color,
+                        selected = controls.mediaWaveColor == color,
                     ) { viewModel.setMediaWaveColor(color) }
                 }
             }
             WaveSlider(
                 label = "SPEED",
-                value = state.mediaWaveSpeed,
+                value = controls.mediaWaveSpeed,
                 range = 0.3f..2.5f,
                 format = { "${(it * 100).roundToInt()}%" },
                 onCommit = viewModel::setMediaWaveSpeed,
             )
             WaveSlider(
                 label = "HEIGHT",
-                value = state.mediaWaveHeight,
+                value = controls.mediaWaveHeight,
                 range = 0.15f..1f,
                 format = { "${(it * 100).roundToInt()}%" },
                 onCommit = viewModel::setMediaWaveHeight,

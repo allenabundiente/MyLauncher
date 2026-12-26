@@ -78,6 +78,11 @@ private fun LynTerminal(
         )
     }
 
+    // The active theme also carries the overall design style (glass, neo-skeuomorphism, flat, outline).
+    val themeStyle = remember(launcherState.design.preset, launcherState.customThemes) {
+        ThemeProfiles.styleFor(launcherState.design.preset, launcherState.customThemes)
+    }
+
     // System pickers. Images are copied inside the launcher, so no storage permission is needed.
     val pickArt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launcherViewModel.onArtPicked(uri)
@@ -152,6 +157,7 @@ private fun LynTerminal(
         design = launcherState.design,
         effects = effects,
         gyroTilt = gyroTilt,
+        style = themeStyle,
     ) {
         CompositionLocalProvider(LocalLynFeedback provides feedback) {
             LynShell(

@@ -173,6 +173,12 @@ fun LynShell(
             ThemeProfiles.paletteFor(tabThemeId, launcherState.packPalette, launcherState.customThemes, systemDark)
         }
     }
+    // The theme also sets the design style. A tab with its own theme uses that theme's style.
+    val tabStyle = if (tabThemeId == TabThemes.FOLLOW) {
+        ThemeProfiles.styleFor(launcherState.design.preset, launcherState.customThemes)
+    } else {
+        ThemeProfiles.styleFor(tabThemeId, launcherState.customThemes)
+    }
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
     // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
     val backStack = remember { mutableStateListOf<PageStep>() }
@@ -425,7 +431,7 @@ fun LynShell(
         }
         BackHandler(enabled = true) { goBackPage() }
 
-        LynPaletteScope(tabPalette) {
+        LynPaletteScope(tabPalette, tabStyle) {
         CompositionLocalProvider(
             LocalLynHaze provides hazeState,
             LocalLynWallpaperColors provides wallpaperSwatches,

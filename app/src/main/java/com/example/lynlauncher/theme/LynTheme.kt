@@ -17,9 +17,13 @@ import com.example.lynlauncher.plugin.LynDesign
 import com.example.lynlauncher.plugin.LynEffects
 import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.LynPalette
+import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.plugin.ValueClamp
 
 val LocalLynPalette = staticCompositionLocalOf { LynPalette() }
+
+/** Overall design style of the active theme. See [ThemeStyles]. */
+val LocalLynThemeStyle = staticCompositionLocalOf { ThemeStyles.GLASS }
 val LocalLynGeometry = staticCompositionLocalOf { LynGeometry() }
 val LocalLynCardOverrides = staticCompositionLocalOf<Map<String, CardOverride>> { emptyMap() }
 val LocalLynDesign = staticCompositionLocalOf { LynDesign() }
@@ -42,9 +46,11 @@ fun LynTheme(
     design: LynDesign = LynDesign(),
     effects: LynEffects = LynEffects(),
     gyroTilt: State<Offset>? = null,
+    style: String = ThemeStyles.GLASS,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = remember(palette) { lynColorScheme(palette) }
+    val themeStyle = ThemeStyles.clean(style)
     val fallbackTilt = remember { mutableStateOf(Offset.Zero) }
     val tilt = gyroTilt ?: fallbackTilt
     val clean = remember(design) {
@@ -65,6 +71,7 @@ fun LynTheme(
     CompositionLocalProvider(
         LocalDensity provides scaledDensity,
         LocalLynPalette provides palette,
+        LocalLynThemeStyle provides themeStyle,
         LocalLynGeometry provides geometry,
         LocalLynCardOverrides provides cardOverrides,
         LocalLynDesign provides design,
@@ -96,16 +103,21 @@ private fun lynColorScheme(palette: LynPalette) = darkColorScheme(
 )
 
 /**
- * Swaps only the palette and Material colors inside [content].
+ * Swaps the palette, design style and Material colors inside [content].
  * The shell uses this for per-tab themes. Text scale and other locals stay unchanged.
  */
 @Composable
 fun LynPaletteScope(
     palette: LynPalette,
+    style: String = ThemeStyles.GLASS,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = remember(palette) { lynColorScheme(palette) }
-    CompositionLocalProvider(LocalLynPalette provides palette) {
+    val themeStyle = ThemeStyles.clean(style)
+    CompositionLocalProvider(
+        LocalLynPalette provides palette,
+        LocalLynThemeStyle provides themeStyle,
+    ) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }

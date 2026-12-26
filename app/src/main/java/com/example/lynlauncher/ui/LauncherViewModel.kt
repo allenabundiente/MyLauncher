@@ -57,6 +57,7 @@ import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
 import com.example.lynlauncher.plugin.ThemeProfiles
+import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.plugin.ThemeTones
 import com.example.lynlauncher.plugin.ValueClamp
 import com.example.lynlauncher.plugin.WallpaperStyles
@@ -405,6 +406,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemeTone(tone: String) {
         updateEditableTheme("THEME TONE: ${ThemeTones.label(tone)}") {
             it.copy(tone = ThemeTones.clean(tone))
+        }
+    }
+
+    /** Sets the overall design style of the active theme: glass, neo, flat or outline. */
+    fun setThemeStyle(style: String) {
+        updateEditableTheme("THEME STYLE: ${ThemeStyles.label(style)}") {
+            it.copy(style = ThemeStyles.clean(style))
         }
     }
 

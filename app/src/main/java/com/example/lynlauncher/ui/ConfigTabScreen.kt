@@ -120,6 +120,7 @@ import com.example.lynlauncher.plugin.ThemeColorRole
 import com.example.lynlauncher.plugin.ThemeCombo
 import com.example.lynlauncher.plugin.ThemeModes
 import com.example.lynlauncher.plugin.ThemeProfiles
+import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.plugin.ThemeTones
 import com.example.lynlauncher.plugin.WallpaperStyles
 import com.example.lynlauncher.theme.LocalLynClean
@@ -1569,6 +1570,22 @@ private fun PaletteEditor(
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        FieldLabel("STYLE")
+        ChipRow {
+            ThemeStyles.ALL.forEach { style ->
+                PillChip(label = ThemeStyles.label(style), selected = ThemeStyles.clean(theme.style) == style) {
+                    viewModel.setThemeStyle(style)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = ThemeStyles.hint(theme.style),
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
         ConfigSlider(
             label = "SATURATION",
             value = theme.saturation,
@@ -1686,8 +1703,7 @@ private fun PalettePreview(palette: LynPalette, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .weight(1f)
                     .height(28.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.surfaceContrast)
+                    .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 6.dp, blur = false)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -2713,8 +2729,8 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation super performance mode memory saver",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode wallpaper suggested combos tab themes per tab accent background",
-    "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth",
+    "palette" to "PALETTE & THEME colors custom themes edit copy duplicate reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background",
+    "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
     "key_mapping" to "KEY MAPPING controller buttons reset defaults bind swap",
     "game_intro" to "GAME INTRO startup animation effect color speed angle custom video",

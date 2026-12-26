@@ -53,6 +53,36 @@ object ThemeColorRole {
     fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: PRIMARY
 }
 
+/**
+ * Overall design style of a theme: surface shape, depth, edges and glow.
+ * GLASS keeps the liquid glass look. NEO is neo-skeuomorphism: soft, matte, raised parts.
+ * FLAT has even solid surfaces. OUTLINE has clear accent frames with little fill.
+ */
+object ThemeStyles {
+    const val GLASS = "glass"
+    const val NEO = "neo"
+    const val FLAT = "flat"
+    const val OUTLINE = "outline"
+
+    val ALL: List<String> = listOf(GLASS, NEO, FLAT, OUTLINE)
+
+    fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: GLASS
+
+    fun label(id: String): String = when (clean(id)) {
+        NEO -> "NEO"
+        FLAT -> "FLAT"
+        OUTLINE -> "OUTLINE"
+        else -> "GLASS"
+    }
+
+    fun hint(id: String): String = when (clean(id)) {
+        NEO -> "NEO-SKEUOMORPHISM: SOFT MATTE RAISED CARDS. LIGHT FROM THE TOP LEFT, SHADE AT THE BOTTOM RIGHT. NO BLUR."
+        FLAT -> "FLAT: SOLID EVEN CARDS. NO BLUR, SHADOWS OR SHINE."
+        OUTLINE -> "OUTLINE: CLEAR ACCENT FRAMES AROUND EACH CARD. ALMOST NO FILL, NO BLUR."
+        else -> "GLASS: THE LIQUID GLASS LOOK WITH BLUR, EDGES AND GLOW."
+    }
+}
+
 /** One suggested color combo for the editor. */
 @Immutable
 data class ThemeCombo(
@@ -75,6 +105,8 @@ data class CustomTheme(
     val primary: Color = Color(0xFFE57E57),
     val secondary: Color = Color(0xFFF5BE6B),
     val accent: Color = Color(0xFFEC5E68),
+    /** Overall design style. See [ThemeStyles]. */
+    val style: String = ThemeStyles.GLASS,
 )
 
 /**
@@ -193,6 +225,10 @@ object ThemeProfiles {
         accent = palette.accentRose,
     )
 
+    /** Style of the theme [id]. Built-in presets and the pack keep the GLASS look. */
+    fun styleFor(id: String, themes: List<CustomTheme>): String =
+        themes.firstOrNull { it.id == id }?.style?.let(ThemeStyles::clean) ?: ThemeStyles.GLASS
+
     fun paletteFor(
         id: String,
         packPalette: LynPalette,
@@ -304,6 +340,7 @@ object ThemeProfiles {
             obj.put("primary", hex(theme.primary))
             obj.put("secondary", hex(theme.secondary))
             obj.put("accent", hex(theme.accent))
+            obj.put("style", ThemeStyles.clean(theme.style))
             array.put(obj)
         }
         return array
@@ -332,6 +369,7 @@ object ThemeProfiles {
             val primary = parseColor(obj.optString("primary")) ?: Color(0xFFE57E57)
             val secondary = parseColor(obj.optString("secondary")) ?: Color(0xFFF5BE6B)
             val accent = parseColor(obj.optString("accent")) ?: Color(0xFFEC5E68)
+            val style = ThemeStyles.clean(obj.optString("style"))
             result.add(
                 CustomTheme(
                     id = id,
@@ -343,6 +381,7 @@ object ThemeProfiles {
                     primary = primary,
                     secondary = secondary,
                     accent = accent,
+                    style = style,
                 ),
             )
         }

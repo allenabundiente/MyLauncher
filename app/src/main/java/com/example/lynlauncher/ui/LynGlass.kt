@@ -28,9 +28,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.lynlauncher.plugin.LynGeometry
+import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynGyroTilt
+import com.example.lynlauncher.theme.LocalLynPalette
+import com.example.lynlauncher.theme.LocalLynThemeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -43,6 +46,8 @@ import dev.chrisbanes.haze.hazeChild
  * QUALITY gets a still refraction rim: the AGSL shader on top-level panels where it is available,
  * and a drawn prism rim on older phones and inner panels. Older phones in IDGAF use the plain
  * frosted blur with a gradient top glow and a moving highlight.
+ * A theme can also change the whole surface style: NEO raises soft matte parts with a bevel,
+ * FLAT uses even solid cards, and OUTLINE uses clear accent frames over almost no fill.
  */
 
 /** Haze state of the wallpaper behind the shell. Null disables backdrop blur (for example in dialogs). */
@@ -97,7 +102,13 @@ private fun hazeStyle(
     )
 }
 
-/** Frosted glass panel: soft shadow, Haze blur, liquid optics and a thin border. */
+/**
+ * Panel surface. The theme style picks the look:
+ * GLASS: soft shadow, Haze blur, liquid optics and a thin border.
+ * NEO: soft matte raised card with a top-left light edge and a bottom-right shade edge.
+ * FLAT: even solid card with no shadow, blur, shine or border.
+ * OUTLINE: clear accent frame over a light fill, with no shadow or blur.
+ */
 @Composable
 fun Modifier.glass(
     fill: Color,
@@ -113,38 +124,133 @@ fun Modifier.glass(
     val effects = LocalLynEffects.current
     val hazeState = LocalLynHaze.current
     val depth = LocalLynGlassDepth.current
-    val elev = elevation * geometry.shadowScale.coerceIn(0f, 2f)
+    val style = ThemeStyles.clean(LocalLynThemeStyle.current)
+    val accent = LocalLynPalette.current.accentCoral
+    val neo = style == ThemeStyles.NEO
+    val elev = elevation * (if (neo) 1.15f else 1f) * geometry.shadowScale.coerceIn(0f, 2f)
     val borderWidth = geometry.borderWidthDp.coerceIn(0f, 3f).dp
     var result = this
-    if (elev > 0.dp && effects.softShadows) {
+    if (style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && elev > 0.dp && effects.softShadows) {
         result = result.shadow(
             elevation = elev,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.42f),
-            spotColor = Color.Black.copy(alpha = 0.52f),
+            ambientColor = Color.Black.copy(alpha = if (neo) 0.30f else 0.42f),
+            spotColor = Color.Black.copy(alpha = if (neo) 0.40f else 0.52f),
         )
     }
+    val scale = opacityScale.coerceIn(0f, 1f)
     result = result.clip(shape)
-    // IDGAF top-level panels blur the live wallpaper with Haze. QUALITY and PERFORMANCE use a fill:
-    // QUALITY sits over one cached blurred wallpaper, PERFORMANCE uses solid tinted glass.
-    if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
-        result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, opacityScale, blurScale))
-    } else {
-        val body = if (effects.performance) {
-            solidGlassFill(fill, geometry.glassOpacity, opacityScale)
-        } else {
-            glassFill(fill, geometry.glassOpacity, opacityScale)
+    when (style) {
+        ThemeStyles.NEO -> {
+            result = result
+                .background(neoFill(fill, geometry.glassOpacity, opacityScale))
+                .neoBevel(shape)
         }
-        result = result.background(body)
+        ThemeStyles.FLAT -> result = result.background(flatFill(fill, opacityScale))
+        ThemeStyles.OUTLINE -> result = result.background(fill.copy(alpha = 0.12f * scale))
+        else -> {
+            // IDGAF top-level panels blur the live wallpaper with Haze. QUALITY and PERFORMANCE use a fill:
+            // QUALITY sits over one cached blurred wallpaper, PERFORMANCE uses solid tinted glass.
+            if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
+                result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, opacityScale, blurScale))
+            } else {
+                val body = if (effects.performance) {
+                    solidGlassFill(fill, geometry.glassOpacity, opacityScale)
+                } else {
+                    glassFill(fill, geometry.glassOpacity, opacityScale)
+                }
+                result = result.background(body)
+            }
+            result = result.glassOptics(shape, refraction = effects.refraction)
+        }
     }
-    result = result.glassOptics(shape, refraction = effects.refraction)
     val borderAlpha = borderOpacity.coerceIn(0f, 1f)
-    if (showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
+    if (style == ThemeStyles.OUTLINE) {
+        // A clear accent frame. The width never drops below 1.4dp so the frame stays visible.
+        val frame = if (borderWidth > 1.4.dp) borderWidth else 1.4.dp
+        if (borderAlpha > 0f) {
+            result = result.border(frame, accent.copy(alpha = 0.85f * borderAlpha), shape)
+        }
+    } else if (style == ThemeStyles.GLASS && showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
         val edge = glassBorder(fill)
         result = result.border(borderWidth, edge.copy(alpha = edge.alpha * borderAlpha), shape)
     }
     return result
+}
+
+/** NEO fill: a soft matte surface lifted a little toward white for a raised look. */
+private fun neoFill(color: Color, opacity: Float, opacityScale: Float): Color {
+    val light = color.luminance() > 0.5f
+    val lift = if (light) 0f else 0.08f
+    val raised = Color(
+        red = color.red + (1f - color.red) * lift,
+        green = color.green + (1f - color.green) * lift,
+        blue = color.blue + (1f - color.blue) * lift,
+        alpha = 1f,
+    )
+    val scale = opacityScale.coerceIn(0f, 1f)
+    val alpha = (if (light) 0.97f else 0.95f) * opacity.coerceIn(0.4f, 1f) * scale
+    return raised.copy(alpha = alpha.coerceIn(if (scale >= 0.999f) 0.80f else 0f, 1f))
+}
+
+/** FLAT fill: an even solid card, readable on any wallpaper. */
+private fun flatFill(color: Color, opacityScale: Float): Color {
+    val scale = opacityScale.coerceIn(0f, 1f)
+    val base = if (color.luminance() > 0.5f) 0.94f else 0.92f
+    return color.copy(alpha = (base * scale).coerceIn(if (scale >= 0.999f) 0.78f else 0f, 1f))
+}
+
+/** Raised bevel for NEO: light comes from the top left, shade falls to the bottom right. */
+private fun Modifier.neoBevel(shape: Shape): Modifier = drawWithCache {
+    val radius = shape.radiusPx(size, this)
+    val stroke = 1.6.dp.toPx()
+    val inset = stroke / 2f + 0.5.dp.toPx()
+    val width = (size.width - inset * 2f).coerceAtLeast(0f)
+    val height = (size.height - inset * 2f).coerceAtLeast(0f)
+    val corner = CornerRadius((radius - inset).coerceAtLeast(0f))
+    val topLight = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.66f),
+            Color.White.copy(alpha = 0.10f),
+            Color.Transparent,
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    val bottomShade = Brush.linearGradient(
+        colors = listOf(
+            Color.Transparent,
+            Color.Black.copy(alpha = 0.12f),
+            Color.Black.copy(alpha = 0.40f),
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    val innerGlow = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.16f),
+        0.38f to Color.Transparent,
+        1f to Color.Transparent,
+    )
+    onDrawBehind {
+        drawRect(brush = innerGlow)
+        if (width > 0f && height > 0f && size.width > 1f && size.height > 1f) {
+            drawRoundRect(
+                brush = topLight,
+                topLeft = Offset(inset, inset),
+                size = Size(width, height),
+                cornerRadius = corner,
+                style = Stroke(stroke * 1.3f),
+            )
+            drawRoundRect(
+                brush = bottomShade,
+                topLeft = Offset(inset, inset),
+                size = Size(width, height),
+                cornerRadius = corner,
+                style = Stroke(stroke),
+            )
+        }
+    }
 }
 
 /**

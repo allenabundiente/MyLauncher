@@ -434,13 +434,25 @@ fun GameTabScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (deckCount == 0) {
-                    Text(
-                        text = "NO APPS FOUND",
-                        color = palette.surfaceSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "NO APPS FOUND",
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (!showAll) "PICK ALL TO SHOW EVERY APP" else "INSTALL APPS TO ADD GAMES",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 } else {
                     LazyRow(
                         state = listState,

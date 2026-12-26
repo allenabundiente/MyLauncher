@@ -724,7 +724,10 @@ private fun PageBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "${index + 1}" + if (page.cards.isEmpty()) " EMPTY" else "",
+                        text = "${index + 1}" + when {
+                            page.cards.isEmpty() -> " EMPTY"
+                            else -> " · ${page.cards.size}"
+                        },
                         color = if (active) palette.bg else palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

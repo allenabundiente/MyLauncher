@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lynlauncher.feedback.LocalLynFeedback
@@ -53,6 +55,8 @@ internal data class BatteryReading(
 @Composable
 fun LynTopBar(
     onSearch: () -> Unit,
+    backHint: String? = null,
+    backKey: String = "B",
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -108,6 +112,39 @@ fun LynTopBar(
                 letterSpacing = 1.sp,
                 maxLines = 1,
             )
+        }
+        // Shows where the controller BACK key goes next, for example "B: APPS".
+        if (backHint != null && !clean.hideControllerHelp) {
+            Row(
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = backKey,
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = backHint,
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 96.dp),
+                )
+            }
         }
         if (!clean.hideStatusLabels) {
             Text(

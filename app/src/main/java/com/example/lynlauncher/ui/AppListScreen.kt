@@ -96,6 +96,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynDesign
@@ -389,13 +390,26 @@ fun AppListScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = if (query.isBlank()) "NO LAUNCHABLE APPS FOUND" else "NO MATCH FOR \"${query.trim()}\"",
-                    color = palette.surfaceSecondary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                )
+                val backKey = LocalKeyMappings.current.actionLabel(ControlActions.BACK)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (query.isBlank()) "NO LAUNCHABLE APPS FOUND" else "NO MATCH FOR \"${query.trim()}\"",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "PRESS $backKey TO GO BACK",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         } else {
             when (layout) {

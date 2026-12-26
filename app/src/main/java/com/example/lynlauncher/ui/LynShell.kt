@@ -249,6 +249,7 @@ fun LynShell(
         appMenuTarget = app
     }
     val keyMappings = launcherState.keyMappings
+    val backKeyLabel = remember(keyMappings) { keyMappings.actionLabel(ControlActions.BACK) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
         if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0
@@ -357,6 +358,25 @@ fun LynShell(
         val bentoVariant = BentoLayouts.variantFor(isTablet, maxHeight >= maxWidth)
         val useRail = isTablet && geometry.dockMode != LynGeometry.DOCK_BOTTOM_SPLIT
         val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
+
+        // Tells the user where BACK goes next: the tab, folder, page or edit mode it returns to.
+        val backHint: String? = when {
+            bridge.editing -> "FINISH EDIT"
+            else -> {
+                val top = backStack.lastOrNull()
+                when {
+                    top != null && top.folderId != null -> "FOLDER"
+                    top != null && top.tabId != activeTabId -> LynTab.fromId(top.tabId).label
+                    top != null && top.homePages[bentoVariant] != launcherState.homePageIndex[bentoVariant] ->
+                        "PAGE ${(top.homePages[bentoVariant] ?: 0) + 1}"
+                    top != null -> "PREVIOUS"
+                    activeTabId != LynTab.HOME.id -> LynTab.HOME.label
+                    (launcherState.homePageIndex[bentoVariant] ?: 0) > 0 ->
+                        "PAGE ${launcherState.homePageIndex[bentoVariant] ?: 0}"
+                    else -> null
+                }
+            }
+        }
 
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
@@ -580,7 +600,7 @@ fun LynShell(
                     .navigationBarsPadding()
                     .padding(horizontal = if (isTablet) 16.dp else 10.dp, vertical = 8.dp),
             ) {
-                LynTopBar(onSearch = openCommand)
+                LynTopBar(onSearch = openCommand, backHint = backHint, backKey = backKeyLabel)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier

@@ -51,7 +51,7 @@ class ControllerBridge {
     var backHandler: (() -> Boolean)? = null
     var contextHandler: (() -> Boolean)? = null
     /** True while HOME edit mode is open, so PREV/NEXT page keys resize the selected card. */
-    var editing: Boolean = false
+    var editing: Boolean by mutableStateOf(false)
     /** Moves the edited card by grid cells (dx, dy). Returns true when a card was found. */
     var editMove: ((Int, Int) -> Boolean)? = null
     /** Resizes the edited card by cells (dw, dh). Returns true when a card was found. */

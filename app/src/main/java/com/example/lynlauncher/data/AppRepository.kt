@@ -37,6 +37,8 @@ data class AppEntry(
     val webUrl: String? = null,
     val shortcutPackage: String? = null,
     val shortcutId: String? = null,
+    /** Changes when a web app gets a new icon, so icon caches reload it. Zero for normal apps. */
+    val webIconRev: Int = 0,
 ) {
     /** True for a website app or a pinned browser shortcut that LYN shows as an app. */
     val isWebApp: Boolean

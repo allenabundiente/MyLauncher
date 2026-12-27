@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.4",
+            title = "PICK WEB APP ICONS",
+            items = listOf(
+                "PICK AN IMAGE FOR A TYPED WEB APP ICON IN CONFIG > WEB APPS > EDIT > PICK IMAGE.",
+                "THE IMAGE IS COPIED INTO APP STORAGE WITH THE ART STORAGE, CHECKED AS A REAL IMAGE UNDER 8 MB AND SHRUNK TO A SMALL PNG.",
+                "THE NEW ICON SHOWS IN APPS, FOLDERS, HOME, GAME AND THE HOME CARD WIDGET. NO NETWORK PERMISSION IS NEEDED. REMOVING THE WEB APP DELETES ITS ICON FILE.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.3",
             title = "EDIT WEB APPS",
             items = listOf(

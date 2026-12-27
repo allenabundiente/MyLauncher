@@ -129,7 +129,7 @@ fun rememberAppIcon(app: AppEntry): ImageBitmap? {
     }
     val packIcons by PackIconRules.icons.collectAsStateWithLifecycle()
     val packKey = packIcons.packPackage + "|" + (packIcons.icons[app.packageName] ?: "")
-    val cacheKey = appKey + "|" + packKey + "|" + (spec?.cacheKey ?: "plain")
+    val cacheKey = appKey + "|" + packKey + "|" + (spec?.cacheKey ?: "plain") + "|" + app.webIconRev
     val state = produceState<ImageBitmap?>(
         initialValue = iconCache.get(cacheKey),
         key1 = cacheKey,
@@ -152,7 +152,7 @@ fun rememberArcadeIcon(app: AppEntry): ImageBitmap? {
     val context = LocalContext.current
     val packIcons by PackIconRules.icons.collectAsStateWithLifecycle()
     val appKey = app.packageName + "/" + app.activityName
-    val cacheKey = appKey + "|" + packIcons.packPackage + "|" + (packIcons.icons[app.packageName] ?: "")
+    val cacheKey = appKey + "|" + packIcons.packPackage + "|" + (packIcons.icons[app.packageName] ?: "") + "|" + app.webIconRev
     val state = produceState<ImageBitmap?>(
         initialValue = arcadeIconCache.get(cacheKey),
         key1 = cacheKey,

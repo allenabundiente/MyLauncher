@@ -1,6 +1,8 @@
 package com.example.lynlauncher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -56,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -141,6 +144,9 @@ import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.theme.LocalLynWallpaperColors
 import com.example.lynlauncher.theme.LynPaletteScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -2910,8 +2916,32 @@ private fun WebAppsSection() {
     var editLink by remember { mutableStateOf("") }
     var editBrowser by remember { mutableStateOf("") }
     var editMessage by remember { mutableStateOf<String?>(null) }
+    var editHasIcon by remember { mutableStateOf(false) }
     var browsers by remember { mutableStateOf(emptyList<BrowserChoice>()) }
+    var pickingIconId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val shortcuts = remember { runCatching { WebApps.pinnedShortcuts(context) }.getOrDefault(emptyList()) }
+    // Images are copied into app storage with ArtStorage, so no storage or network permission is needed.
+    val pickWebIcon = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = pickingIconId
+        pickingIconId = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        val appContext = context.applicationContext
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { WebApps.setIcon(appContext, target, uri) }
+            webApps = WebApps.list(context)
+            val editing = webApps.firstOrNull { it.id == target }
+            if (editingId == target) {
+                editHasIcon = editing != null && WebApps.iconFile(appContext, target) != null
+                editMessage = if (saved) {
+                    "WEB APP ICON SAVED: ${editing?.label.orEmpty()}"
+                } else {
+                    "IMAGE NOT SAVED: PICK AN IMAGE UNDER 8 MB"
+                }
+            }
+            if (saved) message = "WEB APP ICON SAVED: ${editing?.label.orEmpty()}"
+        }
+    }
 
     ConfigCard {
         FieldLabel("WEB APPS // ${webApps.size} OF ${WebApps.MAX_APPS}")
@@ -2919,7 +2949,7 @@ private fun WebAppsSection() {
         Text(
             text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER, " +
                 "OR IN THE BROWSER YOU PICK FOR THAT LINK. " +
-                "TAP EDIT TO CHANGE A WEB APP NAME, LINK OR BROWSER. " +
+                "TAP EDIT TO CHANGE A WEB APP NAME, LINK, ICON OR BROWSER. " +
                 "WITH LYN AS THE DEFAULT HOME APP, ADD TO HOME SCREEN IN BRAVE ASKS YOU TO ADD IT HERE. " +
                 "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH AND THE HOME CARD WIDGET.",
             color = palette.surfaceSecondary,
@@ -2978,6 +3008,7 @@ private fun WebAppsSection() {
                         editLink = web.url
                         editBrowser = web.linkBrowser
                         editMessage = null
+                        editHasIcon = WebApps.iconFile(context, web.id) != null
                         message = null
                         browsers = runCatching { WebApps.browsers(context) }.getOrDefault(emptyList())
                     }
@@ -3022,6 +3053,40 @@ private fun WebAppsSection() {
                     placeholder = "LINK, LIKE youtube.com",
                     description = "Web app link",
                     onValueChange = { raw -> editLink = raw.filterNot { it.isISOControl() }.take(WebApps.MAX_URL) },
+                )
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("APP ICON")
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PillButton(
+                        label = "PICK IMAGE",
+                        bg = palette.accentCoral,
+                        fg = palette.bg,
+                    ) {
+                        pickingIconId = editing.id
+                        editMessage = null
+                        message = null
+                        pickWebIcon.launch(arrayOf("image/*"))
+                    }
+                    if (editHasIcon) {
+                        Text(
+                            text = "CUSTOM ICON SET",
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE AND SHRUNK.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
                 )
                 Spacer(Modifier.height(8.dp))
                 FieldLabel("OPEN LINK WITH")
@@ -3652,7 +3717,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
     "backup" to "BACKUP export import save load restore",
     "folders" to "FOLDERS home add edit apps",
-    "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove edit rename open with",
+    "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove edit rename open with icon image picture logo",
     "hidden" to "HIDDEN APPS unhide show",
     "changelog" to "CHANGELOG release notes version updates history what is new",
 )

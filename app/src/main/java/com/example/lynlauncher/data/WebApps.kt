@@ -31,6 +31,8 @@ data class WebApp(
     val shortcutId: String = "",
     /** Browser that opens a typed link. Empty means the default browser. */
     val linkBrowser: String = "",
+    /** Goes up when the icon changes, so icon caches reload the new image. */
+    val iconRev: Int = 0,
 ) {
     val isShortcut: Boolean get() = browserPackage.isNotEmpty() && shortcutId.isNotEmpty()
 }
@@ -103,7 +105,9 @@ object WebApps {
     private const val MAX_BROWSER_SCAN = 16
     private const val MAX_BROWSER_CHOICES = 24
     private const val MAX_ICON_BYTES = 512 * 1024
+    private const val MAX_PICK_BYTES = 8 * 1024 * 1024
     private const val ICON_PX = 96
+    private const val PICK_ICON_PX = 192
 
     private val ID = Regex("^[a-z0-9_]{1,24}$")
     private val PACKAGE = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
@@ -174,6 +178,7 @@ object WebApps {
         webUrl = web.url.ifEmpty { null },
         shortcutPackage = web.browserPackage.ifEmpty { null },
         shortcutId = web.shortcutId.ifEmpty { null },
+        webIconRev = web.iconRev,
     )
 
     private fun newId(existing: List<WebApp>): String {
@@ -242,6 +247,51 @@ object WebApps {
         }
         save(context, existing.map { if (it.id == clean) updated else it })
         return updated
+    }
+
+    /**
+     * Saves a picked image as the icon of a web app. The image is copied into app storage with
+     * [ArtStorage], checked as a real image under 8 MB, shrunk to a small PNG and saved as the
+     * web app icon. Returns false for a bad id, an unknown web app or a bad image.
+     */
+    fun setIcon(context: Context, id: String, uri: Uri): Boolean {
+        val clean = cleanId(id) ?: return false
+        val existing = list(context)
+        val web = existing.firstOrNull { it.id == clean } ?: return false
+        val picked = ArtStorage.save(
+            context,
+            uri,
+            fileName = "webapp_${clean}_pick",
+            maxBytes = MAX_PICK_BYTES,
+        ) ?: return false
+        val ok = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(picked, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= PICK_ICON_PX && bounds.outHeight / (sample * 2) >= PICK_ICON_PX) {
+                sample *= 2
+            }
+            val decoded = BitmapFactory.decodeFile(
+                picked,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return@runCatching false
+            val bitmap = fit(decoded, PICK_ICON_PX)
+            val out = File(context.filesDir, "webapp_$clean.png")
+            val tmp = File(context.filesDir, "webapp_$clean.png.tmp")
+            tmp.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+            if (!tmp.isFile || tmp.length() <= 0L || tmp.length() > MAX_ICON_BYTES) {
+                tmp.delete()
+                return@runCatching false
+            }
+            if (out.exists()) out.delete()
+            tmp.renameTo(out)
+        }.getOrDefault(false)
+        ArtStorage.delete(context, picked)
+        if (!ok) return false
+        val rev = (web.iconRev + 1).coerceAtLeast(1)
+        save(context, existing.map { if (it.id == clean) it.copy(iconRev = rev) else it })
+        return true
     }
 
     /** Installed browsers for the OPEN LINK WITH picker, sorted by name. */
@@ -575,6 +625,7 @@ object WebApps {
             } else if (openPkg.isNotEmpty()) {
                 obj.put("openWith", openPkg)
             }
+            if (web.iconRev > 0) obj.put("iconRev", web.iconRev)
             arr.put(obj)
         }
         return arr
@@ -606,6 +657,7 @@ object WebApps {
                     browserPackage = if (shortcutOk) pkg else "",
                     shortcutId = if (shortcutOk) sid else "",
                     linkBrowser = if (shortcutOk || url.isEmpty()) "" else linkPkg,
+                    iconRev = obj.optInt("iconRev", 0).coerceAtLeast(0),
                 ),
             )
         }

@@ -99,6 +99,7 @@ import com.example.lynlauncher.data.BrowserChoice
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
+import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
@@ -926,6 +927,27 @@ fun ConfigTabScreen(
                     text = "GRID: EVEN SQUARES WITH DRAG TO REORDER. " +
                         "WATERFALL: STAGGERED TILES OF DIFFERENT HEIGHTS. " +
                         "CAROUSEL: ONE LARGE CARD AT A TIME, LIKE A GAME CONSOLE.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                val gridColumns = GridColumns.clean(state.design.gridColumns)
+                FieldLabel("GRID COLUMNS")
+                ChipRow {
+                    GridColumns.ALL.forEach { count ->
+                        PillChip(
+                            label = count.toString(),
+                            selected = gridColumns == count,
+                        ) { viewModel.setGridColumns(count) }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "SETS THE NUMBER OF COLUMNS IN THE APPS GRID, THE APPS WATERFALL " +
+                        "AND THE APP GRID IN A HOME FOLDER. CAROUSEL SHOWS ONE CARD AT A TIME. " +
+                        "BAD VALUES FALL BACK TO 4.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,

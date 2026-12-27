@@ -166,6 +166,18 @@ object AppIndexLayouts {
     }
 }
 
+/** Column choices for the APPS app grids and the app grid in a HOME folder. */
+object GridColumns {
+    val ALL: List<Int> = listOf(4, 5, 6)
+    const val DEFAULT = 4
+
+    /** Keeps 4, 5 or 6. Any other value falls back to 4. */
+    fun clean(value: Int): Int = if (value in ALL) value else DEFAULT
+
+    /** Reads a saved or backup value. Missing or bad text falls back to 4. */
+    fun clean(raw: String?): Int = clean(raw?.trim()?.toIntOrNull() ?: DEFAULT)
+}
+
 /** Effect patterns for the GAME mode startup animation. */
 object GameIntroEffects {
     const val DOTS = "dots"
@@ -263,6 +275,8 @@ data class LynDesign(
     val promptStyle: String = ControllerPromptStyles.DEFAULT,
     val appIndexLayout: String = AppIndexLayouts.GRID,
     val appIndexShowIcons: Boolean = true,
+    /** Columns for the APPS app grids and the app grid in a HOME folder. See [GridColumns]. */
+    val gridColumns: Int = GridColumns.DEFAULT,
     /** Optional glass icon tiles. Off by default. */
     val glassIcons: Boolean = false,
     val glassIconLayer: String = GlassIconLayers.MONO,

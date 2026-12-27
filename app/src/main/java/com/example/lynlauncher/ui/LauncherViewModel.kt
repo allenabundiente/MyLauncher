@@ -42,6 +42,7 @@ import com.example.lynlauncher.plugin.GameIntroEffects
 import com.example.lynlauncher.plugin.GameRules
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
+import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.GlassIconOverrides
 import com.example.lynlauncher.plugin.HeroArts
 import com.example.lynlauncher.plugin.HomePageThemes
@@ -731,6 +732,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun setGridColumns(columns: Int) {
+        val clean = GridColumns.clean(columns)
+        prefs.edit().putString(KEY_GRID_COLUMNS, clean.toString()).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(gridColumns = clean),
+            message = "GRID COLUMNS: $clean",
+        )
+    }
+
     /** Turns the optional glass icon tiles on or off. Off by default. */
     fun setGlassIcons(on: Boolean) {
         prefs.edit().putBoolean(KEY_GLASS_ICONS, on).apply()
@@ -1224,6 +1235,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_PROMPT_STYLE)
                 .remove(KEY_APP_INDEX_LAYOUT)
                 .remove(KEY_APP_INDEX_ICONS)
+                .remove(KEY_GRID_COLUMNS)
                 .remove(KEY_GLASS_ICONS)
                 .remove(KEY_GLASS_LAYER)
                 .remove(KEY_GLASS_COLOR)
@@ -1797,6 +1809,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("promptStyle", design.promptStyle)
                             .put("appIndexLayout", design.appIndexLayout)
                             .put("appIndexShowIcons", design.appIndexShowIcons)
+                            .put("gridColumns", design.gridColumns)
                             .put("glassIcons", design.glassIcons)
                             .put("glassIconLayer", design.glassIconLayer)
                             .put("glassIconColor", design.glassIconColor)
@@ -1965,6 +1978,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = designObj?.optString("promptStyle")?.let { ControllerPromptStyles.clean(it) } ?: current.design.promptStyle,
             appIndexLayout = designObj?.optString("appIndexLayout")?.let { AppIndexLayouts.clean(it) } ?: current.design.appIndexLayout,
             appIndexShowIcons = designObj?.optBoolean("appIndexShowIcons", current.design.appIndexShowIcons) ?: current.design.appIndexShowIcons,
+            gridColumns = designObj?.optString("gridColumns")?.let { GridColumns.clean(it) } ?: current.design.gridColumns,
             glassIcons = designObj?.optBoolean("glassIcons", current.design.glassIcons) ?: current.design.glassIcons,
             glassIconLayer = designObj?.optString("glassIconLayer")?.let { GlassIconLayers.clean(it) } ?: current.design.glassIconLayer,
             glassIconColor = designObj?.optString("glassIconColor")?.let { GlassIconColors.clean(it) } ?: current.design.glassIconColor,
@@ -2007,6 +2021,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_PROMPT_STYLE, design.promptStyle)
         prefsEdit.putString(KEY_APP_INDEX_LAYOUT, design.appIndexLayout)
         prefsEdit.putBoolean(KEY_APP_INDEX_ICONS, design.appIndexShowIcons)
+        prefsEdit.putString(KEY_GRID_COLUMNS, design.gridColumns.toString())
         prefsEdit.putBoolean(KEY_GLASS_ICONS, design.glassIcons)
         prefsEdit.putString(KEY_GLASS_LAYER, design.glassIconLayer)
         prefsEdit.putString(KEY_GLASS_COLOR, design.glassIconColor)
@@ -2221,6 +2236,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             promptStyle = ControllerPromptStyles.clean(prefs.getString(KEY_PROMPT_STYLE, null) ?: defaults.promptStyle),
             appIndexLayout = AppIndexLayouts.clean(prefs.getString(KEY_APP_INDEX_LAYOUT, null)),
             appIndexShowIcons = prefs.getBoolean(KEY_APP_INDEX_ICONS, true),
+            gridColumns = GridColumns.clean(prefs.getString(KEY_GRID_COLUMNS, null)),
             glassIcons = prefs.getBoolean(KEY_GLASS_ICONS, false),
             glassIconLayer = GlassIconLayers.clean(prefs.getString(KEY_GLASS_LAYER, null)),
             glassIconColor = GlassIconColors.clean(prefs.getString(KEY_GLASS_COLOR, null)),
@@ -2400,6 +2416,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_PROMPT_STYLE = "controller_prompt_style"
         const val KEY_APP_INDEX_LAYOUT = "app_index_layout"
         const val KEY_APP_INDEX_ICONS = "app_index_show_icons"
+        const val KEY_GRID_COLUMNS = "grid_columns"
         const val KEY_GLASS_ICONS = "glass_icons_enabled"
         const val KEY_GLASS_LAYER = "glass_icon_layer"
         const val KEY_GLASS_COLOR = "glass_icon_color"

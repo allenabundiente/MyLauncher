@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.AppIndexLayouts
+import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.ControllerPromptInput
@@ -182,6 +183,7 @@ fun AppListScreen(
     val latestReorderEnabled = rememberUpdatedState(reorderEnabled)
     val actionSlop = with(density) { 8.dp.toPx() }
     val layout = AppIndexLayouts.clean(design.appIndexLayout)
+    val gridColumns = GridColumns.clean(design.gridColumns)
     // Titles only when the user turns icons off, or in PERFORMANCE mode.
     val titlesOnly = !design.appIndexShowIcons || effects.performance
 
@@ -329,12 +331,11 @@ fun AppListScreen(
                 val visible = info.visibleItemsInfo
                 if (visible.isEmpty()) return@onPreviewKeyEvent false
                 // Scroll the grid when focus is on the first or last visible row, so controller users can reach every app.
-                val columns = (info.viewportSize.width / with(density) { 106.dp.toPx() }.coerceAtLeast(1f))
-                    .toInt().coerceAtLeast(1)
+                val cols = gridColumns.coerceAtLeast(1)
                 val atEdge = if (down) {
-                    index > visible.last().index - columns
+                    index > visible.last().index - cols
                 } else {
-                    index < visible.first().index + columns
+                    index < visible.first().index + cols
                 }
                 if (!atEdge) return@onPreviewKeyEvent false
                 val amount = info.viewportSize.height * 0.6f
@@ -415,6 +416,7 @@ fun AppListScreen(
             when (layout) {
                 AppIndexLayouts.WATERFALL -> WaterfallApps(
                     apps = apps,
+                    columns = gridColumns,
                     state = waterfallState,
                     titlesOnly = titlesOnly,
                     modifier = Modifier
@@ -447,7 +449,7 @@ fun AppListScreen(
                         .weight(1f),
                 ) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 96.dp),
+                        columns = GridCells.Fixed(gridColumns),
                         state = gridState,
                         userScrollEnabled = !dragState.active,
                         modifier = Modifier
@@ -571,6 +573,7 @@ private fun tileAccent(index: Int, coral: Color, amber: Color, rose: Color): Col
 @Composable
 private fun WaterfallApps(
     apps: List<AppEntry>,
+    columns: Int,
     state: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
     titlesOnly: Boolean,
     modifier: Modifier = Modifier,
@@ -583,7 +586,7 @@ private fun WaterfallApps(
     val palette = LocalLynPalette.current
     val heights = listOf(138.dp, 112.dp, 164.dp, 126.dp, 150.dp, 118.dp)
     LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(minSize = 102.dp),
+        columns = StaggeredGridCells.Fixed(columns.coerceAtLeast(1)),
         state = state,
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

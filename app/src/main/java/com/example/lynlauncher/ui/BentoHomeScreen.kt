@@ -62,11 +62,13 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.HomeOrientations
 import com.example.lynlauncher.plugin.HomePage
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
+import com.example.lynlauncher.theme.LocalLynDesign
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 
@@ -1289,6 +1291,7 @@ internal fun FolderAppsDialog(
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     val iconShape = rememberIconShape()
     val feedback = LocalLynFeedback.current
+    val perRow = GridColumns.clean(LocalLynDesign.current.gridColumns)
     val installed = remember(folder.packages, apps) {
         folder.packages.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
     }
@@ -1345,7 +1348,6 @@ internal fun FolderAppsDialog(
                 if (installed.isEmpty()) {
                     DialogMessage("NO APPS FROM THIS FOLDER ARE INSTALLED. TAP ADD APPS TO PICK APPS.")
                 } else {
-                    val perRow = 4
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         installed.chunked(perRow).forEach { rowApps ->
                             Row(

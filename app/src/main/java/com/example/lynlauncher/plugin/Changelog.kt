@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.7",
+            title = "GRID COLUMNS 4 5 6",
+            items = listOf(
+                "CONFIG > APP INDEX NOW HAS GRID COLUMNS: PICK 4, 5 OR 6.",
+                "THE CHOICE SETS THE NUMBER OF COLUMNS IN THE APPS GRID, THE APPS WATERFALL AND THE APP GRID IN A HOME FOLDER.",
+                "ONLY 4, 5 AND 6 ARE KEPT. BAD SAVED VALUES AND BAD BACKUP VALUES FALL BACK TO 4. NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.6",
             title = "WEB APP ICON CROP AND PREVIEW",
             items = listOf(

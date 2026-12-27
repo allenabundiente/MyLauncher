@@ -294,6 +294,24 @@ object WebApps {
         return true
     }
 
+    /**
+     * Removes the saved icon image of a web app, so it shows its letter tile again.
+     * Returns false for a bad id or an unknown web app. Nothing else changes.
+     */
+    fun removeIcon(context: Context, id: String): Boolean {
+        val clean = cleanId(id) ?: return false
+        val existing = list(context)
+        val web = existing.firstOrNull { it.id == clean } ?: return false
+        runCatching { iconFile(context, clean)?.delete() }
+        runCatching {
+            File(context.filesDir, "webapp_${clean}_pick").delete()
+            File(context.filesDir, "webapp_$clean.png.tmp").delete()
+        }
+        val rev = (web.iconRev + 1).coerceAtLeast(1)
+        save(context, existing.map { if (it.id == clean) it.copy(iconRev = rev) else it })
+        return true
+    }
+
     /** Installed browsers for the OPEN LINK WITH picker, sorted by name. */
     fun browsers(context: Context): List<BrowserChoice> {
         val pm = context.packageManager

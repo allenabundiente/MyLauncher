@@ -3058,7 +3058,9 @@ private fun WebAppsSection() {
                 FieldLabel("APP ICON")
                 Spacer(Modifier.height(4.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -3072,6 +3074,25 @@ private fun WebAppsSection() {
                         message = null
                         pickWebIcon.launch(arrayOf("image/*"))
                     }
+                    PillButton(
+                        label = "REMOVE IMAGE",
+                        bg = if (editHasIcon) palette.accentRose.copy(alpha = 0.8f) else palette.surfaceSecondary.copy(alpha = 0.25f),
+                        fg = if (editHasIcon) palette.bg else palette.textOnDark,
+                    ) {
+                        if (!editHasIcon) {
+                            editMessage = "NO CUSTOM ICON TO REMOVE"
+                        } else {
+                            val removed = WebApps.removeIcon(context, editing.id)
+                            webApps = WebApps.list(context)
+                            editHasIcon = false
+                            editMessage = if (removed) {
+                                "WEB APP ICON REMOVED: ${editing.label} SHOWS ITS LETTER TILE"
+                            } else {
+                                "ICON COULD NOT BE REMOVED"
+                            }
+                            if (removed) message = "WEB APP ICON REMOVED: ${editing.label}"
+                        }
+                    }
                     if (editHasIcon) {
                         Text(
                             text = "CUSTOM ICON SET",
@@ -3083,7 +3104,8 @@ private fun WebAppsSection() {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE AND SHRUNK.",
+                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE AND SHRUNK. " +
+                        "REMOVE IMAGE DELETES IT AND SHOWS THE LETTER TILE AGAIN.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,

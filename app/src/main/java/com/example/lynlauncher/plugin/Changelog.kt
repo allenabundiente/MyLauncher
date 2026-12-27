@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.5",
+            title = "REMOVE WEB APP ICONS",
+            items = listOf(
+                "TAP REMOVE IMAGE NEXT TO PICK IMAGE IN CONFIG > WEB APPS > EDIT TO CLEAR A TYPED WEB APP ICON.",
+                "THE ICON FILE IS DELETED FROM APP STORAGE AND THE WEB APP SHOWS ITS LETTER TILE AGAIN IN APPS, FOLDERS, HOME, GAME AND THE HOME CARD WIDGET.",
+                "BAD IDS AND UNKNOWN WEB APPS DO NOTHING. BROWSER SHORTCUTS STILL USE THEIR BROWSER SHORTCUT ICON.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.4",
             title = "PICK WEB APP ICONS",
             items = listOf(

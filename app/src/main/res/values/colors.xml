@@ -2,4 +2,8 @@
 <resources>
     <color name="lyn_bg">#13110F</color>
     <color name="lyn_icon_bg">#1B1917</color>
+    <color name="lyn_text">#F4EFE4</color>
+    <color name="lyn_muted">#ACA69B</color>
+    <color name="lyn_amber">#F5BE6B</color>
+    <color name="lyn_coral">#E57E57</color>
 </resources>

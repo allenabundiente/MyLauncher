@@ -11,6 +11,16 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.8.0",
+            title = "HOME CARDS ON ANDROID WIDGETS",
+            items = listOf(
+                "NEW LYN HOME CARD WIDGET: PUT ONE SAVED HOME CARD ON ANY ANDROID HOME SCREEN.",
+                "PICK CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, NOTE, APP SHORTCUT, HERO IMAGE, FOLDER, MUSIC OR CONTROL PANEL.",
+                "TAP THE WIDGET TO OPEN THE APP, THE HOME NOTE OR THE RIGHT LYN TAB.",
+                "THE WIDGET READS LOCAL DATA ONLY. IT WORKS OFFLINE AND CHANGES NO SETTINGS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.7.0",
             title = "ANDROID GLOBAL SEARCH",
             items = listOf(

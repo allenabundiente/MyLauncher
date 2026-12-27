@@ -9,6 +9,7 @@ data class LynCommand(
     val tabId: String? = null,
     val search: String? = null,
     val packageName: String? = null,
+    val noteId: String? = null,
 )
 
 /**
@@ -16,10 +17,12 @@ data class LynCommand(
  *   lyn://tab/<home|apps|media|sys|game|config>
  *   lyn://search?q=<text>
  *   lyn://app/<package>
- * Links only switch tabs, open search or start an installed app. They change no settings.
+ *   lyn://note/<cardId>
+ * Links only switch tabs, open search, start an installed app or open a HOME note. They change no settings.
  */
 object LynCommands {
     private val PACKAGE = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
+    private val NOTE_ID = Regex("^[A-Za-z0-9_-]{1,32}$")
     private const val MAX_QUERY = 64
     private const val MAX_PACKAGE = 200
 
@@ -40,6 +43,10 @@ object LynCommands {
             "app" -> {
                 val pkg = (uri.getQueryParameter("package") ?: segment).trim().take(MAX_PACKAGE)
                 if (PACKAGE.matches(pkg)) LynCommand(packageName = pkg) else null
+            }
+            "note" -> {
+                val id = (uri.getQueryParameter("id") ?: segment).trim().take(32)
+                if (NOTE_ID.matches(id)) LynCommand(noteId = id) else null
             }
             else -> null
         }

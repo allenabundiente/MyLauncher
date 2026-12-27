@@ -11,6 +11,16 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.7.0",
+            title = "ANDROID GLOBAL SEARCH",
+            items = listOf(
+                "LYN SHOWS ITS APPS AND HOME NOTES AS READ-ONLY SUGGESTIONS IN ANDROID SEARCH.",
+                "TAP AN APP SUGGESTION TO OPEN THE APP. TAP A NOTE SUGGESTION TO OPEN THE NOTE ON HOME.",
+                "SEARCH WORKS OFFLINE. THE PROVIDER ONLY READS LOCAL DATA AND CANNOT WRITE.",
+                "HIDDEN APPS STAY HIDDEN. CUSTOM APP LABELS SHOW IN SEARCH.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.6.0",
             title = "ICON PACKS & CUSTOM APP ICONS",
             items = listOf(

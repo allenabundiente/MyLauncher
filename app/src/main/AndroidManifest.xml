@@ -48,6 +48,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="lyn" />
             </intent-filter>
+            <!-- Lets Android global search ask the read-only LYN search provider for suggestions. -->
+            <meta-data
+                android:name="android.app.searchable"
+                android:resource="@xml/searchable" />
             <!-- Assistant button and Android search intents open the APPS search field. -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
@@ -58,6 +62,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Read-only suggestions for Android global search: LYN apps and HOME notes. -->
+        <provider
+            android:name=".search.LynSearchProvider"
+            android:authorities="com.example.lynlauncher.search"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:label="@string/app_name"
+            android:syncable="false" />
 
         <!-- Empty listener: lets the launcher read the active media session. -->
         <service

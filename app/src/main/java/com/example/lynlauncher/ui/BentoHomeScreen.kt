@@ -98,6 +98,9 @@ fun BentoHomeScreen(
     onOpenFolder: (FolderSpec) -> Unit = {},
     showWallpaperPrompt: Boolean,
     onAppLongPress: (AppEntry) -> Unit = {},
+    openNoteId: String? = null,
+    openNoteTick: Int = 0,
+    onNoteRequestDone: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -130,6 +133,20 @@ fun BentoHomeScreen(
     val currentIndex = (pageIndices[variant] ?: 0).coerceIn(0, pages.lastIndex)
     val cards = pages[currentIndex].cards
     val vertical = HomeOrientations.clean(homeOrientation) == HomeOrientations.VERTICAL
+
+    // Opens a note picked in Android search or a lyn://note/ link, and moves to its page.
+    LaunchedEffect(openNoteTick, openNoteId) {
+        val id = openNoteId ?: return@LaunchedEffect
+        if (openNoteTick <= 0) return@LaunchedEffect
+        for ((index, page) in pages.withIndex()) {
+            val card = page.cards.firstOrNull { it.id == id && it.type == BentoCardTypes.NOTES }
+                ?: continue
+            if (index != currentIndex) viewModel.setHomePage(variant, index)
+            noteCard = card
+            break
+        }
+        onNoteRequestDone()
+    }
 
     // Controller BACK and CONTEXT follow the topmost dialog or edit mode on HOME.
     SideEffect {

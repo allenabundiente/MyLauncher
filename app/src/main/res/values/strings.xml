@@ -6,4 +6,6 @@
     <string name="widget_apps">APPS</string>
     <string name="widget_search">SEARCH</string>
     <string name="widget_media">MEDIA</string>
+    <string name="search_hint">Search LYN apps and notes</string>
+    <string name="search_settings_description">LYN apps and HOME notes. Works offline and never changes data.</string>
 </resources>

@@ -180,6 +180,9 @@ fun LynShell(
     val activeTab = LynTab.fromId(activeTabId)
     val systemDark = isSystemInDarkTheme()
     var searchFocusRequest by rememberSaveable { mutableIntStateOf(0) }
+    // A HOME note asked for by an Android search suggestion or a lyn://note/ link.
+    var noteRequest by remember { mutableStateOf<String?>(null) }
+    var noteRequestTick by remember { mutableIntStateOf(0) }
     // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
     val backStack = remember { mutableStateListOf<PageStep>() }
     val scrollMemory = remember { PageScrollMemory() }
@@ -254,6 +257,12 @@ fun LynShell(
     LaunchedEffect(commandId, command) {
         val action = command ?: return@LaunchedEffect
         action.packageName?.let { pkg -> viewModel.launchPackage(pkg) }
+        action.noteId?.let { id ->
+            openFolderId = null
+            selectTab(LynTab.HOME)
+            noteRequest = id
+            noteRequestTick += 1
+        }
         action.search?.let { text ->
             viewModel.onQueryChange(text)
             openCommand()
@@ -742,6 +751,9 @@ fun LynShell(
                                 musicState = musicState,
                                 media = media,
                                 searchFocusRequest = searchFocusRequest,
+                                openNoteId = noteRequest,
+                                openNoteTick = noteRequestTick,
+                                onNoteRequestDone = { noteRequest = null },
                                 onPrev = onPrev,
                                 onTogglePlay = onTogglePlay,
                                 onNext = onNext,
@@ -855,6 +867,9 @@ private fun TabContent(
     musicState: NowPlayingState,
     media: MediaUiState,
     searchFocusRequest: Int,
+    openNoteId: String?,
+    openNoteTick: Int,
+    onNoteRequestDone: () -> Unit,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -934,6 +949,9 @@ private fun TabContent(
             onLaunchApp = onLaunchApp,
             onOpenFolder = onOpenFolder,
             onAppLongPress = onAppLongPress,
+            openNoteId = openNoteId,
+            openNoteTick = openNoteTick,
+            onNoteRequestDone = onNoteRequestDone,
         )
         LynTab.APPS -> AppListScreen(
             viewModel = viewModel,

@@ -115,11 +115,15 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
   "apps": {
     "com.spotify.music": { "label": "MUSIC", "favorite": true, "game": true },
     "com.android.chrome": { "hidden": true }
-  }
+  },
+  "webApps": [
+    { "id": "web_1", "label": "YOUTUBE", "url": "https://youtube.com" },
+    { "id": "web_2", "label": "NEWS", "openWith": "com.brave.browser" }
+  ]
 }
 ```
 
-- At least one of `folders` or `apps` is required. At most 8 folders. At most 12 apps per folder.
+- At least one of `folders`, `apps` or `webApps` is required. At most 8 folders. At most 12 apps per folder.
 -   `folders` missing or invalid falls back to the default folders.
 - Folder `id` must match `^[a-z0-9_]{1,32}$` and be unique.
 - Folder `title` is limited to 20 characters.
@@ -141,6 +145,14 @@ wallpaper image picked on the phone. Image files inside packs are not supported 
 - Apps hidden by a pack show in CONFIG > HIDDEN APPS with a `FROM PACK` note and a SHOW button.
   SHOW saves a user override, so the app stays visible until the user hides it again.
 - Removing the layout pack removes its rules. User overrides stay.
+- `webApps` is optional. It uses the same format, checks and limits as web apps in backups:
+  at most 24 entries, unique ids matching `^[a-z0-9_]{1,24}$`, labels up to 40 characters,
+  `http` or `https` links up to 500 characters, valid `openWith` browser packages, and valid
+  `browser` plus `shortcut` pairs for browser shortcuts. A browser shortcut cannot also have
+  `openWith`.
+- Bad `webApps` data rejects the whole layout pack on import or backup restore before any
+  file changes. A stored layout pack with bad `webApps` data is ignored and falls back to the
+  default layout. A layout pack without `webApps` keeps the current web apps.
 
 ## Icon pack and custom app icons
 

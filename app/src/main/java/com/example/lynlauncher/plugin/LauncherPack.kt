@@ -1,5 +1,7 @@
 package com.example.lynlauncher.plugin
 
+import com.example.lynlauncher.data.WebApp
+
 /** Pack file names. Imported packs live in filesDir/packs, bundled packs in assets/packs. */
 object PackFiles {
     const val THEME = "launcher_theme.json"
@@ -275,6 +277,8 @@ data class LoadedPacks(
     val folders: List<FolderSpec> = DEFAULT_FOLDERS,
     val dockPins: List<DockPin> = DockPin.DEFAULT_PINS,
     val appRules: Map<String, PackAppRule> = emptyMap(),
+    /** Layout pack web app shortcuts. Null when the pack has no webApps block. */
+    val webApps: List<WebApp>? = null,
     val sound: SoundPack = SoundPack(),
     val icons: PackIcons = PackIcons(),
     val defaultDesign: LynDesign = LynDesign(),

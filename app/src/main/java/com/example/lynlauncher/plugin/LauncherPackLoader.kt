@@ -36,6 +36,7 @@ class LauncherPackLoader(private val context: Context) {
         val folders: List<FolderSpec>,
         val pins: List<DockPin>,
         val apps: Map<String, PackAppRule>,
+        val webApps: List<com.example.lynlauncher.data.WebApp>?,
     )
 
     /** Reads imported packs when present, else the bundled packs in assets. */
@@ -66,6 +67,7 @@ class LauncherPackLoader(private val context: Context) {
             folders = userFolders ?: layout?.folders ?: LoadedPacks.DEFAULT_FOLDERS,
             dockPins = layout?.pins ?: DockPin.DEFAULT_PINS,
             appRules = layout?.apps ?: emptyMap(),
+            webApps = layout?.webApps,
             sound = sound ?: SoundPack(),
             icons = theme?.icons ?: PackIcons(),
             defaultDesign = LynDesign(
@@ -109,6 +111,9 @@ class LauncherPackLoader(private val context: Context) {
             }
             val obj = runCatching { JSONObject(text) }.getOrNull()
                 ?: return ImportResult(false, "$name IS NOT VALID JSON")
+            if (name == PackFiles.LAYOUT && !validPackWebApps(obj)) {
+                return ImportResult(false, "WEB APPS IN LAYOUT PACK ARE NOT VALID")
+            }
             if (!validate(name, obj)) {
                 return ImportResult(false, "$name IS NOT A VALID ${name.removeSuffix(".json").uppercase()} PACK")
             }
@@ -473,7 +478,7 @@ class LauncherPackLoader(private val context: Context) {
     }
 
     private fun detectPackName(obj: JSONObject): String? = when {
-        obj.has("folders") || obj.has("apps") -> PackFiles.LAYOUT
+        obj.has("folders") || obj.has("apps") || obj.has("webApps") -> PackFiles.LAYOUT
         obj.has("colors") || obj.has("palette") || obj.has("cardOverrides") || obj.has("geometry") ||
             obj.has("wallpaper") || obj.has("iconPack") || obj.has("icons") -> PackFiles.THEME
         obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch") ->
@@ -486,7 +491,7 @@ class LauncherPackLoader(private val context: Context) {
         PackFiles.THEME ->
             obj.has("colors") || obj.has("palette") || obj.has("geometry") ||
                 obj.has("cardOverrides") || obj.has("wallpaper") || obj.has("iconPack") || obj.has("icons")
-        PackFiles.LAYOUT -> obj.has("folders") || obj.has("apps")
+        PackFiles.LAYOUT -> (obj.has("folders") || obj.has("apps") || obj.has("webApps")) && validPackWebApps(obj)
         PackFiles.SOUND -> obj.has("profiles") || obj.has("globalVolume") || obj.has("hapticMs") || obj.has("basePitch")
         PackFiles.MANIFEST -> MANIFEST_REQUIRED.any { obj.optString(it, "").isNotBlank() }
         else -> false
@@ -590,11 +595,25 @@ class LauncherPackLoader(private val context: Context) {
         return PackIcons(packPackage, icons)
     }
 
-    private fun parseLayout(root: JSONObject): LayoutPart {
+    private fun parseLayout(root: JSONObject): LayoutPart? {
         val folders = parseFoldersStrict(root) ?: LoadedPacks.DEFAULT_FOLDERS
         val pins = parsePins(root)
         val apps = parsePackApps(root)
-        return LayoutPart(folders, pins, apps)
+        // Strict: a layout pack with bad webApps data is rejected as a whole and falls back safely.
+        val webApps = if (root.has("webApps")) {
+            val arr = root.optJSONArray("webApps") ?: return null
+            WebApps.parseBackup(arr.toString()) ?: return null
+        } else {
+            null
+        }
+        return LayoutPart(folders, pins, apps, webApps)
+    }
+
+    /** Layout packs may carry webApps. When present they must pass the backup checks. */
+    private fun validPackWebApps(root: JSONObject): Boolean {
+        if (!root.has("webApps")) return true
+        val arr = root.optJSONArray("webApps") ?: return false
+        return WebApps.parseBackup(arr.toString()) != null
     }
 
     /** Reads the optional `apps` rules from launcher_layout.json. Keys must be Android package names. */

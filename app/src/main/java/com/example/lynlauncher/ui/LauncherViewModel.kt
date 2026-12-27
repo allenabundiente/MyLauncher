@@ -1200,6 +1200,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
+            // A layout pack set its web app shortcuts only after the whole pack passed checks.
+            if (PackFiles.LAYOUT in result.files) {
+                loaded.webApps?.let { webApps -> WebApps.replace(appContext, webApps) }
+            }
             applySound(loaded)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }
@@ -1917,10 +1921,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(message = result.message) }
                 return@launch
             }
-            applyBackupSettings(result.settings ?: JSONObject())
+            val settings = result.settings ?: JSONObject()
+            applyBackupSettings(settings)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
+            // Settings web apps win. An old backup with no settings web apps can get them from its layout pack.
+            if (!settings.has("webApps")) {
+                loaded.webApps?.let { webApps -> WebApps.replace(appContext, webApps) }
+            }
             applySound(loaded)
             publish(loaded, readDesign(loaded), message = result.message, status = status)
         }

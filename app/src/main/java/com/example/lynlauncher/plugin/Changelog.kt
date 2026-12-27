@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.9",
+            title = "WEB APPS IN LAYOUT PACKS",
+            items = listOf(
+                "A LAYOUT PACK CAN SET WEB APP SHORTCUTS WITH A webApps ARRAY IN launcher_layout.json.",
+                "THE CHECKS AND LIMITS ARE THE SAME AS WEB APPS IN BACKUPS: 24 ENTRIES, UNIQUE IDS, CLEAN NAMES, HTTP OR HTTPS LINKS, VALID OPEN-WITH AND SHORTCUT VALUES.",
+                "BAD PACK WEB APP DATA REJECTS THE PACK BEFORE ANY FILE CHANGES. A PACK WITHOUT webApps KEEPS YOUR CURRENT WEB APPS. NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.8",
             title = "EDIT WEB APP FROM LONG PRESS",
             items = listOf(

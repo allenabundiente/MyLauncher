@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.6",
+            title = "WEB APP ICON CROP AND PREVIEW",
+            items = listOf(
+                "A PICKED WEB APP IMAGE IS CROPPED TO A CENTERED SQUARE BEFORE IT IS SHRUNK AND SAVED AS THE ICON.",
+                "EDIT WEB APP SHOWS A SMALL ICON PREVIEW, SO YOU SEE THE RESULT BEFORE YOU CLOSE THE EDITOR.",
+                "THE PREVIEW UPDATES AFTER PICK IMAGE AND REMOVE IMAGE. CHECKS AND LIMITS ARE THE SAME: REAL IMAGES UNDER 8 MB, APP STORAGE ONLY, NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.5",
             title = "REMOVE WEB APP ICONS",
             items = listOf(

@@ -251,8 +251,8 @@ object WebApps {
 
     /**
      * Saves a picked image as the icon of a web app. The image is copied into app storage with
-     * [ArtStorage], checked as a real image under 8 MB, shrunk to a small PNG and saved as the
-     * web app icon. Returns false for a bad id, an unknown web app or a bad image.
+     * [ArtStorage], checked as a real image under 8 MB, cropped to a centered square, shrunk to a
+     * small PNG and saved as the web app icon. Returns false for a bad id, an unknown web app or a bad image.
      */
     fun setIcon(context: Context, id: String, uri: Uri): Boolean {
         val clean = cleanId(id) ?: return false
@@ -276,7 +276,7 @@ object WebApps {
                 picked,
                 BitmapFactory.Options().apply { inSampleSize = sample },
             ) ?: return@runCatching false
-            val bitmap = fit(decoded, PICK_ICON_PX)
+            val bitmap = squareCrop(decoded, PICK_ICON_PX)
             val out = File(context.filesDir, "webapp_$clean.png")
             val tmp = File(context.filesDir, "webapp_$clean.png.tmp")
             tmp.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
@@ -597,6 +597,25 @@ object WebApps {
         val baseline = size / 2f - (paint.descent() + paint.ascent()) / 2f
         canvas.drawText(text, size / 2f, baseline, paint)
         return BitmapDrawable(context.resources, bitmap)
+    }
+
+    /** Center square crop, then scale to [px] by [px] for icons. Falls back to the source bitmap. */
+    private fun squareCrop(bitmap: Bitmap, px: Int): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return bitmap
+        val side = minOf(w, h)
+        val square = if (w == h) {
+            bitmap
+        } else {
+            runCatching {
+                Bitmap.createBitmap(bitmap, (w - side) / 2, (h - side) / 2, side, side)
+            }.getOrDefault(bitmap)
+        }
+        if (square.width == px && square.height == px) return square
+        return runCatching {
+            Bitmap.createScaledBitmap(square, px, px, true)
+        }.getOrDefault(square)
     }
 
     private fun fit(bitmap: Bitmap, px: Int): Bitmap {

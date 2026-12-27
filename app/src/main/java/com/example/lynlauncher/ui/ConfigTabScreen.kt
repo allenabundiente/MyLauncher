@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -3030,7 +3031,47 @@ private fun WebAppsSection() {
         }
         webApps.firstOrNull { it.id == editingId }?.let { editing ->
             Spacer(Modifier.height(12.dp))
-            FieldLabel("EDIT WEB APP")
+            val preview = rememberAppIcon(WebApps.toAppEntry(editing))
+            val previewShape = rememberIconShape()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(previewShape)
+                        .background(palette.surfacePrimary.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview,
+                            contentDescription = "Web app icon preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = editing.label.take(1).uppercase(),
+                            color = palette.textOnLight,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                        )
+                    }
+                }
+                Column {
+                    FieldLabel("EDIT WEB APP")
+                    Text(
+                        text = "ICON PREVIEW",
+                        color = palette.surfaceSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
             WebAppField(
                 value = editName,
@@ -3104,8 +3145,8 @@ private fun WebAppsSection() {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE AND SHRUNK. " +
-                        "REMOVE IMAGE DELETES IT AND SHOWS THE LETTER TILE AGAIN.",
+                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE, " +
+                        "CROPPED TO A CENTER SQUARE AND SHRUNK. REMOVE IMAGE DELETES IT AND SHOWS THE LETTER TILE AGAIN.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,

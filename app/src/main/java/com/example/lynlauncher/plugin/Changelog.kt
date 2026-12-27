@@ -11,6 +11,16 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.0",
+            title = "WEB APPS AS APPS",
+            items = listOf(
+                "ADD WEBSITE APPS IN CONFIG > WEB APPS: TYPE A NAME AND A LINK, LIKE YOUTUBE FROM BRAVE.",
+                "INSTALLED BROWSER SHORTCUTS SHOW IN CONFIG > WEB APPS AND ADD AS APPS WITH ONE TAP.",
+                "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH, THE HOME CARD WIDGET AND LYN:// LINKS.",
+                "LINKS OPEN IN YOUR DEFAULT BROWSER. WEB APPS WORK OFFLINE IN LYN AND RUN NO PACK CODE.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.8.0",
             title = "HOME CARDS ON ANDROID WIDGETS",
             items = listOf(

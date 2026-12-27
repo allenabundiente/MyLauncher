@@ -135,7 +135,11 @@ fun AppActionDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = app.packageName,
+                        text = when {
+                            app.webUrl != null -> app.webUrl
+                            app.isWebApp -> "WEB APP · BROWSER SHORTCUT"
+                            else -> app.packageName
+                        },
                         color = palette.surfaceSecondary,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 8.sp,
@@ -167,7 +171,9 @@ fun AppActionDialog(
                         accent = palette.accentAmber,
                     ) { onShortcut(shortcut) }
                 }
-                ActionRow("APP INFO", "Open Android app settings", palette.accentAmber) { onOpenInfo() }
+                if (!app.isWebApp) {
+                    ActionRow("APP INFO", "Open Android app settings", palette.accentAmber) { onOpenInfo() }
+                }
                 ActionRow("RENAME", "Set a short label for this icon", palette.accentRose) {
                     renaming = true
                     error = null

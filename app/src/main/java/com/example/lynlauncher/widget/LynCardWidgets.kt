@@ -25,6 +25,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.example.lynlauncher.MainActivity
 import com.example.lynlauncher.R
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.media.LynNotificationListener
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCard
@@ -373,6 +374,32 @@ object LynCardWidgets {
         val manager = context.packageManager
         val overrides = runCatching { AppOverrides.decodePrefs(prefs(context).getString(KEY_APPS, null)) }
             .getOrDefault(emptyMap())
+        // Web apps saved in LYN settings have a local synthetic package name.
+        if (WebApps.isSyntheticPackage(pkg)) {
+            val web = runCatching { WebApps.findByPackage(context, pkg) }.getOrNull()
+                ?: return Rendered(
+                    label = label,
+                    title = "APP SHORTCUT",
+                    body = "WEB APP IS NOT FOUND. TAP TO OPEN LYN.",
+                )
+            val override = overrides[AppOverrides.key(pkg, WebApps.ACTIVITY_NAME)]
+            val name = (override?.label ?: web.label)
+                .filterNot { it.isISOControl() }
+                .trim()
+                .take(MAX_TITLE)
+                .ifEmpty { pkg }
+            val icon = runCatching {
+                WebApps.iconBitmap(context, web, 96)
+                    ?: WebApps.monogramDrawable(context, name, web.url.ifEmpty { web.id }, 96).toBitmap(96, 96)
+            }.getOrNull()
+            return Rendered(
+                label = label,
+                title = name,
+                body = "WEB APP · TAP TO OPEN",
+                icon = icon,
+                link = "lyn://app/$pkg",
+            )
+        }
         val packRules = runCatching { LauncherPackLoader(context).load().appRules }
             .getOrDefault(emptyMap())
         val override = overrides[AppOverrides.key(pkg, card.activityName.orEmpty())]

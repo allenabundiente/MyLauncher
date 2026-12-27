@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverrides
@@ -1476,6 +1477,15 @@ fun ConfigTabScreen(
                     lineHeight = 15.sp,
                 )
             }
+            }
+
+            ConfigSection(
+                id = "web_apps",
+                title = "WEB APPS // ${apps.count { it.isWebApp }}",
+                subtitle = "Add websites and installed browser web apps as apps.",
+                activeId = activeSectionId,
+            ) {
+                WebAppsSection()
             }
 
             ConfigSection(
@@ -2882,6 +2892,242 @@ private fun ControllerPromptsSection(
 
 // ---- dialogs ----
 
+/**
+ * CONFIG > WEB APPS. Adds a typed website app, adds pinned browser shortcuts as apps,
+ * and lists and removes the saved web apps. Every value goes through [WebApps] checks.
+ */
+@Composable
+private fun WebAppsSection() {
+    val palette = LocalLynPalette.current
+    val context = LocalContext.current
+    var webApps by remember { mutableStateOf(WebApps.list(context)) }
+    var name by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val shortcuts = remember { runCatching { WebApps.pinnedShortcuts(context) }.getOrDefault(emptyList()) }
+
+    ConfigCard {
+        FieldLabel("WEB APPS // ${webApps.size} OF ${WebApps.MAX_APPS}")
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER. " +
+                "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH AND THE HOME CARD WIDGET.",
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (webApps.isEmpty()) {
+            Text(
+                text = "NO WEB APPS YET.",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+            )
+        } else {
+            webApps.forEach { web ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = web.label,
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (web.isShortcut) {
+                                "BROWSER SHORTCUT · ${web.browserPackage}"
+                            } else {
+                                web.url
+                            },
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    PillButton(
+                        label = "REMOVE",
+                        bg = palette.accentRose.copy(alpha = 0.8f),
+                        fg = palette.bg,
+                    ) {
+                        WebApps.remove(context, web.id)
+                        webApps = WebApps.list(context)
+                        message = "WEB APP REMOVED"
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        FieldLabel("+ ADD WEB APP")
+        Spacer(Modifier.height(6.dp))
+        WebAppField(
+            value = name,
+            placeholder = "APP NAME, LIKE YOUTUBE",
+            description = "Web app name",
+            onValueChange = { raw -> name = raw.filterNot { it.isISOControl() }.take(WebApps.MAX_LABEL) },
+        )
+        Spacer(Modifier.height(6.dp))
+        WebAppField(
+            value = link,
+            placeholder = "LINK, LIKE youtube.com",
+            description = "Web app link",
+            onValueChange = { raw -> link = raw.filterNot { it.isISOControl() }.take(WebApps.MAX_URL) },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            PillButton(
+                label = "SAVE",
+                bg = palette.accentCoral,
+                fg = palette.bg,
+            ) {
+                val added = WebApps.add(context, name, link)
+                if (added == null) {
+                    message = "ENTER A NAME AND A VALID HTTP OR HTTPS LINK. MAX ${WebApps.MAX_APPS} WEB APPS."
+                } else {
+                    name = ""
+                    link = ""
+                    webApps = WebApps.list(context)
+                    message = "WEB APP ADDED: ${added.label}"
+                }
+            }
+        }
+        message?.let { text ->
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = text,
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        FieldLabel("INSTALLED BROWSER SHORTCUTS // ${shortcuts.size}")
+        Spacer(Modifier.height(4.dp))
+        if (shortcuts.isEmpty()) {
+            Text(
+                text = "NO BROWSER SHORTCUTS FOUND. SET LYN AS THE DEFAULT HOME, THEN USE ADD TO HOME SCREEN " +
+                    "IN YOUR BROWSER. YOU CAN ALSO TYPE A LINK ABOVE.",
+                color = palette.surfaceSecondary,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+        } else {
+            shortcuts.forEach { info ->
+                val pkg = info.getPackage()
+                val shortcutId = info.id
+                val label = WebApps.shortcutLabel(info)
+                val added = webApps.any { it.browserPackage == pkg && it.shortcutId == shortcutId }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$pkg · BROWSER SHORTCUT",
+                            color = palette.surfaceSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (added) {
+                        Text(
+                            text = "ADDED",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                        )
+                    } else {
+                        PillButton(
+                            label = "ADD",
+                            bg = palette.accentCoral,
+                            fg = palette.bg,
+                        ) {
+                            val web = WebApps.addShortcut(context, info)
+                            if (web == null) {
+                                message = "COULD NOT ADD THIS SHORTCUT."
+                            } else {
+                                webApps = WebApps.list(context)
+                                message = "WEB APP ADDED: ${web.label}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebAppField(
+    value: String,
+    placeholder: String,
+    description: String,
+    onValueChange: (String) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+            ),
+            cursorBrush = SolidColor(palette.accentAmber),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description },
+        )
+    }
+}
+
 private data class FolderDraft(
     val id: String,
     val title: String,
@@ -3276,6 +3522,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
     "backup" to "BACKUP export import save load restore",
     "folders" to "FOLDERS home add edit apps",
+    "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove",
     "hidden" to "HIDDEN APPS unhide show",
     "changelog" to "CHANGELOG release notes version updates history what is new",
 )
@@ -3313,6 +3560,7 @@ private val ConfigSidebarLabels = mapOf(
     "packs" to "Packs",
     "backup" to "Backup",
     "folders" to "Folders",
+    "web_apps" to "Web apps",
     "hidden" to "Hidden apps",
     "changelog" to "Changelog",
 )
@@ -3602,7 +3850,7 @@ private fun SectionGlyph(
                 drawCircle(tint, radius = s * 0.06f, center = Offset(c.x - s * 0.14f, c.y - s * 0.02f))
                 drawCircle(tint, radius = s * 0.06f, center = Offset(c.x + s * 0.14f, c.y - s * 0.02f))
             }
-            "home_pages", "packs", "backup", "changelog" -> {
+            "home_pages", "packs", "backup", "changelog", "web_apps" -> {
                 // Page rect with a second line.
                 drawRoundRect(
                     color = tint,

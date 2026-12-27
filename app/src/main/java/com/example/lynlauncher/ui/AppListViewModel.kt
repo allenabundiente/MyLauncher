@@ -2,10 +2,12 @@ package com.example.lynlauncher.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.AppRepository
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.plugin.AppOrder
 import com.example.lynlauncher.plugin.AppOverrides
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +69,13 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // CONFIG can add or remove web apps; reload the list when that list changes.
+    private val webAppsListener = SharedPreferences.OnSharedPreferenceChangeListener { shared, key ->
+        if (shared == prefs && key == WebApps.KEY) repository.refresh()
+    }
+
     init {
+        prefs.registerOnSharedPreferenceChangeListener(webAppsListener)
         repository.start()
     }
 
@@ -99,6 +107,7 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     fun launchPackage(packageName: String): Boolean = repository.launchPackage(packageName)
 
     override fun onCleared() {
+        prefs.unregisterOnSharedPreferenceChangeListener(webAppsListener)
         repository.close()
         super.onCleared()
     }

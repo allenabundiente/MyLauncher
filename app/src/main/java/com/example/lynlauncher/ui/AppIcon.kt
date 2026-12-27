@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.plugin.GlassIconColors
 import com.example.lynlauncher.plugin.GlassIconLayers
 import com.example.lynlauncher.plugin.GlassIconOverrides
@@ -203,6 +204,7 @@ private fun loadIcon(
 
 private fun loadAppDrawable(context: Context, app: AppEntry): Drawable {
     val pm = context.packageManager
+    if (app.isWebApp) return loadWebAppDrawable(context, app)
     return runCatching {
         @Suppress("DEPRECATION")
         val info = pm.getActivityInfo(ComponentName(app.packageName, app.activityName), 0)
@@ -212,6 +214,13 @@ private fun loadAppDrawable(context: Context, app: AppEntry): Drawable {
     }.getOrElse {
         pm.defaultActivityIcon
     }
+}
+
+/** Web app icon: saved or live browser shortcut icon, else a letter tile. */
+private fun loadWebAppDrawable(context: Context, app: AppEntry): Drawable {
+    val web = WebApps.idFromPackage(app.packageName)?.let { id -> WebApps.find(context, id) }
+    if (web != null) return WebApps.iconDrawable(context, web, ICON_PX)
+    return WebApps.monogramDrawable(context, app.label, app.packageName, ICON_PX)
 }
 
 /** Icon pack appfilter cache: one mapping per icon pack package. */

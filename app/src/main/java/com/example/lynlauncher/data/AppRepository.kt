@@ -5,9 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -22,23 +24,36 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.text.Collator
 
-/** One launchable app activity. */
+/**
+ * One launchable app activity.
+ * A web app has a null [webUrl] for a browser shortcut, or a link for a typed website app.
+ * Web apps use a local synthetic package name, so they keep their own place in folders and overrides.
+ */
 data class AppEntry(
     val label: String,
     val packageName: String,
     val activityName: String,
     val isGame: Boolean = false,
     val favorite: Boolean = false,
-)
+    val webUrl: String? = null,
+    val shortcutPackage: String? = null,
+    val shortcutId: String? = null,
+) {
+    /** True for a website app or a pinned browser shortcut that LYN shows as an app. */
+    val isWebApp: Boolean
+        get() = webUrl != null || (shortcutPackage != null && shortcutId != null)
+}
 
 /**
  * Lists launchable apps and launches them.
  * Watches package broadcasts, so the list stays current after installs and removals.
+ * Web apps saved in LYN settings are merged into the same list.
  */
 class AppRepository(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val packageManager: PackageManager = appContext.packageManager
+    private val prefs: SharedPreferences = appContext.getSharedPreferences(WebApps.PREFS, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshMutex = Mutex()
 
@@ -112,6 +127,7 @@ class AppRepository(context: Context) {
      * Returns false if the app is gone or does not accept a launch intent.
      */
     fun launch(app: AppEntry): Boolean {
+        if (app.isWebApp) return launchWebApp(app)
         val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
             ?: Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
@@ -133,6 +149,10 @@ class AppRepository(context: Context) {
     /** Starts [packageName] from its launcher intent. Returns false if it is unknown or refuses. */
     fun launchPackage(packageName: String): Boolean {
         if (packageName.isBlank()) return false
+        if (WebApps.isSyntheticPackage(packageName)) {
+            val web = WebApps.findByPackage(appContext, packageName) ?: return false
+            return launchWebApp(WebApps.toAppEntry(web))
+        }
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
         launchIntent.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
@@ -144,6 +164,30 @@ class AppRepository(context: Context) {
             refresh()
             false
         }
+    }
+
+    /** Opens a website app in the default browser, or starts its pinned browser shortcut. */
+    private fun launchWebApp(app: AppEntry): Boolean {
+        val url = WebApps.cleanUrl(app.webUrl)
+        if (url != null) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+            return try {
+                appContext.startActivity(intent)
+                true
+            } catch (e: RuntimeException) {
+                refresh()
+                false
+            }
+        }
+        val pkg = app.shortcutPackage
+        val id = app.shortcutId
+        if (pkg.isNullOrEmpty() || id.isNullOrEmpty()) return false
+        val started = WebApps.startShortcut(appContext, pkg, id)
+        if (!started) refresh()
+        return started
     }
 
     private fun loadApps(): List<AppEntry> {
@@ -173,8 +217,15 @@ class AppRepository(context: Context) {
             )
         }.distinctBy { it.packageName to it.activityName }
 
+        // Web apps from LYN settings join the list. A shortcut that was removed is hidden.
+        val webEntries = runCatching {
+            WebApps.decodePrefs(prefs.getString(WebApps.KEY, null))
+                .filter { web -> WebApps.isAvailable(appContext, web) }
+                .map { web -> WebApps.toAppEntry(web) }
+        }.getOrDefault(emptyList())
+
         val collator = Collator.getInstance()
-        return entries.sortedWith { a, b ->
+        return (entries + webEntries).sortedWith { a, b ->
             val byLabel = collator.compare(a.label, b.label)
             if (byLabel != 0) byLabel else a.packageName.compareTo(b.packageName)
         }

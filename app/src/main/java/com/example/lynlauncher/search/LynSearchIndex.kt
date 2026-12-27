@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
@@ -105,6 +106,20 @@ object LynSearchIndex {
                 .take(MAX_TITLE)
                 .ifEmpty { pkg }
             labels[pkg] = label
+        }
+        // Web apps saved in LYN settings show in Android search too. Hidden ones stay hidden.
+        runCatching {
+            WebApps.decodePrefs(prefs.getString(WebApps.KEY, null)).forEach { web ->
+                val pkg = WebApps.packageOf(web.id)
+                val override = overrides[AppOverrides.key(pkg, WebApps.ACTIVITY_NAME)]
+                if (override?.hidden == true) return@forEach
+                val label = (override?.label ?: web.label)
+                    .filterNot { it.isISOControl() }
+                    .trim()
+                    .take(MAX_TITLE)
+                    .ifEmpty { web.label }
+                if (!labels.containsKey(pkg)) labels[pkg] = label
+            }
         }
         val collator = Collator.getInstance()
         val sorted = labels.entries.sortedWith { a, b ->

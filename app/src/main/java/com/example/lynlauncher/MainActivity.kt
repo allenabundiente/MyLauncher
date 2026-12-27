@@ -1,6 +1,7 @@
 package com.example.lynlauncher
 
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.example.lynlauncher.data.WebApps
+import com.example.lynlauncher.data.WebPinRequest
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.theme.LynTheme
@@ -30,8 +34,12 @@ import com.example.lynlauncher.ui.LynCommands
 import com.example.lynlauncher.ui.MediaViewModel
 import com.example.lynlauncher.ui.NowPlayingState
 import com.example.lynlauncher.ui.LynShell
+import com.example.lynlauncher.ui.PinShortcutDialog
 import com.example.lynlauncher.ui.rememberEffectRuntime
 import com.example.lynlauncher.ui.rememberGyroTilt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -41,6 +49,9 @@ class MainActivity : ComponentActivity() {
     private val homeRequests = mutableIntStateOf(0)
     private val command = mutableStateOf<LynCommand?>(null)
     private val commandIds = mutableIntStateOf(0)
+    private val pinRequest = mutableStateOf<WebPinRequest?>(null)
+    private val pinBusy = mutableStateOf(false)
+    private val pinNote = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +60,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         handleCommandIntent(intent)
+        handlePinIntent(intent)
         setContent {
             LynTerminal(
                 viewModel,
@@ -57,6 +69,11 @@ class MainActivity : ComponentActivity() {
                 homeRequests.intValue,
                 command.value,
                 commandIds.intValue,
+                pinRequest.value,
+                pinBusy.value,
+                pinNote.value,
+                onPinDismiss = { dismissPin() },
+                onPinAccept = { acceptPin(it) },
             )
         }
     }
@@ -71,6 +88,7 @@ class MainActivity : ComponentActivity() {
         if (handleCommandIntent(intent)) {
             commandIds.intValue += 1
         }
+        handlePinIntent(intent)
     }
 
     /** Reads a lyn:// link, ASSIST or SEARCH intent and keeps it for the shell. */
@@ -78,6 +96,44 @@ class MainActivity : ComponentActivity() {
         val parsed = LynCommands.fromIntent(intent) ?: return false
         command.value = parsed
         return true
+    }
+
+    /** Keeps a checked browser pin-shortcut request for the confirm dialog. Bad requests are ignored. */
+    private fun handlePinIntent(intent: Intent?) {
+        if (intent?.action != LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT) return
+        pinBusy.value = false
+        pinNote.value = null
+        pinRequest.value = WebApps.readPinRequest(this, intent)
+    }
+
+    /** Pins the shortcut in Android only after the user taps ADD, then adds it to LYN web apps. */
+    private fun acceptPin(request: WebPinRequest) {
+        if (pinBusy.value) return
+        pinBusy.value = true
+        pinNote.value = null
+        val appContext = applicationContext
+        lifecycleScope.launch {
+            val added = withContext(Dispatchers.IO) { request.accept(appContext) }
+            pinBusy.value = false
+            if (added != null) {
+                viewModel.refresh()
+                pinNote.value = null
+                pinRequest.value = null
+            } else {
+                pinNote.value = if (request.listFull) {
+                    "WEB APP LIMIT REACHED (${WebApps.MAX_APPS}). REMOVE ONE IN CONFIG > WEB APPS FIRST."
+                } else {
+                    "SHORTCUT NOT ADDED. ALLOW IT AGAIN FROM THE BROWSER, OR TYPE A NAME AND LINK IN CONFIG > WEB APPS."
+                }
+            }
+        }
+    }
+
+    /** Closes the confirm dialog without pinning anything. */
+    private fun dismissPin() {
+        if (pinBusy.value) return
+        pinRequest.value = null
+        pinNote.value = null
     }
 }
 
@@ -89,6 +145,11 @@ private fun LynTerminal(
     homeRequest: Int,
     command: LynCommand?,
     commandId: Int,
+    pinRequest: WebPinRequest?,
+    pinBusy: Boolean,
+    pinNote: String?,
+    onPinDismiss: () -> Unit,
+    onPinAccept: (WebPinRequest) -> Unit,
 ) {
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
@@ -238,6 +299,15 @@ private fun LynTerminal(
                 command = command,
                 commandId = commandId,
             )
+            if (pinRequest != null) {
+                PinShortcutDialog(
+                    request = pinRequest,
+                    busy = pinBusy,
+                    note = pinNote,
+                    onDismiss = onPinDismiss,
+                    onAccept = { onPinAccept(pinRequest) },
+                )
+            }
         }
     }
 }

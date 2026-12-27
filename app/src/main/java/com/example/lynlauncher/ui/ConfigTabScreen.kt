@@ -2911,6 +2911,7 @@ private fun WebAppsSection() {
         Spacer(Modifier.height(4.dp))
         Text(
             text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER. " +
+                "WITH LYN AS THE DEFAULT HOME APP, ADD TO HOME SCREEN IN BRAVE ASKS YOU TO ADD IT HERE. " +
                 "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH AND THE HOME CARD WIDGET.",
             color = palette.surfaceSecondary,
             fontSize = 10.sp,

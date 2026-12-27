@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.1",
+            title = "WEB APP PIN REQUESTS",
+            items = listOf(
+                "WHEN LYN IS THE DEFAULT HOME APP, ADD TO HOME SCREEN IN BRAVE AND OTHER BROWSERS ASKS LYN TO ADD THE WEB APP.",
+                "LYN SHOWS A CONFIRM DIALOG. ADD PINS THE SHORTCUT AND ADDS IT TO APPS. CANCEL PINS NOTHING.",
+                "REQUESTS FROM NON-BROWSER APPS, APP WIDGETS AND BAD SHORTCUT DATA ARE IGNORED. LIMITS AND CHECKS STAY THE SAME.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.0",
             title = "WEB APPS AS APPS",
             items = listOf(

@@ -61,6 +61,11 @@
                 <action android:name="android.intent.action.SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Browser "Add to home screen" pin requests: LYN asks the user, then pins and adds the web app. -->
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Read-only suggestions for Android global search: LYN apps and HOME notes. -->

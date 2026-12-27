@@ -34,6 +34,47 @@ data class WebApp(
 }
 
 /**
+ * One browser "Add to home screen" request (ACTION_CONFIRM_PIN_SHORTCUT), ready for the user
+ * to allow or cancel. Holds the system request, so it can be accepted only after the user taps ADD.
+ * Label, browser name and link are checked and clamped for display.
+ */
+class WebPinRequest internal constructor(
+    private val raw: LauncherApps.PinItemRequest,
+    private val info: ShortcutInfo,
+    val label: String,
+    val browserPackage: String,
+    val browserName: String,
+    val link: String?,
+    val shortcutId: String,
+    val alreadyAdded: Boolean,
+    val listFull: Boolean,
+) {
+    /**
+     * Pins the shortcut in Android, then adds it to the LYN web apps.
+     * Returns the web app, or null when the system refuses, the list is full or the data is bad.
+     * Does not accept the request when the list is full.
+     */
+    fun accept(context: Context): WebApp? {
+        if (listFull) return null
+        val accepted = runCatching { raw.accept() }.getOrDefault(false)
+        if (!accepted) return null
+        return WebApps.addShortcut(context, pinnedInfo(context) ?: info)
+    }
+
+    /** Fresh pinned shortcut after accept, so the saved icon and label are current. */
+    private fun pinnedInfo(context: Context): ShortcutInfo? {
+        val manager = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return null
+        return runCatching {
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(browserPackage)
+                .setShortcutIds(listOf(shortcutId))
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            manager.getShortcuts(query, Process.myUserHandle()).orEmpty().firstOrNull()
+        }.getOrNull()
+    }
+}
+
+/**
  * Website apps that LYN shows like normal apps.
  * An app is either a link (opens in the default browser) or a pinned browser shortcut
  * (opens with the same intent the browser pinned). No network, no pack code, no data leaves the phone.
@@ -192,6 +233,57 @@ object WebApps {
             if (drawable != null) saveIcon(context, web.id, drawable)
         }
         return web
+    }
+
+    /**
+     * Reads a system pin-shortcut request from a browser. Returns null for bad intents, other
+     * request types, non-browser packages, bad shortcut data and missing shortcut permission.
+     * It never calls accept: the user must allow the request in the confirm dialog.
+     */
+    fun readPinRequest(context: Context, intent: Intent?): WebPinRequest? {
+        if (intent == null || intent.action != LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT) return null
+        val manager = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return null
+        if (!runCatching { manager.hasShortcutHostPermission() }.getOrDefault(false)) return null
+        val raw = runCatching { manager.getPinItemRequest(intent) }.getOrNull() ?: return null
+        if (!runCatching { raw.isValid }.getOrDefault(false)) return null
+        if (runCatching { raw.requestType }.getOrNull() != LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT) return null
+        val info = runCatching { raw.shortcutInfo }.getOrNull() ?: return null
+        val pkg = info.getPackage()?.trim().orEmpty()
+        val sid = info.id?.trim().orEmpty()
+        if (!PACKAGE.matches(pkg) || !SHORTCUT_ID.matches(sid)) return null
+        if (!isBrowserPackage(context, pkg)) return null
+        val existing = list(context)
+        val already = existing.any { it.browserPackage == pkg && it.shortcutId == sid }
+        val data = runCatching { info.intent?.data }.getOrNull()
+        val scheme = data?.scheme?.lowercase()
+        val link = if (scheme == "http" || scheme == "https") cleanUrl(data.toString()) else null
+        return WebPinRequest(
+            raw = raw,
+            info = info,
+            label = shortcutLabel(info),
+            browserPackage = pkg,
+            browserName = browserName(context, pkg),
+            link = link,
+            shortcutId = sid,
+            alreadyAdded = already,
+            listFull = !already && existing.size >= MAX_APPS,
+        )
+    }
+
+    /** True when the package is an installed browser that can pin web shortcuts. */
+    private fun isBrowserPackage(context: Context, pkg: String): Boolean {
+        if (pkg in KNOWN_BROWSERS) return true
+        val pm = context.packageManager
+        return pkg in runCatching { browserPackages(context, pm) }.getOrDefault(emptyList())
+    }
+
+    /** Browser app name for the confirm dialog. Falls back to the package name. */
+    private fun browserName(context: Context, pkg: String): String {
+        val pm = context.packageManager
+        val label = runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        }.getOrNull()
+        return cleanLabel(label).ifEmpty { pkg.take(MAX_LABEL) }
     }
 
     fun shortcutLabel(info: ShortcutInfo): String {

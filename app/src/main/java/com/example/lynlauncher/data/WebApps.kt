@@ -29,9 +29,17 @@ data class WebApp(
     val url: String = "",
     val browserPackage: String = "",
     val shortcutId: String = "",
+    /** Browser that opens a typed link. Empty means the default browser. */
+    val linkBrowser: String = "",
 ) {
     val isShortcut: Boolean get() = browserPackage.isNotEmpty() && shortcutId.isNotEmpty()
 }
+
+/** One installed browser the user can pick for a typed link. */
+data class BrowserChoice(
+    val packageName: String,
+    val label: String,
+)
 
 /**
  * One browser "Add to home screen" request (ACTION_CONFIRM_PIN_SHORTCUT), ready for the user
@@ -93,6 +101,7 @@ object WebApps {
     private const val MAX_SHORTCUT_ID = 128
     private const val MAX_SHORTCUTS = 24
     private const val MAX_BROWSER_SCAN = 16
+    private const val MAX_BROWSER_CHOICES = 24
     private const val MAX_ICON_BYTES = 512 * 1024
     private const val ICON_PX = 96
 
@@ -210,6 +219,69 @@ object WebApps {
         if (next.size == existing.size) return
         save(context, next)
         runCatching { iconFile(context, clean)?.delete() }
+    }
+
+    /**
+     * Edits a web app. A typed link takes a new name, link and optional browser package
+     * (empty means the default browser). A browser shortcut takes a new name only.
+     * Returns null for a bad id, name, link, browser package or an unknown web app.
+     */
+    fun update(context: Context, id: String, label: String, url: String, openWith: String = ""): WebApp? {
+        val clean = cleanId(id) ?: return null
+        val existing = list(context)
+        val old = existing.firstOrNull { it.id == clean } ?: return null
+        val cleanName = cleanLabel(label)
+        if (cleanName.isEmpty()) return null
+        val updated = if (old.isShortcut) {
+            old.copy(label = cleanName)
+        } else {
+            val cleanLink = cleanUrl(url) ?: return null
+            val pkg = openWith.trim()
+            if (pkg.isNotEmpty() && !PACKAGE.matches(pkg)) return null
+            old.copy(label = cleanName, url = cleanLink, linkBrowser = pkg)
+        }
+        save(context, existing.map { if (it.id == clean) updated else it })
+        return updated
+    }
+
+    /** Installed browsers for the OPEN LINK WITH picker, sorted by name. */
+    fun browsers(context: Context): List<BrowserChoice> {
+        val pm = context.packageManager
+        val resolved = runCatching { browserPackages(context, pm) }.getOrDefault(emptyList())
+        return (resolved + KNOWN_BROWSERS)
+            .map { it.trim() }
+            .filter { PACKAGE.matches(it) }
+            .distinct()
+            .filter { pkg -> runCatching { pm.getApplicationInfo(pkg, 0) }.isSuccess }
+            .map { pkg -> BrowserChoice(packageName = pkg, label = browserName(context, pkg)) }
+            .sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
+            .take(MAX_BROWSER_CHOICES)
+    }
+
+    /** Browser app name for display in CONFIG. Empty for a bad package. */
+    fun browserLabel(context: Context, pkg: String): String =
+        if (PACKAGE.matches(pkg)) browserName(context, pkg) else ""
+
+    /**
+     * Opens a link with the chosen browser, or the default browser when no browser is chosen,
+     * the chosen package is bad, or the chosen browser refuses to open it.
+     */
+    fun openUrl(context: Context, url: String, browserPackage: String = ""): Boolean {
+        val clean = cleanUrl(url) ?: return false
+        val pkg = browserPackage.trim().takeIf { PACKAGE.matches(it) }
+        if (pkg != null) {
+            val chosen = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+            if (runCatching { context.startActivity(chosen) }.isSuccess) return true
+        }
+        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
+        return runCatching { context.startActivity(fallback) }.isSuccess
     }
 
     /** Adds a pinned browser shortcut (for example a site added from Brave) as an app. */
@@ -490,14 +562,18 @@ object WebApps {
             val url = cleanUrl(web.url).orEmpty()
             val pkg = web.browserPackage.takeIf { PACKAGE.matches(it) }.orEmpty()
             val sid = web.shortcutId.takeIf { SHORTCUT_ID.matches(it) }.orEmpty()
-            if (url.isEmpty() && (pkg.isEmpty() || sid.isEmpty())) return@forEach
+            val shortcutOk = pkg.isNotEmpty() && sid.isNotEmpty()
+            if (url.isEmpty() && !shortcutOk) return@forEach
+            val openPkg = web.linkBrowser.takeIf { PACKAGE.matches(it) }.orEmpty()
             val obj = JSONObject()
             obj.put("id", id)
             obj.put("label", label)
             if (url.isNotEmpty()) obj.put("url", url)
-            if (pkg.isNotEmpty() && sid.isNotEmpty()) {
+            if (shortcutOk) {
                 obj.put("browser", pkg)
                 obj.put("shortcut", sid)
+            } else if (openPkg.isNotEmpty()) {
+                obj.put("openWith", openPkg)
             }
             arr.put(obj)
         }
@@ -521,6 +597,7 @@ object WebApps {
             val sid = obj.optString("shortcut", "").trim()
             val shortcutOk = PACKAGE.matches(pkg) && SHORTCUT_ID.matches(sid)
             if (url.isEmpty() && !shortcutOk) continue
+            val linkPkg = obj.optString("openWith", "").trim().takeIf { PACKAGE.matches(it) }.orEmpty()
             out.add(
                 WebApp(
                     id = id,
@@ -528,6 +605,7 @@ object WebApps {
                     url = url,
                     browserPackage = if (shortcutOk) pkg else "",
                     shortcutId = if (shortcutOk) sid else "",
+                    linkBrowser = if (shortcutOk || url.isEmpty()) "" else linkPkg,
                 ),
             )
         }
@@ -560,6 +638,9 @@ object WebApps {
             val hasShortcut = pkg.isNotEmpty() || sid.isNotEmpty()
             if (hasShortcut && (!PACKAGE.matches(pkg) || !SHORTCUT_ID.matches(sid))) return null
             if (url.isEmpty() && !hasShortcut) return null
+            val linkPkg = obj.optString("openWith", "").trim()
+            if (linkPkg.isNotEmpty() && !PACKAGE.matches(linkPkg)) return null
+            if (hasShortcut && linkPkg.isNotEmpty()) return null
             out.add(
                 WebApp(
                     id = id,
@@ -567,6 +648,7 @@ object WebApps {
                     url = url,
                     browserPackage = if (hasShortcut) pkg else "",
                     shortcutId = if (hasShortcut) sid else "",
+                    linkBrowser = if (hasShortcut || url.isEmpty()) "" else linkPkg,
                 ),
             )
         }

@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.3",
+            title = "EDIT WEB APPS",
+            items = listOf(
+                "EDIT A WEB APP IN CONFIG > WEB APPS: TAP EDIT TO CHANGE ITS NAME AND LINK.",
+                "PICK WHICH INSTALLED BROWSER OPENS A TYPED LINK, OR KEEP THE DEFAULT BROWSER.",
+                "IF THE CHOSEN BROWSER IS GONE, THE LINK OPENS IN THE DEFAULT BROWSER. BROWSER SHORTCUTS TAKE A NEW NAME ONLY. BACKUPS SAVE THE CHOSEN BROWSER.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.2",
             title = "WEB APPS IN BACKUPS",
             items = listOf(

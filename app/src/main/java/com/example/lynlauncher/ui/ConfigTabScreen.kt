@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.BrowserChoice
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
@@ -2904,13 +2905,21 @@ private fun WebAppsSection() {
     var name by remember { mutableStateOf("") }
     var link by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editLink by remember { mutableStateOf("") }
+    var editBrowser by remember { mutableStateOf("") }
+    var editMessage by remember { mutableStateOf<String?>(null) }
+    var browsers by remember { mutableStateOf(emptyList<BrowserChoice>()) }
     val shortcuts = remember { runCatching { WebApps.pinnedShortcuts(context) }.getOrDefault(emptyList()) }
 
     ConfigCard {
         FieldLabel("WEB APPS // ${webApps.size} OF ${WebApps.MAX_APPS}")
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER. " +
+            text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER, " +
+                "OR IN THE BROWSER YOU PICK FOR THAT LINK. " +
+                "TAP EDIT TO CHANGE A WEB APP NAME, LINK OR BROWSER. " +
                 "WITH LYN AS THE DEFAULT HOME APP, ADD TO HOME SCREEN IN BRAVE ASKS YOU TO ADD IT HERE. " +
                 "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH AND THE HOME CARD WIDGET.",
             color = palette.surfaceSecondary,
@@ -2947,6 +2956,8 @@ private fun WebAppsSection() {
                         Text(
                             text = if (web.isShortcut) {
                                 "BROWSER SHORTCUT · ${web.browserPackage}"
+                            } else if (web.linkBrowser.isNotEmpty()) {
+                                "${web.url} · ${WebApps.browserLabel(context, web.linkBrowser)}"
                             } else {
                                 web.url
                             },
@@ -2958,15 +2969,133 @@ private fun WebAppsSection() {
                         )
                     }
                     PillButton(
+                        label = "EDIT",
+                        bg = palette.accentAmber.copy(alpha = 0.8f),
+                        fg = palette.bg,
+                    ) {
+                        editingId = web.id
+                        editName = web.label
+                        editLink = web.url
+                        editBrowser = web.linkBrowser
+                        editMessage = null
+                        message = null
+                        browsers = runCatching { WebApps.browsers(context) }.getOrDefault(emptyList())
+                    }
+                    PillButton(
                         label = "REMOVE",
                         bg = palette.accentRose.copy(alpha = 0.8f),
                         fg = palette.bg,
                     ) {
                         WebApps.remove(context, web.id)
+                        if (editingId == web.id) {
+                            editingId = null
+                            editMessage = null
+                        }
                         webApps = WebApps.list(context)
                         message = "WEB APP REMOVED"
                     }
                 }
+            }
+        }
+        webApps.firstOrNull { it.id == editingId }?.let { editing ->
+            Spacer(Modifier.height(12.dp))
+            FieldLabel("EDIT WEB APP")
+            Spacer(Modifier.height(6.dp))
+            WebAppField(
+                value = editName,
+                placeholder = "APP NAME, LIKE YOUTUBE",
+                description = "Web app name",
+                onValueChange = { raw -> editName = raw.filterNot { it.isISOControl() }.take(WebApps.MAX_LABEL) },
+            )
+            if (editing.isShortcut) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "BROWSER SHORTCUT: YOU CAN CHANGE THE NAME. THE LINK COMES FROM THE BROWSER.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+                WebAppField(
+                    value = editLink,
+                    placeholder = "LINK, LIKE youtube.com",
+                    description = "Web app link",
+                    onValueChange = { raw -> editLink = raw.filterNot { it.isISOControl() }.take(WebApps.MAX_URL) },
+                )
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("OPEN LINK WITH")
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val defaultSelected = editBrowser.isEmpty()
+                    PillButton(
+                        label = "DEFAULT BROWSER",
+                        bg = if (defaultSelected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f),
+                        fg = if (defaultSelected) palette.bg else palette.textOnDark,
+                    ) { editBrowser = "" }
+                    browsers.forEach { browser ->
+                        val selected = editBrowser == browser.packageName
+                        PillButton(
+                            label = browser.label.uppercase(),
+                            bg = if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f),
+                            fg = if (selected) palette.bg else palette.textOnDark,
+                        ) { editBrowser = browser.packageName }
+                    }
+                }
+                if (editBrowser.isNotEmpty() && browsers.none { it.packageName == editBrowser }) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "THIS BROWSER IS NOT IN THE LIST. PICK AN INSTALLED BROWSER OR DEFAULT BROWSER.",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                PillButton(
+                    label = "CANCEL",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.3f),
+                    fg = palette.textOnDark,
+                ) {
+                    editingId = null
+                    editMessage = null
+                }
+                PillButton(
+                    label = "SAVE",
+                    bg = palette.accentCoral,
+                    fg = palette.bg,
+                ) {
+                    val updated = WebApps.update(context, editing.id, editName, editLink, editBrowser)
+                    if (updated == null) {
+                        editMessage = "ENTER A NAME AND A VALID HTTP OR HTTPS LINK. CHOOSE AN INSTALLED BROWSER OR DEFAULT BROWSER."
+                    } else {
+                        webApps = WebApps.list(context)
+                        editingId = null
+                        editMessage = null
+                        message = "WEB APP SAVED: ${updated.label}"
+                    }
+                }
+            }
+            editMessage?.let { text ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = text,
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -3523,7 +3652,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
     "backup" to "BACKUP export import save load restore",
     "folders" to "FOLDERS home add edit apps",
-    "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove",
+    "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove edit rename open with",
     "hidden" to "HIDDEN APPS unhide show",
     "changelog" to "CHANGELOG release notes version updates history what is new",
 )

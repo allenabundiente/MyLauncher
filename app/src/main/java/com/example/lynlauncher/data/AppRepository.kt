@@ -9,7 +9,6 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
-import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -166,21 +165,14 @@ class AppRepository(context: Context) {
         }
     }
 
-    /** Opens a website app in the default browser, or starts its pinned browser shortcut. */
+    /** Opens a website app in its chosen or default browser, or starts its pinned browser shortcut. */
     private fun launchWebApp(app: AppEntry): Boolean {
         val url = WebApps.cleanUrl(app.webUrl)
         if (url != null) {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            }
-            return try {
-                appContext.startActivity(intent)
-                true
-            } catch (e: RuntimeException) {
-                refresh()
-                false
-            }
+            val browser = WebApps.findByPackage(appContext, app.packageName)?.linkBrowser.orEmpty()
+            val opened = WebApps.openUrl(appContext, url, browser)
+            if (!opened) refresh()
+            return opened
         }
         val pkg = app.shortcutPackage
         val id = app.shortcutId

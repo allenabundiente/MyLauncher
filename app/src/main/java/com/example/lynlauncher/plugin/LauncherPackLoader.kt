@@ -3,6 +3,7 @@ package com.example.lynlauncher.plugin
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
+import com.example.lynlauncher.data.WebApps
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -303,6 +304,14 @@ class LauncherPackLoader(private val context: Context) {
         }
 
         val settings = root.optJSONObject("settings") ?: JSONObject()
+        // Web apps in a backup must pass the same checks before any file or setting changes.
+        if (settings.has("webApps")) {
+            val arr = settings.optJSONArray("webApps")
+                ?: return BackupResult(false, "WEB APPS IN BACKUP ARE NOT VALID")
+            if (WebApps.parseBackup(arr.toString()) == null) {
+                return BackupResult(false, "WEB APPS IN BACKUP ARE NOT VALID")
+            }
+        }
         val applied = runCatching {
             packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
             if (userLayoutFile.exists()) userLayoutFile.delete()

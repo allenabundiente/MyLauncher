@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.ArtStorage
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.FeedbackEngine
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverride
@@ -1853,6 +1854,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
+                    root.put("webApps", WebApps.encode(WebApps.list(appContext)))
                     val intro = state.gameIntro
                     root.put(
                         "gameIntro",
@@ -2152,6 +2154,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             current.gameIntro
         }
         prefsEdit.apply()
+
+        // Web apps were checked by the backup import. Missing block in old backups keeps the current list.
+        if (settings.has("webApps")) {
+            val webApps = settings.optJSONArray("webApps")?.let { WebApps.parseBackup(it.toString()) }
+            if (webApps != null) WebApps.replace(appContext, webApps)
+        }
 
         _controls.value = LauncherControls(
             soundVolume = volume,

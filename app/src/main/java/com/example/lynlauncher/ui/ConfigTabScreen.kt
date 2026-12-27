@@ -1403,7 +1403,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "EXPORT BACKUP",
-                description = "Saves packs, folders, design, intro settings and sound settings to one JSON file. Art images and the intro video stay on this phone.",
+                description = "Saves packs, folders, web apps, design, intro settings and sound settings to one JSON file. Art images, web app icons and the intro video stay on this phone.",
                 actionLabel = "EXPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onExportBackup,

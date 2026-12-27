@@ -535,4 +535,60 @@ object WebApps {
     }
 
     fun decodePrefs(raw: String?): List<WebApp> = decode(raw)
+
+    /**
+     * Strict parse for backup restore. Returns null when the text is not a web apps array,
+     * has more than [MAX_APPS] entries, repeats an id or has any bad entry.
+     * Labels are cleaned and clipped, links must be http or https, and shortcuts must have a
+     * valid browser package and shortcut id. Nothing is saved here.
+     */
+    fun parseBackup(raw: String?): List<WebApp>? {
+        val arr = runCatching { JSONArray(raw ?: return null) }.getOrNull() ?: return null
+        if (arr.length() > MAX_APPS) return null
+        val out = ArrayList<WebApp>(arr.length())
+        val used = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: return null
+            val id = cleanId(obj.optString("id", "")) ?: return null
+            if (!used.add(id)) return null
+            val label = cleanLabel(obj.optString("label", ""))
+            if (label.isEmpty()) return null
+            val urlRaw = obj.optString("url", "").trim()
+            val url = if (urlRaw.isEmpty()) "" else cleanUrl(urlRaw) ?: return null
+            val pkg = obj.optString("browser", "").trim()
+            val sid = obj.optString("shortcut", "").trim()
+            val hasShortcut = pkg.isNotEmpty() || sid.isNotEmpty()
+            if (hasShortcut && (!PACKAGE.matches(pkg) || !SHORTCUT_ID.matches(sid))) return null
+            if (url.isEmpty() && !hasShortcut) return null
+            out.add(
+                WebApp(
+                    id = id,
+                    label = label,
+                    url = url,
+                    browserPackage = if (hasShortcut) pkg else "",
+                    shortcutId = if (hasShortcut) sid else "",
+                ),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Replaces the whole web app list (backup restore). Every entry goes through the same
+     * checks and limits as [save]. Icon files of web apps that are gone are deleted.
+     */
+    fun replace(context: Context, list: List<WebApp>) {
+        val clean = decode(encode(list).toString()).take(MAX_APPS)
+        val keep = clean.map { it.id }.toSet()
+        save(context, clean)
+        runCatching {
+            context.filesDir.listFiles()?.forEach { file ->
+                val name = file.name
+                if (name.startsWith("webapp_") && name.endsWith(".png")) {
+                    val id = name.removePrefix("webapp_").removeSuffix(".png")
+                    if (id !in keep) file.delete()
+                }
+            }
+        }
+    }
 }

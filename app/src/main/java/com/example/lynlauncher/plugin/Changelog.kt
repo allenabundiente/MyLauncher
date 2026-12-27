@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.2",
+            title = "WEB APPS IN BACKUPS",
+            items = listOf(
+                "EXPORT BACKUP NOW SAVES YOUR WEB APPS: TYPED LINKS AND BROWSER SHORTCUTS.",
+                "IMPORT BACKUP RESTORES THE WEB APPS LIST AND REMOVES OLD WEB APP ICONS.",
+                "BAD WEB APP DATA REJECTS THE WHOLE BACKUP BEFORE ANY CHANGE. OLD BACKUPS KEEP YOUR CURRENT WEB APPS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.1",
             title = "WEB APP PIN REQUESTS",
             items = listOf(

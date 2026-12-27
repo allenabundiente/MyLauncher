@@ -60,9 +60,9 @@ internal fun openAppInfo(context: Context, app: AppEntry) {
 
 /**
  * Long-press menu for an app icon.
- * Actions: open the app, run one of its Android app shortcuts, open Android app info, rename the
- * icon, pin it as a HOME card, or hide it. Renaming runs in the same dialog. Pinning reports
- * back when the HOME grid is full.
+ * Actions: open the app, run one of its Android app shortcuts, open Android app info, edit a web
+ * app, rename the icon, pin it as a HOME card, or hide it. Renaming runs in the same dialog.
+ * Pinning reports back when the HOME grid is full.
  */
 @Composable
 fun AppActionDialog(
@@ -76,6 +76,8 @@ fun AppActionDialog(
     onHide: () -> Unit,
     onPin: () -> Boolean,
     onFavorite: (() -> Unit)? = null,
+    /** Opens CONFIG > WEB APPS ready to edit this web app. Shown only for web apps. */
+    onEditWebApp: (() -> Unit)? = null,
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
@@ -170,6 +172,11 @@ fun AppActionDialog(
                         subtitle = "App shortcut",
                         accent = palette.accentAmber,
                     ) { onShortcut(shortcut) }
+                }
+                if (app.isWebApp && onEditWebApp != null) {
+                    ActionRow("EDIT WEB APP", "Change its name, link, icon or browser in CONFIG", palette.accentCoral) {
+                        onEditWebApp()
+                    }
                 }
                 if (!app.isWebApp) {
                     ActionRow("APP INFO", "Open Android app settings", palette.accentAmber) { onOpenInfo() }

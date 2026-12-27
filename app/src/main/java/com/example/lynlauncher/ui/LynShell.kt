@@ -72,6 +72,7 @@ import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.AppShortcuts
+import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
@@ -183,6 +184,9 @@ fun LynShell(
     // A HOME note asked for by an Android search suggestion or a lyn://note/ link.
     var noteRequest by remember { mutableStateOf<String?>(null) }
     var noteRequestTick by remember { mutableIntStateOf(0) }
+    // A web app asked for by EDIT in the long-press menu: CONFIG > WEB APPS opens ready to edit it.
+    var webAppEditRequest by remember { mutableStateOf<String?>(null) }
+    var webAppEditTick by remember { mutableIntStateOf(0) }
     // Page history for BACK: each step keeps the tab, HOME page, open folder and scroll positions.
     val backStack = remember { mutableStateListOf<PageStep>() }
     val scrollMemory = remember { PageScrollMemory() }
@@ -754,6 +758,9 @@ fun LynShell(
                                 openNoteId = noteRequest,
                                 openNoteTick = noteRequestTick,
                                 onNoteRequestDone = { noteRequest = null },
+                                webAppEditId = webAppEditRequest,
+                                webAppEditTick = webAppEditTick,
+                                onWebAppEditDone = { webAppEditRequest = null },
                                 onPrev = onPrev,
                                 onTogglePlay = onTogglePlay,
                                 onNext = onNext,
@@ -850,6 +857,20 @@ fun LynShell(
                     launcherViewModel.setAppFavorite(target.packageName, target.activityName, !target.favorite)
                     appMenuTarget = null
                 },
+                onEditWebApp = if (target.isWebApp) {
+                    {
+                        val id = WebApps.idFromPackage(target.packageName)
+                        appMenuTarget = null
+                        if (id != null) {
+                            openFolderId = null
+                            selectTab(LynTab.CONFIG)
+                            webAppEditRequest = id
+                            webAppEditTick += 1
+                        }
+                    }
+                } else {
+                    null
+                },
             )
         }
         }
@@ -870,6 +891,9 @@ private fun TabContent(
     openNoteId: String?,
     openNoteTick: Int,
     onNoteRequestDone: () -> Unit,
+    webAppEditId: String?,
+    webAppEditTick: Int,
+    onWebAppEditDone: () -> Unit,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -1000,6 +1024,9 @@ private fun TabContent(
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
             onPickIntroVideo = onPickIntroVideo,
+            webAppEditId = webAppEditId,
+            webAppEditTick = webAppEditTick,
+            onWebAppEditDone = onWebAppEditDone,
         )
     }
     }

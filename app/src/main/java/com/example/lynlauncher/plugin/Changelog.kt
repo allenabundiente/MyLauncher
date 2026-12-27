@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.9.8",
+            title = "EDIT WEB APP FROM LONG PRESS",
+            items = listOf(
+                "LONG PRESS A WEB APP IN APPS, HOME, A FOLDER, GAME OR SEARCH AND TAP EDIT WEB APP.",
+                "LYN OPENS CONFIG > WEB APPS WITH THAT WEB APP READY TO EDIT: NAME, LINK, ICON AND BROWSER.",
+                "IF THE WEB APP IS GONE, THE SECTION SAYS SO AND NOTHING ELSE CHANGES. NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.7",
             title = "GRID COLUMNS 4 5 6",
             items = listOf(

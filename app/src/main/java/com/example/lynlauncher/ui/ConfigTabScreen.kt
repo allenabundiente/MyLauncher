@@ -169,6 +169,10 @@ fun ConfigTabScreen(
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit,
+    /** Web app id from the long-press EDIT action. CONFIG opens WEB APPS ready to edit it. */
+    webAppEditId: String? = null,
+    webAppEditTick: Int = 0,
+    onWebAppEditDone: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -224,6 +228,17 @@ fun ConfigTabScreen(
         if (searchActive) {
             runCatching { searchFocus.requestFocus() }
             keyboard?.show()
+        }
+    }
+    // A long-press EDIT on a web app opens the WEB APPS section, even from another section or search.
+    LaunchedEffect(webAppEditTick, webAppEditId) {
+        if (webAppEditId == null) return@LaunchedEffect
+        selectedSection = "web_apps"
+        if (sectionQuery.isNotBlank()) sectionQuery = ""
+        if (searchActive) {
+            searchActive = false
+            keyboard?.hide()
+            focusManager.clearFocus()
         }
     }
     LaunchedEffect(exitSearchTick) {
@@ -1515,7 +1530,11 @@ fun ConfigTabScreen(
                 subtitle = "Add websites and installed browser web apps as apps.",
                 activeId = activeSectionId,
             ) {
-                WebAppsSection()
+                WebAppsSection(
+                    editRequestId = webAppEditId,
+                    editRequestTick = webAppEditTick,
+                    onEditRequestDone = onWebAppEditDone,
+                )
             }
 
             ConfigSection(
@@ -2927,7 +2946,11 @@ private fun ControllerPromptsSection(
  * and lists and removes the saved web apps. Every value goes through [WebApps] checks.
  */
 @Composable
-private fun WebAppsSection() {
+private fun WebAppsSection(
+    editRequestId: String? = null,
+    editRequestTick: Int = 0,
+    onEditRequestDone: () -> Unit = {},
+) {
     val palette = LocalLynPalette.current
     val context = LocalContext.current
     var webApps by remember { mutableStateOf(WebApps.list(context)) }
@@ -2944,6 +2967,26 @@ private fun WebAppsSection() {
     var pickingIconId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val shortcuts = remember { runCatching { WebApps.pinnedShortcuts(context) }.getOrDefault(emptyList()) }
+    // EDIT from the app long-press menu: load the saved web app into the edit card, or report it is gone.
+    LaunchedEffect(editRequestTick, editRequestId) {
+        val targetId = editRequestId ?: return@LaunchedEffect
+        webApps = WebApps.list(context)
+        val web = WebApps.find(context, targetId)
+        if (web == null) {
+            editMessage = null
+            message = "WEB APP NOT FOUND. IT MAY HAVE BEEN REMOVED."
+        } else {
+            editingId = web.id
+            editName = web.label
+            editLink = web.url
+            editBrowser = web.linkBrowser
+            editMessage = null
+            editHasIcon = WebApps.iconFile(context, web.id) != null
+            message = null
+            browsers = runCatching { WebApps.browsers(context) }.getOrDefault(emptyList())
+        }
+        onEditRequestDone()
+    }
     // Images are copied into app storage with ArtStorage, so no storage or network permission is needed.
     val pickWebIcon = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pickingIconId

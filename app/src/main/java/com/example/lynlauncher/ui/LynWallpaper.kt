@@ -3,6 +3,8 @@ package com.example.lynlauncher.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -40,6 +42,9 @@ object LynWallpaper {
     private var blurSource: ImageBitmap? = null
     private var blurStrength: Float = 1f
     private var blurResult: ImageBitmap? = null
+    private var satSource: ImageBitmap? = null
+    private var satAmount: Int = 0
+    private var satResult: ImageBitmap? = null
 
     fun cachedOrNull(): ImageBitmap? = cached
 
@@ -55,7 +60,45 @@ object LynWallpaper {
         blurSource = null
         blurResult = null
         blurStrength = 1f
+        satSource = null
+        satResult = null
+        satAmount = 0
     }
+
+    fun saturatedOrNull(source: ImageBitmap?, saturation: Float = GLASS_SATURATION): ImageBitmap? {
+        if (source == null) return null
+        val amount = (saturation.coerceIn(1f, 2f) * 100f).roundToInt()
+        return if (source === satSource && satAmount == amount) satResult else null
+    }
+
+    /**
+     * Color boost for the glass slice. Uses the already cache-blurred bitmap and keeps a small
+     * saturated copy, so panels share one image and no work runs on the main thread.
+     */
+    @Synchronized
+    fun saturated(source: ImageBitmap, saturation: Float = GLASS_SATURATION): ImageBitmap? {
+        val clean = saturation.coerceIn(1f, 2f)
+        val amount = (clean * 100f).roundToInt()
+        if (source === satSource && satAmount == amount && satResult != null) return satResult
+        val made = makeSaturated(source, clean)
+        if (made != null) {
+            satSource = source
+            satAmount = amount
+            satResult = made
+        }
+        return made
+    }
+
+    private fun makeSaturated(source: ImageBitmap, saturation: Float): ImageBitmap? = runCatching {
+        val src = source.asAndroidBitmap()
+        val width = src.width.coerceAtLeast(1)
+        val height = src.height.coerceAtLeast(1)
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(saturation) })
+        Canvas(out).drawBitmap(src, 0f, 0f, paint)
+        out.asImageBitmap()
+    }.getOrNull()
 
     /**
      * One cached blurred wallpaper shared by all panels in QUALITY.
@@ -350,8 +393,12 @@ private fun decodeCustomWallpaper(path: String, maxDim: Int = 1080): ImageBitmap
 data class LynWallpaperState(
     val bitmap: ImageBitmap? = null,
     val blurredBitmap: ImageBitmap? = null,
+    /** Saturated copy of the cached blur. Panels draw slices from it on Android 13+. */
+    val glassBitmap: ImageBitmap? = null,
     val customMissing: Boolean = false,
 )
+
+private const val GLASS_SATURATION = 1.6f
 
 private sealed interface CustomWallpaper {
     object Loading : CustomWallpaper
@@ -427,9 +474,21 @@ fun rememberLynWallpaper(
             null
         }
     }
+    val glassSource = if (blur) blurredState.value else null
+    val glassState = produceState<ImageBitmap?>(
+        initialValue = LynWallpaper.saturatedOrNull(glassSource, GLASS_SATURATION),
+        key1 = glassSource,
+    ) {
+        value = if (glassSource != null) {
+            withContext(Dispatchers.Default) { LynWallpaper.saturated(glassSource, GLASS_SATURATION) }
+        } else {
+            null
+        }
+    }
     return LynWallpaperState(
         bitmap = baseBitmap,
         blurredBitmap = if (blur) blurredState.value else null,
+        glassBitmap = glassState.value,
         customMissing = missing,
     )
 }

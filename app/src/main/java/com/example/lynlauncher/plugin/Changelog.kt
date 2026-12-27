@@ -11,6 +11,16 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.10.0",
+            title = "GLASS MATERIAL UPDATE",
+            items = listOf(
+                "ON ANDROID 13+, EACH TOP-LEVEL GLASS PANEL NOW DRAWS THE WALLPAPER SLICE DIRECTLY BEHIND IT, SO THE GLASS LINES UP WHILE YOU SCROLL AND CHANGE PAGES.",
+                "THE GLASS SLICE USES ONE CACHED BLURRED WALLPAPER WITH A 1.6X SATURATION BOOST, A 25-40% TINT BLENDED FROM THE WALLPAPER HUE AND PALETTE, AND 3% STATIC NOISE.",
+                "THE RIM IS BRIGHT AT THE TOP-LEFT AND NEARLY INVISIBLE ELSEWHERE. EDGE REFRACTION STAYS IN THE OUTER 12-20 DP.",
+                "OLDER ANDROIDS KEEP THE DRAWN RIM AND TINT. PERFORMANCE KEEPS SOLID TINT. WHEN NO WALLPAPER CAN BE READ, THE GLASS FALLS BACK TO A SOLID TINT. NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.9.9",
             title = "WEB APPS IN LAYOUT PACKS",
             items = listOf(

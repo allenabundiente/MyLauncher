@@ -513,6 +513,8 @@ fun LynShell(
         LynPaletteScope(tabPalette, tabStyle) {
         CompositionLocalProvider(
             LocalLynHaze provides hazeState,
+            LocalLynGlassBackdrop provides wallpaper.glassBitmap,
+            LocalLynGlassTint provides wallpaperSwatches.firstOrNull(),
             LocalLynWallpaperColors provides wallpaperSwatches,
             LocalControllerPrompts provides promptTracker.state,
             LocalKeyMappings provides keyMappings,

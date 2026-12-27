@@ -1,12 +1,17 @@
 package com.example.lynlauncher.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,16 +20,24 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.lynlauncher.plugin.LynGeometry
@@ -38,6 +51,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import kotlin.math.roundToInt
 
 /**
  * Liquid glass system.
@@ -55,6 +69,25 @@ val LocalLynHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /** 0 means the panel sits over the wallpaper. Higher values sit inside a glass window that already blurs. */
 val LocalLynGlassDepth = staticCompositionLocalOf { 0 }
+
+/** Saturated, cache-blurred wallpaper. On Android 13+ each top-level glass panel draws its own slice. */
+val LocalLynGlassBackdrop = staticCompositionLocalOf<ImageBitmap?> { null }
+
+/** Dominant wallpaper color, blended with the palette to tint the glass. */
+val LocalLynGlassTint = staticCompositionLocalOf<Color?> { null }
+
+/** Faint static noise drawn over glass. The pattern is made once and tiled at about 3% opacity. */
+private val NOISE_BRUSH: ShaderBrush by lazy {
+    val side = 64
+    val pixels = IntArray(side * side)
+    val random = java.util.Random(7L)
+    for (i in pixels.indices) {
+        val v = if (random.nextBoolean()) 255 else 0
+        pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+    val bitmap = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+    ShaderBrush(BitmapShader(bitmap, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT))
+}
 
 /** Makes a surface color translucent over the wallpaper. Light surfaces stay more solid for text contrast. */
 fun glassFill(color: Color, opacity: Float = 1f, opacityScale: Float = 1f): Color {
@@ -124,6 +157,8 @@ fun Modifier.glass(
     val effects = LocalLynEffects.current
     val hazeState = LocalLynHaze.current
     val depth = LocalLynGlassDepth.current
+    val backdrop = LocalLynGlassBackdrop.current
+    val wallpaperTint = LocalLynGlassTint.current
     val style = ThemeStyles.clean(LocalLynThemeStyle.current)
     val accent = LocalLynPalette.current.accentCoral
     val neo = style == ThemeStyles.NEO
@@ -140,6 +175,13 @@ fun Modifier.glass(
         )
     }
     val scale = opacityScale.coerceIn(0f, 1f)
+    val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val sliceActive = style == ThemeStyles.GLASS && api33 && backdrop != null && depth == 0 &&
+        !effects.performance && blur && blurScale.coerceIn(0f, 1f) > 0.001f && scale > 0f
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
+    val rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
     result = result.clip(shape)
     when (style) {
         ThemeStyles.NEO -> {
@@ -150,9 +192,20 @@ fun Modifier.glass(
         ThemeStyles.FLAT -> result = result.background(flatFill(fill, opacityScale))
         ThemeStyles.OUTLINE -> result = result.background(fill.copy(alpha = 0.12f * scale))
         else -> {
-            // IDGAF top-level panels blur the live wallpaper with Haze. QUALITY and PERFORMANCE use a fill:
-            // QUALITY sits over one cached blurred wallpaper, PERFORMANCE uses solid tinted glass.
-            if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
+            // API 33+ QUALITY: draw the wallpaper slice directly behind this panel, add a tint
+            // blended from the wallpaper hue and palette, and faint static noise.
+            // IDGAF top-level panels blur the live wallpaper with Haze. PERFORMANCE uses solid tint.
+            if (sliceActive && backdrop != null) {
+                result = result.glassSlice(
+                    backdrop = backdrop,
+                    fill = fill,
+                    wallpaperTint = wallpaperTint,
+                    geometry = geometry,
+                    opacityScale = opacityScale,
+                    rootWidth = rootWidth,
+                    rootHeight = rootHeight,
+                )
+            } else if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
                 result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, opacityScale, blurScale))
             } else {
                 val body = if (effects.performance) {
@@ -161,6 +214,7 @@ fun Modifier.glass(
                     glassFill(fill, geometry.glassOpacity, opacityScale)
                 }
                 result = result.background(body)
+                if (!effects.performance) result = result.glassNoise()
             }
             result = result.glassOptics(shape, refraction = effects.refraction)
         }
@@ -173,10 +227,80 @@ fun Modifier.glass(
             result = result.border(frame, accent.copy(alpha = 0.85f * borderAlpha), shape)
         }
     } else if (style == ThemeStyles.GLASS && showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
-        val edge = glassBorder(fill)
-        result = result.border(borderWidth, edge.copy(alpha = edge.alpha * borderAlpha), shape)
+        // 1 dp rim: bright at the top-left and nearly invisible elsewhere.
+        val edge = Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.55f * borderAlpha),
+            0.28f to Color.White.copy(alpha = 0.12f * borderAlpha),
+            1f to Color.White.copy(alpha = 0.03f * borderAlpha),
+            start = Offset.Zero,
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+        )
+        result = result.border(borderWidth, edge, shape)
     }
     return result
+}
+
+/** One panel's wallpaper slice plus its tint and noise. Drawn behind the panel content. */
+@Composable
+private fun Modifier.glassSlice(
+    backdrop: ImageBitmap,
+    fill: Color,
+    wallpaperTint: Color?,
+    geometry: LynGeometry,
+    opacityScale: Float,
+    rootWidth: Float,
+    rootHeight: Float,
+): Modifier {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    // Tint: 25-40% with a hue taken from the wallpaper and blended with the palette fill.
+    val tint = if (wallpaperTint != null) blendColors(fill, wallpaperTint, 0.42f) else fill
+    val tintAlpha = ((0.25f + 0.15f * geometry.glassTint.coerceIn(0f, 1f)) *
+        geometry.glassOpacity.coerceIn(0.4f, 1f) * opacityScale.coerceIn(0f, 1f)).coerceIn(0f, 0.50f)
+    return this
+        .onGloballyPositioned { coords ->
+            val next = coords.boundsInRoot()
+            if (next != bounds) bounds = next
+        }
+        .drawBehind {
+            val imgW = backdrop.width
+            val imgH = backdrop.height
+            if (imgW <= 0 || imgH <= 0 || size.width <= 1f || size.height <= 1f) return@drawBehind
+            // The wallpaper is drawn with ContentScale.Crop. Map the panel root bounds to its pixels.
+            val screenW = rootWidth.coerceAtLeast(1f)
+            val screenH = rootHeight.coerceAtLeast(1f)
+            val cover = maxOf(screenW / imgW, screenH / imgH)
+            val originX = (screenW - imgW * cover) / 2f
+            val originY = (screenH - imgH * cover) / 2f
+            val b = bounds
+            val srcLeft = ((b.left - originX) / cover).coerceIn(0f, (imgW - 1).toFloat())
+            val srcTop = ((b.top - originY) / cover).coerceIn(0f, (imgH - 1).toFloat())
+            val srcW = (b.width / cover).coerceIn(1f, imgW - srcLeft)
+            val srcH = (b.height / cover).coerceIn(1f, imgH - srcTop)
+            drawImage(
+                image = backdrop,
+                srcOffset = IntOffset(srcLeft.roundToInt(), srcTop.roundToInt()),
+                srcSize = IntSize(srcW.roundToInt().coerceAtLeast(1), srcH.roundToInt().coerceAtLeast(1)),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                filterQuality = FilterQuality.Low,
+            )
+            if (tintAlpha > 0f) drawRect(color = tint.copy(alpha = tintAlpha))
+            drawRect(brush = NOISE_BRUSH, alpha = 0.03f)
+        }
+}
+
+private fun Modifier.glassNoise(): Modifier = drawBehind {
+    drawRect(brush = NOISE_BRUSH, alpha = 0.03f)
+}
+
+private fun blendColors(base: Color, tint: Color, amount: Float): Color {
+    val a = amount.coerceIn(0f, 1f)
+    return Color(
+        red = base.red + (tint.red - base.red) * a,
+        green = base.green + (tint.green - base.green) * a,
+        blue = base.blue + (tint.blue - base.blue) * a,
+        alpha = 1f,
+    )
 }
 
 /** NEO fill: a soft matte surface lifted a little toward white for a raised look. */
@@ -284,10 +408,14 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
     if (shader != null && brush != null && (refraction || stillShader)) {
         val shine = 0.55f + 0.75f * tint
         val rim = 0.60f + 0.40f * tint
+        // Edge refraction stays in the outer 12-20 dp.
+        val bandWidth = with(density) { 16.dp.toPx() }
+            .coerceIn(with(density) { 12.dp.toPx() }, with(density) { 20.dp.toPx() })
         return drawBehind {
             val radius = shape.radiusPx(size, density)
             shader.setFloatUniform("size", size.width, size.height)
             shader.setFloatUniform("radius", radius)
+            shader.setFloatUniform("bandWidth", bandWidth)
             shader.setFloatUniform("highlight", 1f, 1f, 1f)
             if (stillShader) {
                 // Still liquid glass: no gyro, softer shine and rim than IDGAF.
@@ -431,6 +559,7 @@ private fun Shape.radiusPx(size: Size, density: Density): Float {
 private const val GLASS_AGSL = """
 uniform float2 size;
 uniform float radius;
+uniform float bandWidth;
 uniform float shine;
 uniform float rim;
 uniform float3 highlight;
@@ -451,7 +580,7 @@ half4 main(float2 coord) {
     float yNorm = clamp((p.y + halfSize.y) / max(size.y, 1.0), 0.0, 1.0);
     float xNorm = clamp(coord.x / max(size.x, 1.0), 0.0, 1.0);
     float topness = 1.0 - yNorm;
-    float rimW = max(2.0, shortSide * 0.045);
+    float rimW = clamp(bandWidth, 4.0, shortSide * 0.5);
     float rimBand = exp(-edge / rimW);
     float topLine = exp(-edge / max(1.2, rimW * 0.20)) * smoothstep(0.20, 1.0, topness) * 0.60;
     float inner = exp(-abs(edge - rimW * 1.15) / max(1.2, rimW * 0.22)) * smoothstep(0.10, 0.95, topness) * 0.14;

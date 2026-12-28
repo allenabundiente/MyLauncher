@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
@@ -69,7 +71,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -95,6 +102,7 @@ import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopWindow
 import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
+import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -121,6 +129,10 @@ import kotlin.math.roundToInt
  * own panels. Wi-Fi, Bluetooth and brightness items open the Android panels. Volume changes
  * directly. Recent apps are the apps that LYN launched. Optional Usage access recents, the
  * persistent dock over other apps and freeform launch bounds are opt-in extras in CONFIG.
+ * An optional app finder popup card holds all apps and folders and opens with Ctrl and a key
+ * chosen in CONFIG. Drag an app or folder from the card onto the desktop grid to place it.
+ * Right-click a dock app or the dock bar for dock edit options. BACK and HOME stay in desktop
+ * mode; only the toggle, the shortcut or the menu leaves it.
  */
 @Composable
 internal fun DesktopScreen(
@@ -138,6 +150,7 @@ internal fun DesktopScreen(
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     searchTick: Int = 0,
+    finderTick: Int = 0,
     firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -158,6 +171,11 @@ internal fun DesktopScreen(
     var dockOption by remember { mutableStateOf<DockOption?>(null) }
     var itemOption by remember { mutableStateOf<DesktopItem?>(null) }
     var refocusTick by remember { mutableIntStateOf(0) }
+    var finderOpen by remember { mutableStateOf(false) }
+    var dockPicker by remember { mutableStateOf<DockPicker?>(null) }
+    val dragState = remember { FinderDragState() }
+    val dragSpace = remember { DesktopDragSpace() }
+    var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     // ---- desktop windows: layout, drag, resize, snap, focus order and minimize ----
     var localWindows by remember { mutableStateOf(desktop.windows) }
@@ -311,8 +329,13 @@ internal fun DesktopScreen(
     val recentKeys = remember(launcherRecentKeys, usageRecentKeys) {
         (launcherRecentKeys + usageRecentKeys).distinct().take(DesktopSettings.MAX_DOCK)
     }
-    val gridItems = remember(desktop.grid, apps, folders) {
-        desktop.grid ?: defaultDesktopGrid(apps, folders)
+    val gridItems = remember(desktop.grid, apps, folders, desktop.finder) {
+        when {
+            desktop.grid != null -> desktop.grid
+            // Finder card on: the desktop starts empty. Apps stay in the card until you drag them.
+            desktop.finder -> emptyList()
+            else -> defaultDesktopGrid(apps, folders)
+        }
     }
     // Saved items whose app or folder is gone stay out of the grid. They are not saved away.
     val liveItems = remember(gridItems, appByKey, folderById) {
@@ -346,9 +369,32 @@ internal fun DesktopScreen(
             menuOpen = false
             quickOpen = false
             appGridOpen = false
+            finderOpen = false
             openFolderId = null
             searchOpen = true
         }
+    }
+    // Ctrl + the chosen finder key opens or closes the app finder popup card. Old ticks are ignored.
+    var lastFinderTick by remember { mutableIntStateOf(finderTick) }
+    LaunchedEffect(finderTick) {
+        if (finderTick > lastFinderTick) {
+            lastFinderTick = finderTick
+            if (desktop.finder) {
+                if (finderOpen) {
+                    finderOpen = false
+                } else {
+                    menuOpen = false
+                    quickOpen = false
+                    appGridOpen = false
+                    searchOpen = false
+                    openFolderId = null
+                    finderOpen = true
+                }
+            }
+        }
+    }
+    LaunchedEffect(desktop.finder) {
+        if (!desktop.finder) finderOpen = false
     }
     // BACK closes the topmost desktop overlay, then the focused window. The shell then leaves
     // desktop mode. Panel handlers (CONFIG search, HOME edit mode) run before this handler.
@@ -363,6 +409,11 @@ internal fun DesktopScreen(
                 }
                 appGridOpen -> {
                     appGridOpen = false
+                    refocusDesktop()
+                    true
+                }
+                finderOpen -> {
+                    finderOpen = false
                     refocusDesktop()
                     true
                 }
@@ -410,8 +461,46 @@ internal fun DesktopScreen(
         feedback?.mediaButton()
         onLaunchApp(app)
     }
+    val finderShortcut = remember(desktop.finderKey) { "CTRL+" + KeyNames.label(desktop.finderKey) }
+    // Places a finder item on the desktop grid: moves it when already there, else adds at a free cell.
+    val placeFinderItem: (FinderDragItem, Int, Int) -> Unit = { item, col, row ->
+        val current = liveItems.toMutableList()
+        val existingIndex = current.indexOfFirst { it.kind == item.kind && it.ref == item.ref }
+        val landed: Boolean = if (existingIndex >= 0) {
+            val from = current[existingIndex]
+            val targetIndex = current.indexOfFirst {
+                !(it.kind == from.kind && it.ref == from.ref) && it.col == col && it.row == row
+            }
+            if (targetIndex < 0) {
+                current[existingIndex] = from.copy(col = col, row = row)
+            } else {
+                val target = current[targetIndex]
+                current[existingIndex] = from.copy(col = target.col, row = target.row)
+                current[targetIndex] = target.copy(col = from.col, row = from.row)
+            }
+            true
+        } else if (current.size >= DesktopSettings.MAX_GRID_ITEMS) {
+            false
+        } else {
+            val free = nearestFreeCell(current, col, row, dragSpace.cols, dragSpace.rows)
+            if (free != null) {
+                current.add(DesktopItem(item.kind, item.ref, free.first, free.second))
+                true
+            } else {
+                false
+            }
+        }
+        if (landed) {
+            launcherViewModel.saveDesktopGrid(current)
+            feedback?.dockTap()
+        }
+    }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { dragSpace.rootOrigin = it.positionInRoot() },
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             DesktopMenuBar(
                 menuOpen = menuOpen,
@@ -419,11 +508,13 @@ internal fun DesktopScreen(
                 onMenuToggle = {
                     feedback?.dockTap()
                     quickOpen = false
+                    finderOpen = false
                     menuOpen = !menuOpen
                 },
                 onQuickToggle = {
                     feedback?.dockTap()
                     menuOpen = false
+                    finderOpen = false
                     quickOpen = !quickOpen
                 },
                 launcherFocus = firstFocusRequester,
@@ -441,6 +532,19 @@ internal fun DesktopScreen(
                 onLongPress = { item ->
                     feedback?.dockTap()
                     itemOption = item
+                },
+                onGridBounds = { rect, wPx, hPx, cols, rows ->
+                    dragSpace.gridRect = rect
+                    dragSpace.cellW = wPx
+                    dragSpace.cellH = hPx
+                    dragSpace.cols = cols
+                    dragSpace.rows = rows
+                },
+                dropTarget = finderDropCell,
+                emptyHint = if (desktop.finder && liveItems.isEmpty()) {
+                    "DESKTOP IS EMPTY. OPEN THE APP FINDER WITH $finderShortcut AND DRAG APPS OR FOLDERS HERE."
+                } else {
+                    null
                 },
                 onDrop = { from, targetCol, targetRow ->
                     val current = liveItems.toMutableList()
@@ -517,6 +621,10 @@ internal fun DesktopScreen(
                     launcherViewModel.saveDesktopRecents(next)
                     feedback?.dockTap()
                 },
+                onEditDock = {
+                    feedback?.dockTap()
+                    dockPicker = DockPicker(null)
+                },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -555,10 +663,17 @@ internal fun DesktopScreen(
                     },
             )
             DesktopLauncherMenu(
+                finder = desktop.finder,
+                finderShortcut = finderShortcut,
                 onOpenTab = onOpenTab,
                 onOpenApps = {
                     menuOpen = false
+                    finderOpen = false
                     appGridOpen = true
+                },
+                onOpenFinder = {
+                    menuOpen = false
+                    finderOpen = true
                 },
                 onOpenSearch = {
                     menuOpen = false
@@ -614,6 +729,61 @@ internal fun DesktopScreen(
                 modifier = Modifier
                     .matchParentSize()
                     .zIndex(6f),
+            )
+        }
+
+        if (finderOpen && desktop.finder) {
+            DesktopFinderCard(
+                apps = apps,
+                folders = folders,
+                shortcutLabel = finderShortcut,
+                onLaunch = { app ->
+                    finderOpen = false
+                    launch(app)
+                },
+                onOpenFolder = { folder ->
+                    finderOpen = false
+                    openFolderId = folder.id
+                },
+                onDismiss = {
+                    finderOpen = false
+                    refocusDesktop()
+                },
+                onDragStart = { item, rootPoint ->
+                    dragState.item = item
+                    dragState.pos = rootPoint
+                    finderDropCell = dragSpace.cellAt(rootPoint)
+                },
+                onDragMove = { rootPoint ->
+                    dragState.pos = rootPoint
+                    val cell = dragSpace.cellAt(rootPoint)
+                    if (cell != finderDropCell) finderDropCell = cell
+                },
+                onDragEnd = { rootPoint ->
+                    val item = dragState.item
+                    dragState.item = null
+                    finderDropCell = null
+                    val cell = dragSpace.cellAt(rootPoint)
+                    if (item != null && cell != null) placeFinderItem(item, cell.first, cell.second)
+                },
+                onDragCancel = {
+                    dragState.item = null
+                    finderDropCell = null
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(8f),
+            )
+        }
+
+        // Drag ghost follows the pointer while an app or folder is dragged from the finder card.
+        if (dragState.item != null) {
+            DesktopFinderGhost(
+                dragState = dragState,
+                dragSpace = dragSpace,
+                appByKey = appByKey,
+                folderById = folderById,
+                modifier = Modifier.zIndex(12f),
             )
         }
 
@@ -682,6 +852,27 @@ internal fun DesktopScreen(
                     removeRecent(option.key)
                 })
             } else {
+                val pinIndex = pinnedKeys.indexOf(option.key)
+                val movePin: (Int) -> Unit = { step ->
+                    val idx = pinnedKeys.indexOf(option.key)
+                    val target = idx + step
+                    if (idx >= 0 && target in pinnedKeys.indices) {
+                        val next = pinnedKeys.toMutableList()
+                        val moved = next.removeAt(idx)
+                        next.add(target, moved)
+                        launcherViewModel.saveDesktopDock(next)
+                        feedback?.dockTap()
+                    }
+                    dockOption = null
+                }
+                if (pinIndex > 0) actions.add("MOVE LEFT" to { movePin(-1) })
+                if (pinIndex >= 0 && pinIndex < pinnedKeys.lastIndex) {
+                    actions.add("MOVE RIGHT" to { movePin(1) })
+                }
+                actions.add("REPLACE APP" to {
+                    dockOption = null
+                    dockPicker = DockPicker(option.key)
+                })
                 actions.add("REMOVE FROM DOCK" to {
                     dockOption = null
                     toggleDockApp(app)
@@ -692,6 +883,50 @@ internal fun DesktopScreen(
                 subtitle = if (option.recent) "RECENT APP" else "PINNED APP",
                 actions = actions,
                 onDismiss = { dockOption = null },
+            )
+        }
+    }
+
+    dockPicker?.let { picker ->
+        val replaceKey = picker.replaceKey
+        val replacing = replaceKey?.let { appByKey[it] }
+        if (replaceKey != null && replacing == null) {
+            LaunchedEffect(replaceKey) { dockPicker = null }
+        } else {
+            DesktopDockPickerDialog(
+                title = if (replacing != null) "REPLACE ${replacing.label}" else "EDIT DOCK",
+                subtitle = if (replacing != null) {
+                    "PICK AN APP FOR THIS DOCK SLOT"
+                } else {
+                    "TAP AN APP TO ADD OR REMOVE IT. ${pinnedKeys.size} OF ${DesktopSettings.MAX_DOCK} PINNED."
+                },
+                apps = apps,
+                pinnedKeys = pinnedKeys,
+                replaceKey = replaceKey,
+                onPick = { app ->
+                    val key = appKey(app)
+                    if (replaceKey == null) {
+                        val next = when {
+                            key in pinnedKeys -> pinnedKeys.filterNot { it == key }
+                            pinnedKeys.size < DesktopSettings.MAX_DOCK -> pinnedKeys + key
+                            else -> pinnedKeys
+                        }
+                        if (next != pinnedKeys) {
+                            launcherViewModel.saveDesktopDock(next)
+                            feedback?.toggle()
+                        }
+                    } else {
+                        val next = if (key in pinnedKeys && key != replaceKey) {
+                            pinnedKeys.filterNot { it == replaceKey }
+                        } else {
+                            pinnedKeys.map { if (it == replaceKey) key else it }
+                        }
+                        launcherViewModel.saveDesktopDock(next)
+                        feedback?.dockTap()
+                        dockPicker = null
+                    }
+                },
+                onDismiss = { dockPicker = null },
             )
         }
     }
@@ -733,6 +968,59 @@ internal fun DesktopScreen(
 }
 
 private data class DockOption(val key: String, val recent: Boolean)
+
+private data class DockPicker(val replaceKey: String?)
+
+private data class FinderDragItem(val kind: String, val ref: String)
+
+/** Position and item of an app or folder dragged out of the finder card. */
+private class FinderDragState {
+    var item by mutableStateOf<FinderDragItem?>(null)
+    var pos by mutableStateOf(Offset.Zero)
+}
+
+/** Measured desktop root and grid, so a finder drag can find its target cell. */
+private class DesktopDragSpace {
+    var rootOrigin: Offset = Offset.Zero
+    var gridRect: Rect = Rect.Zero
+    var cellW: Float = 1f
+    var cellH: Float = 1f
+    var cols: Int = 4
+    var rows: Int = 1
+
+    fun cellAt(rootPoint: Offset): Pair<Int, Int>? {
+        if (gridRect.width <= 0f || gridRect.height <= 0f) return null
+        if (rootPoint.x < gridRect.left || rootPoint.x >= gridRect.right) return null
+        if (rootPoint.y < gridRect.top || rootPoint.y >= gridRect.bottom) return null
+        val col = ((rootPoint.x - gridRect.left) / cellW).toInt().coerceIn(0, cols - 1)
+        val row = ((rootPoint.y - gridRect.top) / cellH).toInt().coerceIn(0, rows - 1)
+        return col to row
+    }
+}
+
+/** Nearest free cell to (col, row), or null when the grid is full. */
+private fun nearestFreeCell(
+    items: List<DesktopItem>,
+    col: Int,
+    row: Int,
+    cols: Int,
+    rows: Int,
+): Pair<Int, Int>? {
+    val used = items.map { it.row * DesktopSettings.MAX_COLS + it.col }.toHashSet()
+    var best: Pair<Int, Int>? = null
+    var bestDist = Int.MAX_VALUE
+    for (r in 0 until rows) {
+        for (c in 0 until cols) {
+            if (r * DesktopSettings.MAX_COLS + c in used) continue
+            val dist = (c - col) * (c - col) + (r - row) * (r - row)
+            if (dist < bestDist) {
+                bestDist = dist
+                best = c to r
+            }
+        }
+    }
+    return best
+}
 
 /** Default dock: favorite apps first, then the first apps. */
 private fun defaultDockPins(apps: List<AppEntry>): List<String> {
@@ -975,8 +1263,11 @@ private fun DesktopStatusItem(
 
 @Composable
 private fun DesktopLauncherMenu(
+    finder: Boolean,
+    finderShortcut: String,
     onOpenTab: (LynTab?) -> Unit,
     onOpenApps: () -> Unit,
+    onOpenFinder: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -998,6 +1289,13 @@ private fun DesktopLauncherMenu(
         DesktopMenuRow(label = "APPS") {
             onDismiss()
             onOpenApps()
+        }
+        // FINDER opens the popup card with all apps and folders. Shown only when the option is on.
+        if (finder) {
+            DesktopMenuRow(label = "FINDER  $finderShortcut", accent = palette.accentAmber) {
+                onDismiss()
+                onOpenFinder()
+            }
         }
         DesktopMenuRow(label = "SEARCH  CTRL+SPACE", accent = palette.accentAmber) {
             onDismiss()
@@ -1062,6 +1360,25 @@ private fun DesktopMenuRow(
     }
 }
 
+/** Runs [onClick] on a mouse secondary (right) button press. Consumed presses are skipped. */
+@Composable
+private fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val current by rememberUpdatedState(onClick)
+    return this.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    if (event.changes.any { it.isConsumed }) continue
+                    event.changes.forEach { it.consume() }
+                    current()
+                }
+            }
+        }
+    }
+}
+
 // ---- desktop grid ----
 
 @Composable
@@ -1072,9 +1389,13 @@ private fun DesktopGrid(
     onOpenApp: (AppEntry) -> Unit,
     onOpenFolder: (FolderSpec) -> Unit,
     onLongPress: (DesktopItem) -> Unit,
+    onGridBounds: (Rect, Float, Float, Int, Int) -> Unit,
+    dropTarget: Pair<Int, Int>?,
+    emptyHint: String?,
     onDrop: (DesktopItem, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf<DesktopItem?>(null) }
@@ -1090,7 +1411,46 @@ private fun DesktopGrid(
         val visible = items.filter { it.col < columns && it.row < rows }
         val springSpec = spring<Float>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    onGridBounds(coords.boundsInRoot(), cellWpx, cellHpx, columns, rows)
+                },
+        ) {
+            // Cell that a dragged finder item will land in.
+            dropTarget?.let { (col, row) ->
+                if (col in 0 until columns && row in 0 until rows) {
+                    val cellShape = RoundedCornerShape(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(cellW, cellH)
+                            .graphicsLayer {
+                                translationX = col * cellWpx
+                                translationY = row * cellHpx
+                            }
+                            .padding(6.dp)
+                            .clip(cellShape)
+                            .background(palette.accentAmber.copy(alpha = 0.16f))
+                            .border(1.2.dp, palette.accentAmber.copy(alpha = 0.6f), cellShape),
+                    )
+                }
+            }
+            if (visible.isEmpty() && emptyHint != null) {
+                Text(
+                    text = emptyHint,
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.7.sp,
+                    lineHeight = 15.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 24.dp),
+                )
+            }
             visible.forEach { item ->
                 key(item.kind, item.ref) {
                     val baseX by animateFloatAsState(
@@ -1199,6 +1559,7 @@ private fun DesktopTile(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
+            .onSecondaryClick { onLongClick() }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1262,6 +1623,7 @@ private fun DesktopDock(
     onLongPress: (key: String, recent: Boolean) -> Unit,
     onReorderPinned: (List<String>) -> Unit,
     onReorderRecent: (List<String>) -> Unit,
+    onEditDock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -1335,6 +1697,7 @@ private fun DesktopDock(
                         }
                     }
                 }
+                .onSecondaryClick { onEditDock() }
                 .glass(palette.surfaceContrast, RoundedCornerShape(26.dp), elevation = 20.dp)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1451,6 +1814,7 @@ private fun DockGroup(
                         onLongClick = { onLongPress(key) },
                         onClick = { onLaunch(app) },
                     )
+                    .onSecondaryClick { onLongPress(key) }
                     .pointerInput(key, slotStepPx) {
                         detectDragGestures(
                             onDragStart = {
@@ -1546,6 +1910,487 @@ private fun DockIcon(
                 .clip(CircleShape)
                 .background(if (recent) palette.accentAmber else Color.Transparent),
         )
+    }
+}
+
+// ---- app finder popup card ----
+
+private data class FinderEntry(
+    val kind: String,
+    val ref: String,
+    val label: String,
+    val app: AppEntry?,
+    val folder: FolderSpec?,
+)
+
+/**
+ * Popup card with all apps and HOME folders. Tap to open. Drag an app or folder onto the
+ * desktop grid to place it there. Apps stay hidden in this card, so the desktop stays clean.
+ */
+@Composable
+private fun DesktopFinderCard(
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
+    shortcutLabel: String,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
+    onDismiss: () -> Unit,
+    onDragStart: (FinderDragItem, Offset) -> Unit,
+    onDragMove: (Offset) -> Unit,
+    onDragEnd: (Offset) -> Unit,
+    onDragCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val entries = remember(apps, folders) {
+        folders.map { FinderEntry(DesktopSettings.KIND_FOLDER, it.id, it.title, null, it) } +
+            apps.map { FinderEntry(DesktopSettings.KIND_APP, appKey(it), it.label, it, null) }
+    }
+    var page by remember { mutableIntStateOf(0) }
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 64.dp)
+                .fillMaxWidth(0.82f)
+                .widthIn(max = 640.dp)
+                .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = 24.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "APP FINDER",
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.4.sp,
+                )
+                Text(
+                    text = shortcutLabel,
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${entries.size} ITEMS",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+                DesktopCloseChip(onClick = onDismiss)
+            }
+            Text(
+                text = "DRAG AN APP OR FOLDER ONTO THE DESKTOP GRID TO ADD IT. TAP TO OPEN. BACK OR ESC CLOSES.",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                letterSpacing = 0.5.sp,
+                lineHeight = 12.sp,
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(286.dp),
+            ) {
+                val cols = (maxWidth / 78.dp).toInt().coerceIn(3, 7)
+                val rows = (maxHeight / 86.dp).toInt().coerceAtLeast(1)
+                val pageSize = (cols * rows).coerceAtLeast(1)
+                val pageCount = ((entries.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                val current = page.coerceIn(0, pageCount - 1)
+                val pageEntries = entries.drop(current * pageSize).take(pageSize)
+                if (entries.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "NO APPS OR FOLDERS",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        pageEntries.chunked(cols).forEach { rowEntries ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                rowEntries.forEach { entry ->
+                                    key(entry.kind, entry.ref) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        ) {
+                                            DesktopFinderTile(
+                                                entry = entry,
+                                                onOpen = {
+                                                    if (entry.app != null) {
+                                                        onLaunch(entry.app)
+                                                    } else if (entry.folder != null) {
+                                                        onOpenFolder(entry.folder)
+                                                    }
+                                                },
+                                                onDragStart = { point ->
+                                                    onDragStart(
+                                                        FinderDragItem(entry.kind, entry.ref),
+                                                        point,
+                                                    )
+                                                },
+                                                onDragMove = onDragMove,
+                                                onDragEnd = onDragEnd,
+                                                onDragCancel = onDragCancel,
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(cols - rowEntries.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                // Page chips sit in the bottom row, so the grid height stays stable.
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    DesktopTextChip(
+                        label = "PREV",
+                        enabled = current > 0,
+                        onClick = { page = (current - 1).coerceAtLeast(0) },
+                    )
+                    Text(
+                        text = "PAGE ${current + 1} / $pageCount",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    DesktopTextChip(
+                        label = "NEXT",
+                        enabled = current < pageCount - 1,
+                        onClick = { page = (current + 1).coerceAtMost(pageCount - 1) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One app or folder in the finder card. Tap opens it. Drag lifts it onto the desktop grid. */
+@Composable
+private fun DesktopFinderTile(
+    entry: FinderEntry,
+    onOpen: () -> Unit,
+    onDragStart: (Offset) -> Unit,
+    onDragMove: (Offset) -> Unit,
+    onDragEnd: (Offset) -> Unit,
+    onDragCancel: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val iconShape = rememberIconShape()
+    val app = entry.app
+    val folder = entry.folder
+    val icon = if (app != null) rememberAppIcon(app) else null
+    val accent = if (folder != null) palette.accentFor(folder.accentKey) else palette.textOnDark
+    val shape = RoundedCornerShape(14.dp)
+    var tileCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(4.dp)
+            .onGloballyPositioned { tileCoords = it }
+            .navFocus(shape)
+            .clip(shape)
+            .navClickable(onClickLabel = "Open ${entry.label}") { onOpen() }
+            .pointerInput(entry.kind, entry.ref) {
+                var lastRoot = Offset.Zero
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        val point = tileCoords?.localToRoot(offset) ?: Offset.Zero
+                        lastRoot = point
+                        onDragStart(point)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val point = tileCoords?.localToRoot(change.position) ?: lastRoot
+                        lastRoot = point
+                        onDragMove(point)
+                    },
+                    onDragEnd = { onDragEnd(lastRoot) },
+                    onDragCancel = { onDragCancel() },
+                )
+            }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(if (folder != null) RoundedCornerShape(10.dp) else iconShape)
+                .background(
+                    if (folder != null) {
+                        accent.copy(alpha = 0.18f)
+                    } else {
+                        palette.surfaceSecondary.copy(alpha = 0.16f)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                app != null && icon != null -> Image(
+                    bitmap = icon,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(iconShape),
+                )
+                app != null -> Text(
+                    text = app.label.take(1).uppercase(),
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+                folder != null -> FolderGlyph(tint = accent, iconSize = 21.dp)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = entry.label,
+            color = palette.textOnDark,
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Floating tile that follows the pointer while an app or folder is dragged from the finder. */
+@Composable
+private fun DesktopFinderGhost(
+    dragState: FinderDragState,
+    dragSpace: DesktopDragSpace,
+    appByKey: Map<String, AppEntry>,
+    folderById: Map<String, FolderSpec>,
+    modifier: Modifier = Modifier,
+) {
+    val item = dragState.item ?: return
+    val palette = LocalLynPalette.current
+    val iconShape = rememberIconShape()
+    val app = if (item.kind == DesktopSettings.KIND_APP) appByKey[item.ref] else null
+    val folder = if (item.kind == DesktopSettings.KIND_FOLDER) folderById[item.ref] else null
+    val icon = if (app != null) rememberAppIcon(app) else null
+    val accent = if (folder != null) palette.accentFor(folder.accentKey) else palette.textOnDark
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = modifier
+            .size(64.dp)
+            .graphicsLayer {
+                translationX = dragState.pos.x - dragSpace.rootOrigin.x - 32.dp.toPx()
+                translationY = dragState.pos.y - dragSpace.rootOrigin.y - 32.dp.toPx()
+                scaleX = 1.05f
+                scaleY = 1.05f
+                alpha = 0.92f
+            }
+            .clip(shape)
+            .background(palette.surfaceContrast.copy(alpha = 0.85f))
+            .border(1.dp, palette.accentAmber.copy(alpha = 0.7f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            app != null && icon != null -> Image(
+                bitmap = icon,
+                contentDescription = app.label,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(iconShape),
+            )
+            app != null -> Text(
+                text = app.label.take(1).uppercase(),
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+            )
+            folder != null -> FolderGlyph(tint = accent, iconSize = 28.dp)
+        }
+    }
+}
+
+// ---- dock picker ----
+
+/** App list to replace one pinned dock app, or to add and remove pins from the whole dock. */
+@Composable
+private fun DesktopDockPickerDialog(
+    title: String,
+    subtitle: String,
+    apps: List<AppEntry>,
+    pinnedKeys: List<String>,
+    replaceKey: String?,
+    onPick: (AppEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val iconShape = rememberIconShape()
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Text(
+                text = title,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 1.1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.8.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                itemsIndexed(apps, key = { _, app -> "dockpick:" + appKey(app) }) { _, app ->
+                    val key = appKey(app)
+                    val pinned = key in pinnedKeys
+                    val isSlot = key == replaceKey
+                    val canPick = replaceKey != null || pinned || pinnedKeys.size < DesktopSettings.MAX_DOCK
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navFocus(shape)
+                            .clip(shape)
+                            .background(
+                                if (isSlot) palette.accentCoral.copy(alpha = 0.22f) else Color.Transparent,
+                            )
+                            .navClickable(
+                                enabled = canPick,
+                                onClickLabel = if (pinned && replaceKey == null) "Remove ${app.label}" else "Add ${app.label}",
+                            ) { onPick(app) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        val icon = rememberAppIcon(app)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(iconShape)
+                                .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(iconShape),
+                                )
+                            } else {
+                                Text(
+                                    text = app.label.take(1).uppercase(),
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        Text(
+                            text = app.label,
+                            color = if (canPick) palette.textOnDark else palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (pinned) {
+                            Text(
+                                text = if (isSlot) "THIS SLOT" else "PINNED",
+                                color = palette.accentAmber,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.sp,
+                                letterSpacing = 0.7.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                val shape = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .navFocus(shape)
+                        .clip(shape)
+                        .background(palette.surfaceSecondary.copy(alpha = 0.25f))
+                        .navClickable(onClickLabel = "Close") { onDismiss() }
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                ) {
+                    Text(
+                        text = "CLOSE",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+            }
+        }
     }
 }
 

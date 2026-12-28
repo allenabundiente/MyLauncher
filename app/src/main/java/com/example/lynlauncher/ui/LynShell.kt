@@ -271,10 +271,10 @@ fun LynShell(
         viewModel.launch(app, bounds)
         launcherViewModel.recordRecentApp(app.packageName, app.activityName)
     }
-    // HOME pressed while the launcher is open: leave desktop mode, go to HOME and clear history.
+    // HOME pressed while the launcher is open: go to HOME and clear history.
+    // Desktop mode stays on until the user turns it off.
     LaunchedEffect(homeRequest) {
-        if (homeRequest > 0) {
-            if (launcherState.desktop.enabled) launcherViewModel.setDesktopEnabled(false)
+        if (homeRequest > 0 && !launcherState.desktop.enabled) {
             if (activeTabId != LynTab.HOME.id || openFolderId != null) {
                 openFolderId = null
                 if (activeTabId != LynTab.HOME.id) {
@@ -342,6 +342,8 @@ fun LynShell(
     val desktopFocus = remember { FocusRequester() }
     // Each bump opens the desktop center search overlay and focuses its field.
     var desktopSearchTick by remember { mutableIntStateOf(0) }
+    // Each bump opens or closes the desktop app finder card.
+    var desktopFinderTick by remember { mutableIntStateOf(0) }
     val backKeyLabel = remember(keyMappings) { keyMappings.actionLabel(ControlActions.BACK) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
@@ -531,12 +533,11 @@ fun LynShell(
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
         val backStep: () -> Boolean = back@{
-            // Desktop Mode: panel dialogs first, then desktop overlays, folders and windows,
-            // then leave desktop mode.
+            // Desktop Mode: panel dialogs first, then desktop overlays, folders and windows.
+            // BACK never leaves desktop mode. Only the ON/OFF chips, the shortcut or the menu do.
             if (desktopOn) {
                 if (bridge.handleBack()) return@back true
                 if (bridge.handleDesktopBack()) return@back true
-                launcherViewModel.setDesktopEnabled(false)
                 return@back true
             }
             if (bridge.handleBack()) return@back true
@@ -608,6 +609,17 @@ fun LynShell(
                                     feedback?.dockTap()
                                     desktopSearchTick += 1
                                 }
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        // App finder popup card: Ctrl + the chosen key (default Ctrl+F).
+                        if (desktopOn && launcherState.desktop.finder &&
+                            native.isCtrlPressed && !native.isAltPressed &&
+                            native.keyCode == launcherState.desktop.finderKey
+                        ) {
+                            if (repeat == 0) {
+                                feedback?.dockTap()
+                                desktopFinderTick += 1
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -857,6 +869,7 @@ fun LynShell(
                         onTogglePlay = onTogglePlay,
                         onNext = onNext,
                         searchTick = desktopSearchTick,
+                        finderTick = desktopFinderTick,
                         panelContent = { tab ->
                             TabBody(
                                 tab = tab,

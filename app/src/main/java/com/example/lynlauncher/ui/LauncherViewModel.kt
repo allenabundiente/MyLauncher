@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
@@ -28,6 +29,7 @@ import com.example.lynlauncher.plugin.HomeOrientations
 import com.example.lynlauncher.plugin.HomePage
 import com.example.lynlauncher.plugin.KeyMappings
 import com.example.lynlauncher.plugin.KeyMappingsCodec
+import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.plugin.CardOverride
@@ -145,6 +147,10 @@ data class DesktopUiState(
     val usageRecents: Boolean = false,
     /** Package names from Usage access, newest first. Empty when access is missing. */
     val usageRecentPackages: List<String> = emptyList(),
+    /** Optional: popup app finder card. The desktop grid holds only placed items. */
+    val finder: Boolean = false,
+    /** Key code combined with Ctrl to open or close the finder card. Default F. */
+    val finderKey: Int = KeyEvent.KEYCODE_F,
 )
 
 /** Launcher state, split by area so each screen reads only what it needs. */
@@ -259,6 +265,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             freeformBounds = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false),
             overlayDock = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false),
             usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
+            finder = prefs.getBoolean(KEY_DESKTOP_FINDER, false),
+            finderKey = readDesktopFinderKey(),
         )
 
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
@@ -1187,6 +1195,56 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Turns the optional app finder popup card on or off. No permission is needed.
+     * Switching clears the saved desktop grid: on starts empty with apps in the card,
+     * off restores the default full desktop grid, so no app is left hidden.
+     */
+    fun setDesktopFinder(on: Boolean) {
+        val current = _uiState.value.desktop
+        if (current.finder == on) return
+        prefs.edit()
+            .putBoolean(KEY_DESKTOP_FINDER, on)
+            .remove(KEY_DESKTOP_GRID)
+            .apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(finder = on, grid = null),
+                message = if (on) "APP FINDER CARD: ON" else "APP FINDER CARD: OFF",
+            )
+        }
+    }
+
+    /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
+    fun setDesktopFinderKey(keyCode: Int): String {
+        if (!isDesktopFinderKey(keyCode)) return "KEY NOT ALLOWED FOR THE APP FINDER"
+        prefs.edit().putInt(KEY_DESKTOP_FINDER_KEY, keyCode).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(finderKey = keyCode)) }
+        return "FINDER KEY: CTRL+${KeyNames.label(keyCode)}"
+    }
+
+    private fun readDesktopFinderKey(): Int {
+        val code = prefs.getInt(KEY_DESKTOP_FINDER_KEY, KeyEvent.KEYCODE_F)
+        return if (isDesktopFinderKey(code)) code else KeyEvent.KEYCODE_F
+    }
+
+    /** A real key, not a system key, not Space (center search) and not a bare modifier. */
+    private fun isDesktopFinderKey(code: Int): Boolean {
+        if (!ControlActions.isAssignable(code)) return false
+        return when (code) {
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_CTRL_RIGHT,
+            KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyEvent.KEYCODE_SHIFT_RIGHT,
+            KeyEvent.KEYCODE_ALT_LEFT,
+            KeyEvent.KEYCODE_ALT_RIGHT,
+            KeyEvent.KEYCODE_META_LEFT,
+            KeyEvent.KEYCODE_META_RIGHT -> false
+            else -> true
+        }
+    }
+
     /** Turns optional recent apps from Usage access on or off. Works only with usage access. */
     fun setDesktopUsageRecents(on: Boolean) {
         if (on && !DesktopExtras.usageGranted(appContext)) {
@@ -1570,6 +1628,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_FREEFORM)
                 .remove(KEY_DESKTOP_OVERLAY)
                 .remove(KEY_DESKTOP_USAGE)
+                .remove(KEY_DESKTOP_FINDER)
+                .remove(KEY_DESKTOP_FINDER_KEY)
                 .apply()
             DesktopDockService.stop(appContext)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
@@ -2741,6 +2801,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_FREEFORM = "desktop_freeform_bounds"
         const val KEY_DESKTOP_OVERLAY = "desktop_overlay_dock"
         const val KEY_DESKTOP_USAGE = "desktop_usage_recents"
+        const val KEY_DESKTOP_FINDER = "desktop_finder"
+        const val KEY_DESKTOP_FINDER_KEY = "desktop_finder_key"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

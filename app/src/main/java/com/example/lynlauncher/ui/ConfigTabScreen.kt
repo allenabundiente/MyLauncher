@@ -211,6 +211,8 @@ fun ConfigTabScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { desktopResumeTick += 1 }
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
+    var finderKeyCapture by remember { mutableStateOf(false) }
+    var finderKeyNote by remember { mutableStateOf<String?>(null) }
     var selectedSection by rememberSaveable { mutableStateOf("effects") }
     var sectionQuery by rememberSaveable { mutableStateOf("") }
     val needle = sectionQuery.trim().lowercase()
@@ -405,11 +407,79 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS BUTTON IN THE MENU BAR OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE FOCUSED WINDOW.",
+                        text = "IN DESKTOP MODE: CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS BUTTON IN THE MENU BAR OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         lineHeight = 13.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("APP FINDER CARD")
+                    Text(
+                        text = "Adds a popup card that holds all apps and HOME folders, so the desktop grid only shows the items you place. Drag an app or folder from the card onto the desktop grid to add it. Turning it on clears the desktop grid, so apps stay in the card until you place them. Turning it off puts the default full desktop grid back. No permission is needed.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.finder) {
+                            viewModel.setDesktopFinder(true)
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.finder) {
+                            viewModel.setDesktopFinder(false)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "FINDER SHORTCUT",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "In desktop mode, hold Ctrl and press this key to open or close the card. The default is Ctrl+F. Space stays with the center search. The FINDER item in the desktop menu opens the card too.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "CHANGE KEY  CTRL+${KeyNames.label(state.desktop.finderKey)}",
+                        bg = palette.accentAmber.copy(alpha = 0.22f),
+                        fg = palette.accentAmber,
+                    ) { finderKeyCapture = true }
+                    finderKeyNote?.let { note ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = note,
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.6.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "DOCK EDIT",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click the dock bar to edit all pinned apps. Right-click a desktop icon for its options.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1984,6 +2054,17 @@ fun ConfigTabScreen(
                 onCapture = { keyCode ->
                     keyNote = viewModel.setKeyMapping(action, keyCode)
                     keyCapture = null
+                },
+            )
+        }
+
+        if (finderKeyCapture) {
+            FinderKeyCaptureDialog(
+                currentLabel = KeyNames.label(state.desktop.finderKey),
+                onDismiss = { finderKeyCapture = false },
+                onCapture = { keyCode ->
+                    finderKeyNote = viewModel.setDesktopFinderKey(keyCode)
+                    finderKeyCapture = false
                 },
             )
         }
@@ -4138,6 +4219,109 @@ private fun KeyCaptureDialog(
     }
 }
 
+/** Waits for one key to pair with Ctrl for the app finder card. Space stays with center search. */
+@Composable
+private fun FinderKeyCaptureDialog(
+    currentLabel: String,
+    onDismiss: () -> Unit,
+    onCapture: (Int) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val focusRequester = remember { FocusRequester() }
+    val opener = remember { FocusMemory.opener() }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    DisposableEffect(Unit) {
+        onDispose { restoreFocusToOpener(opener) }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val native = event.nativeKeyEvent
+                    if (native.repeatCount > 0) return@onPreviewKeyEvent true
+                    val code = native.keyCode
+                    if (code == android.view.KeyEvent.KEYCODE_ESCAPE) {
+                        onDismiss()
+                        return@onPreviewKeyEvent true
+                    }
+                    val modifier = code == android.view.KeyEvent.KEYCODE_CTRL_LEFT ||
+                        code == android.view.KeyEvent.KEYCODE_CTRL_RIGHT ||
+                        code == android.view.KeyEvent.KEYCODE_SHIFT_LEFT ||
+                        code == android.view.KeyEvent.KEYCODE_SHIFT_RIGHT ||
+                        code == android.view.KeyEvent.KEYCODE_ALT_LEFT ||
+                        code == android.view.KeyEvent.KEYCODE_ALT_RIGHT ||
+                        code == android.view.KeyEvent.KEYCODE_META_LEFT ||
+                        code == android.view.KeyEvent.KEYCODE_META_RIGHT
+                    if (code == android.view.KeyEvent.KEYCODE_SPACE) {
+                        note = "SPACE STAYS WITH THE CENTER SEARCH. PRESS ANOTHER KEY."
+                        return@onPreviewKeyEvent true
+                    }
+                    if (modifier || !ControlActions.isAssignable(code)) {
+                        note = "KEY NOT ALLOWED. PRESS A NORMAL KEY."
+                        return@onPreviewKeyEvent true
+                    }
+                    onCapture(code)
+                    true
+                }
+                .focusable()
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = "APP FINDER KEY",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 1.1.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "PRESS A KEY TO USE WITH CTRL",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "CURRENT: CTRL+$currentLabel",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+            )
+            note?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = message,
+                    color = palette.accentRose,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                PillButton(
+                    label = "CANCEL",
+                    bg = palette.surfaceSecondary.copy(alpha = 0.25f),
+                    fg = palette.textOnDark,
+                    onClick = onDismiss,
+                )
+            }
+        }
+    }
+}
+
 // ---- building blocks ----
 
 /** Search index for the CONFIG sections: id to title and keywords. */
@@ -4145,7 +4329,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse",
+    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

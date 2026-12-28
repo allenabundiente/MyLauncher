@@ -11,6 +11,17 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.11.0",
+            title = "PERFORMANCE DIAL",
+            items = listOf(
+                "CONFIG NOW HAS A FOUR-STEP PERFORMANCE DIAL: SOLID, FROSTED, LIQUID AND IDGAF.",
+                "BATTERY SAVER LOWERS THE DIAL TO FROSTED. DEVICE HEAT LOWERS IT TO SOLID. YOUR STEP COMES BACK WHEN THE LIMIT CLEARS.",
+                "THE OVERRIDE BATTERY SAVER & HEAT TOGGLE KEEPS YOUR STEP, WITH A WARNING FIRST. BAD SAVED VALUES AND OLD BACKUPS STILL MAP: performance BECOMES SOLID AND quality BECOMES LIQUID.",
+                "SENSORS PAUSE WHEN THE LAUNCHER IS NOT VISIBLE. WHEN ANDROID REDUCED ANIMATIONS ARE ON, LOOPS, MOTION, THE GAME INTRO AND PAGE TRANSITIONS STOP.",
+                "SUPER PERFORMANCE MODE STILL FORCES SOLID AND TURNS PAGE TRANSITIONS OFF. NO NEW PERMISSIONS.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.10.0",
             title = "GLASS MATERIAL UPDATE",
             items = listOf(

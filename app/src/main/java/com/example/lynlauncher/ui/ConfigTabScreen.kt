@@ -300,8 +300,8 @@ fun ConfigTabScreen(
 
             ConfigSection(
                 id = "effects",
-                title = "EFFECTS // PRESET",
-                subtitle = "Performance, quality and IDGAF presets.",
+                title = "PERFORMANCE DIAL",
+                subtitle = "Solid, frosted, liquid and IDGAF steps.",
                 activeId = activeSectionId,
             ) {
             EffectsSection(state = state, viewModel = viewModel)            }
@@ -434,7 +434,7 @@ fun ConfigTabScreen(
                 Text(
                     text = "THE MAIN CARD IS THE LARGE GLASS WINDOW AROUND EACH SCREEN. " +
                         "LOWER OPACITY TO SEE THE WALLPAPER THROUGH IT. " +
-                        "BLUR APPLIES IN QUALITY AND IDGAF. PERFORMANCE KEEPS THE WALLPAPER SHARP.",
+                        "BLUR APPLIES IN FROSTED, LIQUID AND IDGAF. SOLID KEEPS THE WALLPAPER SHARP.",
                     color = palette.surfaceSecondary,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -804,7 +804,7 @@ fun ConfigTabScreen(
                 if (glassPerformance) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "PERFORMANCE MODE USES A FLAT GLASS TILE. FROST AND SHINE COME BACK WHEN CLEAR.",
+                        text = "SOLID MODE USES A FLAT GLASS TILE. FROST AND SHINE COME BACK WHEN CLEAR.",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -1001,7 +1001,7 @@ fun ConfigTabScreen(
                 if (performanceNow) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "PERFORMANCE MODE USES TITLES ONLY. YOUR ICON CHOICE COMES BACK WHEN CLEAR.",
+                        text = "SOLID MODE USES TITLES ONLY. YOUR ICON CHOICE COMES BACK WHEN CLEAR.",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -2484,10 +2484,11 @@ private fun EffectsSection(
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
     val chosenLabel = EffectPresets.label(state.design.effectPreset)
-    var confirmForce by remember { mutableStateOf(false) }
+    val effectiveLabel = EffectPresets.label(effects.effective)
+    var confirmOverride by remember { mutableStateOf(false) }
 
     ConfigCard {
-        FieldLabel("PRESET")
+        FieldLabel("DIAL // STEP ${EffectPresets.step(state.design.effectPreset)} OF ${EffectPresets.ALL.size}")
         ChipRow {
             EffectPresets.ALL.forEach { id ->
                 PillChip(
@@ -2499,6 +2500,58 @@ private fun EffectsSection(
         Spacer(Modifier.height(10.dp))
         EffectsPreview(effects = effects)
         Spacer(Modifier.height(10.dp))
+        Text(
+            text = "SOLID: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
+                "FROSTED: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS AND SOFT SHADOWS. " +
+                "LIQUID: FROSTED PLUS STILL LIQUID GLASS REFRACTION RIMS. " +
+                "IDGAF: LIVE GLASS, MOVING REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
+            color = palette.surfaceSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navFocus(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .navClickable(onClickLabel = "Toggle override system limits") {
+                    if (state.design.effectForce) {
+                        viewModel.setEffectForce(false)
+                    } else {
+                        confirmOverride = true
+                    }
+                }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "OVERRIDE BATTERY SAVER & HEAT",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "When on, your chosen step stays active even when battery saver or device heat " +
+                        "lowers the dial. The device can get hotter or the battery can drain faster.",
+                    color = palette.surfaceSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            LynToggleSwitch(
+                checked = state.design.effectForce,
+                onCheckedChange = { on ->
+                    if (on) confirmOverride = true else viewModel.setEffectForce(false)
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2520,7 +2573,7 @@ private fun EffectsSection(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "Saves battery and memory. Forces the PERFORMANCE look, stops heavy animations " +
+                    text = "Saves battery and memory. Forces the SOLID step, stops heavy animations " +
                         "and page transitions, and frees cached icon and blur images. " +
                         "Android still controls the CPU and RAM.",
                     color = palette.surfaceSecondary,
@@ -2533,20 +2586,11 @@ private fun EffectsSection(
                 onCheckedChange = viewModel::setSuperPerformance,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "PERFORMANCE: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
-                "QUALITY: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS, SOFT SHADOWS AND STILL LIQUID GLASS REFRACTION RIMS. " +
-                "IDGAF: LIVE GLASS, MOVING REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
-            color = palette.surfaceSecondary,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-        )
         if (effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "SUPER PERFORMANCE ON: PERFORMANCE IS ACTIVE AND PAGE TRANSITIONS ARE OFF. " +
-                    "THE SAVED PRESET AND TRANSITION SETTINGS COME BACK WHEN YOU TURN IT OFF.",
+                text = "SUPER PERFORMANCE ON: SOLID IS ACTIVE AND PAGE TRANSITIONS ARE OFF. " +
+                    "THE SAVED STEP AND TRANSITION SETTINGS COME BACK WHEN YOU TURN IT OFF.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2556,29 +2600,21 @@ private fun EffectsSection(
         } else if (effects.forcedReason != null) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "AUTO: PERFORMANCE (${effects.forcedReason}). YOUR CHOICE COMES BACK WHEN CLEAR.",
+                text = "AUTO: $effectiveLabel (${effects.forcedReason}). YOUR CHOICE COMES BACK WHEN CLEAR.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
-            if (state.design.effectPreset != EffectPresets.PERFORMANCE) {
-                Spacer(Modifier.height(8.dp))
-                PillButton(
-                    label = "FORCE $chosenLabel",
-                    bg = palette.accentCoral,
-                    fg = palette.bg,
-                ) { confirmForce = true }
-            }
         }
         if (effects.forceOverride && !effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (effects.autoReason != null) {
-                    "FORCE ON: $chosenLabel IGNORES ${effects.autoReason}."
+                    "OVERRIDE ON: $chosenLabel IGNORES ${effects.autoReason}."
                 } else {
-                    "FORCE ON: $chosenLabel RUNS EVEN WITH BATTERY SAVER OR DEVICE HEAT."
+                    "OVERRIDE ON: $chosenLabel RUNS EVEN WITH BATTERY SAVER OR DEVICE HEAT."
                 },
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
@@ -2586,12 +2622,16 @@ private fun EffectsSection(
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
-            Spacer(Modifier.height(8.dp))
-            PillButton(
-                label = "STOP FORCING",
-                bg = palette.surfaceSecondary.copy(alpha = 0.25f),
-                fg = palette.textOnDark,
-            ) { viewModel.setEffectForce(false) }
+        }
+        if (effects.reducedMotion) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "REDUCED MOTION IS ON IN ANDROID: LOOPS, MOTION AND PAGE TRANSITIONS ARE OFF.",
+                color = palette.surfaceSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
         }
         if (!effects.visible) {
             Spacer(Modifier.height(6.dp))
@@ -2605,17 +2645,22 @@ private fun EffectsSection(
         }
     }
 
-    if (confirmForce) {
-        val reason = effects.autoReason ?: "SYSTEM LIMIT"
+    if (confirmOverride) {
+        val reason = effects.autoReason
         ConfirmDialog(
-            title = "FORCE EFFECTS?",
-            body = "THE SYSTEM REPORTS $reason. PERFORMANCE MODE IS ON TO KEEP THE DEVICE COOL " +
-                "AND SAVE BATTERY. IF YOU FORCE $chosenLabel, THE LAUNCHER IGNORES $reason. " +
-                "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER.",
-            confirmLabel = "FORCE $chosenLabel",
-            onDismiss = { confirmForce = false },
+            title = "OVERRIDE SYSTEM LIMITS?",
+            body = if (reason != null) {
+                "THE SYSTEM REPORTS $reason. LYN LOWERS THE DIAL TO SAVE BATTERY OR KEEP THE DEVICE COOL. " +
+                    "IF YOU OVERRIDE, $chosenLabel RUNS ANYWAY. " +
+                    "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER."
+            } else {
+                "WHEN ON, $chosenLabel RUNS EVEN WHEN BATTERY SAVER OR DEVICE HEAT LOWERS THE DIAL. " +
+                    "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER."
+            },
+            confirmLabel = "OVERRIDE",
+            onDismiss = { confirmOverride = false },
             onConfirm = {
-                confirmForce = false
+                confirmOverride = false
                 viewModel.setEffectForce(true)
             },
         )
@@ -2676,10 +2721,20 @@ private fun PageTransitionsSection(
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
+        } else if (effects.reducedMotion) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "REDUCED MOTION IS ON IN ANDROID: PAGE TRANSITIONS ARE OFF.",
+                color = palette.accentCoral,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
         } else if (effects.performance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "PERFORMANCE IS ACTIVE: PAGE TRANSITIONS USE A QUICK LOW QUALITY FADE.",
+                text = "SOLID IS ACTIVE: PAGE TRANSITIONS USE A QUICK LOW QUALITY FADE.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2779,7 +2834,7 @@ private fun EffectsPreview(
         Canvas(modifier = Modifier.matchParentSize()) {
             val wave = if (effects.richAnimations) sin(pulse.value * 2f * PI.toFloat()) else 0f
             val radius = size.minDimension * 0.42f
-            val blobAlpha = if (effects.quality) 0.30f else 0.44f
+            val blobAlpha = if (effects.cachedBlur) 0.30f else 0.44f
             drawCircle(
                 color = palette.accentCoral.copy(alpha = blobAlpha),
                 radius = radius,
@@ -3824,7 +3879,7 @@ private fun KeyCaptureDialog(
 
 /** Search index for the CONFIG sections: id to title and keywords. */
 private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
-    "effects" to "EFFECTS // PRESET performance quality idgaf force battery blur animation super performance mode memory saver",
+    "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",

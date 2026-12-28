@@ -356,8 +356,8 @@ fun LynShell(
         blurStrength = geometry.mainCardBlur,
     )
     val wallpaperBitmap = wallpaper.bitmap
-    // QUALITY blurs one cached wallpaper for every panel. IDGAF and PERFORMANCE keep it sharp.
-    val shownWallpaper = if (effects.quality) {
+    // FROSTED and LIQUID blur one cached wallpaper for every panel. IDGAF and SOLID keep it sharp.
+    val shownWallpaper = if (effects.cachedBlur) {
         wallpaper.blurredBitmap ?: wallpaperBitmap
     } else {
         wallpaperBitmap
@@ -921,6 +921,7 @@ private fun TabContent(
     val savedEffect = PageTransitions.cleanEffect(design.pageTransitionEffect)
     val transitionEffect = when {
         effects.superPerformance -> PageTransitions.NONE
+        effects.reducedMotion -> PageTransitions.NONE
         savedEffect == PageTransitions.NONE -> PageTransitions.NONE
         effects.performance -> PageTransitions.FADE
         else -> savedEffect

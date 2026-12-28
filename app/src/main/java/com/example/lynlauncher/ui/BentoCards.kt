@@ -215,7 +215,7 @@ fun BentoMusicCard(
         BentoCardTypes.MUSIC_WAVY -> 2
         else -> 0
     }
-    val animate = state.isPlaying && !effects.performance && effects.visible
+    val animate = state.isPlaying && !effects.performance && effects.visible && !effects.reducedMotion
     val spinPhase = rememberWidgetPhase(animate && vinyl, periodMs = 6000)
     val wavePhase = rememberWidgetPhase(animate && waveStyle != 0, periodMs = 1800)
 

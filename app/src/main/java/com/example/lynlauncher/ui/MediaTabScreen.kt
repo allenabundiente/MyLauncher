@@ -154,7 +154,7 @@ fun MediaTabScreen(
                 colors = waveColors,
                 speed = controls.mediaWaveSpeed,
                 heightScale = controls.mediaWaveHeight,
-                animate = !effects.superPerformance && effects.visible,
+                animate = !effects.superPerformance && effects.visible && !effects.reducedMotion,
                 modifier = Modifier.fillMaxSize(),
             )
         }

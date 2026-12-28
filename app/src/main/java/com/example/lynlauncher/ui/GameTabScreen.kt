@@ -136,7 +136,9 @@ fun GameTabScreen(
     val density = LocalDensity.current
 
     // The intro plays each time GAME mode opens. Any key or tap skips it.
-    var showIntro by remember { mutableStateOf(intro.enabled) }
+    // Reduced motion skips the intro.
+    var showIntro by remember { mutableStateOf(intro.enabled && !effects.reducedMotion) }
+    LaunchedEffect(effects.reducedMotion) { if (effects.reducedMotion) showIntro = false }
     BackHandler(enabled = showIntro) { showIntro = false }
     // GAME rules pick the start view. The header chips still switch the view for this visit.
     var mode by rememberSaveable { mutableStateOf(GameRules.cleanDeck(deck)) }

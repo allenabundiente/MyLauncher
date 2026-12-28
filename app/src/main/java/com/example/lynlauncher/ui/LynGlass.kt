@@ -194,7 +194,7 @@ fun Modifier.glass(
         else -> {
             // API 33+ QUALITY: draw the wallpaper slice directly behind this panel, add a tint
             // blended from the wallpaper hue and palette, and faint static noise.
-            // IDGAF top-level panels blur the live wallpaper with Haze. PERFORMANCE uses solid tint.
+            // IDGAF top-level panels blur the live wallpaper with Haze. SOLID uses a solid tint.
             if (sliceActive && backdrop != null) {
                 result = result.glassSlice(
                     backdrop = backdrop,
@@ -380,9 +380,9 @@ private fun Modifier.neoBevel(shape: Shape): Modifier = drawWithCache {
 /**
  * Edge refraction, bright top edge, inner highlight and gyro specular shine.
  * IDGAF uses the AGSL shader on Android 13+ and a moving radial highlight on older phones.
- * QUALITY uses the same shader with still values on top-level panels (depth 0) on Android 13+.
- * Inner panels and older phones in QUALITY get a drawn prism rim instead, so many cards stay fast.
- * PERFORMANCE draws no shine.
+ * LIQUID uses the same shader with still values on top-level panels (depth 0) on Android 13+.
+ * Inner panels and older phones in LIQUID get a drawn prism rim instead, so many cards stay fast.
+ * FROSTED gets the soft top highlight without the liquid rim. SOLID draws no shine.
  */
 @Composable
 private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {

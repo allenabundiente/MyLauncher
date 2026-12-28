@@ -627,7 +627,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         publish(packs, _uiState.value.design.copy(iconShape = clean), message = "ICON SHAPE: ${clean.uppercase()}")
     }
 
-    /** Saves the effect preset. Battery saver and heat can still force PERFORMANCE at runtime. */
+    /** Saves the effect dial step. Battery saver and heat can still lower it at runtime. */
     fun setEffectPreset(id: String) {
         val clean = EffectPresets.clean(id)
         prefs.edit().putString(KEY_EFFECTS, clean).apply()
@@ -638,7 +638,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    /** Saves the force flag. When on, the chosen preset runs even with battery saver or heat. */
+    /** Saves the override flag. When on, the chosen step runs even with battery saver or heat. */
     fun setEffectForce(on: Boolean) {
         prefs.edit().putBoolean(KEY_EFFECT_FORCE, on).apply()
         publish(

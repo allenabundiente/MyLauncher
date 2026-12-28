@@ -14,6 +14,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,12 +42,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Resolves the active effect preset.
- * Battery saver or a warm device forces PERFORMANCE and restores the saved choice when clear.
- * The system state is read on listeners, on resume and every 15 seconds, so a missed thermal
- * callback cannot lock the launcher in PERFORMANCE.
+ * Resolves the active effect dial step.
+ * Battery saver lowers the dial to FROSTED. Device heat lowers it to SOLID. The saved choice
+ * comes back when the limit clears. The system state is read on listeners, on resume and every
+ * 15 seconds, so a missed thermal callback cannot lock the launcher in a low step.
  * [forceOverride] skips the battery saver and heat limits and runs [chosen] anyway.
- * [superPerformance] wins over every preset and force flag and runs PERFORMANCE.
+ * [superPerformance] wins over every preset and force flag and runs SOLID.
+ * Android reduced animations turn loops, motion and sensors off.
  * Listeners and sensors run only while the launcher is visible.
  */
 @Composable
@@ -95,6 +97,7 @@ fun rememberEffectRuntime(
         }
     }
     var autoReason by remember { mutableStateOf<String?>(null) }
+    var reducedMotion by remember { mutableStateOf(readReducedMotion(context)) }
 
     DisposableEffect(visible, context) {
         if (!visible) {
@@ -102,6 +105,7 @@ fun rememberEffectRuntime(
             return@DisposableEffect onDispose {}
         }
         autoReason = readAutoReason()
+        reducedMotion = readReducedMotion(context)
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -141,31 +145,52 @@ fun rememberEffectRuntime(
         while (true) {
             delay(15_000L)
             autoReason = readAutoReason()
+            reducedMotion = readReducedMotion(context)
         }
     }
 
     val clean = EffectPresets.clean(chosen)
     val auto = autoReason
-    val forcedBySystem = auto != null && !forceOverride
-    val forced = superPerformance || forcedBySystem
+    // Battery saver caps the dial at FROSTED. Device heat caps it at SOLID.
+    val cap = when (auto) {
+        "DEVICE HOT" -> EffectPresets.SOLID
+        "BATTERY SAVER" -> EffectPresets.FROSTED
+        else -> EffectPresets.IDGAF
+    }
+    val effective = when {
+        superPerformance -> EffectPresets.SOLID
+        forceOverride -> clean
+        else -> EffectPresets.lower(clean, cap)
+    }
     return LynEffects(
         chosen = clean,
-        effective = if (forced) EffectPresets.PERFORMANCE else clean,
+        effective = effective,
         forcedReason = when {
             superPerformance -> "SUPER PERFORMANCE"
-            forcedBySystem -> auto
+            !forceOverride && auto != null && effective != clean -> auto
             else -> null
         },
         autoReason = auto,
         forceOverride = forceOverride,
         superPerformance = superPerformance,
         visible = visible,
+        reducedMotion = reducedMotion,
     )
 }
 
+/** True when Android reports that animations are off (Remove animations or animator scale 0). */
+private fun readReducedMotion(context: Context): Boolean = runCatching {
+    Settings.Global.getFloat(
+        context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) <= 0.001f
+}.getOrDefault(false)
+
 /**
  * Gyroscope tilt state for specular shine and wallpaper parallax.
- * The sensor is registered only while [enabled] is true (IDGAF and launcher visible).
+ * The sensor is registered only while [enabled] is true (IDGAF, launcher visible and
+ * reduced motion off). It is unregistered when the launcher pauses.
  */
 @Composable
 fun rememberGyroTilt(enabled: Boolean): State<Offset> {

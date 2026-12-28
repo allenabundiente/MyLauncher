@@ -263,9 +263,9 @@ data class LynDesign(
     val wallpaperStrength: Float = 0.75f,
     val iconShape: String = IconShapes.ROUND,
     val effectPreset: String = EffectPresets.DEFAULT,
-    /** Keeps the chosen preset even when battery saver or heat asks for PERFORMANCE. */
+    /** Keeps the chosen dial step even when battery saver or heat asks for a lower step. */
     val effectForce: Boolean = false,
-    /** Saves battery and memory: forces PERFORMANCE, stops heavy motion and frees caches. */
+    /** Saves battery and memory: forces SOLID, stops heavy motion and frees caches. */
     val superPerformance: Boolean = false,
     /** Page transition when changing dock pages. See [PageTransitions]. */
     val pageTransitionEffect: String = PageTransitions.DEFAULT_EFFECT,

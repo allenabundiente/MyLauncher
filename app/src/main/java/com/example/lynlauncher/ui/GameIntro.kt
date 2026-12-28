@@ -140,9 +140,15 @@ fun GameIntroPreview(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(intro.effect, intro.color, intro.speed, intro.angleDeg) {
+    LaunchedEffect(intro.effect, intro.color, intro.speed, intro.angleDeg, effects.reducedMotion) {
         progress.snapTo(0f)
+        if (effects.reducedMotion) {
+            // Reduced motion: show the finished frame and do not loop.
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
         while (true) {
             progress.animateTo(
                 targetValue = 1f,

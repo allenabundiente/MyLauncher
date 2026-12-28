@@ -626,6 +626,29 @@ fun ConfigTabScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
+                        text = "CLEAR RECENT APPS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Remove every recent app from the dock and the pile. LYN adds new recents as you open apps. Usage access recents, when on, still follow Android.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "CLEAR RECENT APPS",
+                        bg = palette.accentCoral.copy(alpha = 0.22f),
+                        fg = palette.accentCoral,
+                        enabled = state.desktop.recents.isNotEmpty(),
+                    ) { viewModel.clearDesktopRecents() }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
                         text = "PILE STYLE",
                         color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
@@ -4575,7 +4598,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

@@ -1176,6 +1176,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(recents = clean)) }
     }
 
+    /** Clears the desktop recent apps shown in the dock and the pile. */
+    fun clearDesktopRecents() {
+        saveDesktopRecents(emptyList())
+        _uiState.update { it.copy(message = "RECENT APPS CLEARED") }
+    }
+
     /** Puts a launched app at the front of the desktop recent list. */
     fun recordRecentApp(packageName: String, activityName: String) {
         val key = DesktopSettings.cleanAppKey(AppOverrides.key(packageName, activityName)) ?: return

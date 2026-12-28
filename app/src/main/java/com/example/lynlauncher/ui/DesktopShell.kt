@@ -688,6 +688,12 @@ internal fun DesktopScreen(
     val removeRecent: (String) -> Unit = { key ->
         launcherViewModel.saveDesktopRecents(desktop.recents.filterNot { it == key })
     }
+    // Clears every recent app from the dock and the pile.
+    val clearRecents: () -> Unit = {
+        launcherViewModel.clearDesktopRecents()
+        closePile()
+        feedback?.toggle()
+    }
     val launch: (AppEntry) -> Unit = { app ->
         feedback?.mediaButton()
         onLaunchApp(app)
@@ -1139,6 +1145,11 @@ internal fun DesktopScreen(
                 },
                 widgetEdit = widgetEdit,
                 hasWidgets = desktop.widgets.isNotEmpty(),
+                hasRecents = recentKeys.isNotEmpty(),
+                onClearRecents = {
+                    clearRecents()
+                    refocusDesktop()
+                },
                 onOpenPanel = { panel ->
                     menuOpen = false
                     openPanel(panel)
@@ -1730,6 +1741,11 @@ internal fun DesktopScreen(
                 apps = apps,
                 pinnedKeys = pinnedKeys,
                 replaceKey = replaceKey,
+                hasRecents = recentKeys.isNotEmpty(),
+                onClearRecents = {
+                    clearRecents()
+                    dockPicker = null
+                },
                 onPick = { app ->
                     val key = appKey(app)
                     if (replaceKey == null) {
@@ -1935,6 +1951,7 @@ private fun DesktopDockPanel(
     appsShortcut: String,
     widgetEdit: Boolean,
     hasWidgets: Boolean,
+    hasRecents: Boolean,
     onOpenTab: (LynTab?) -> Unit,
     onOpenApps: () -> Unit,
     onOpenFinder: () -> Unit,
@@ -1943,6 +1960,7 @@ private fun DesktopDockPanel(
     onOpenWindows: () -> Unit,
     onOpenAddWidget: () -> Unit,
     onToggleWidgetEdit: () -> Unit,
+    onClearRecents: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2099,6 +2117,12 @@ private fun DesktopDockPanel(
             DesktopMenuRow(label = if (widgetEdit) "DONE WIDGET EDIT" else "EDIT WIDGETS") {
                 onDismiss()
                 onToggleWidgetEdit()
+            }
+        }
+        if (hasRecents) {
+            DesktopMenuRow(label = "CLEAR RECENTS", accent = palette.accentAmber) {
+                onDismiss()
+                onClearRecents()
             }
         }
         DesktopMenuDivider()
@@ -3959,6 +3983,8 @@ private fun DesktopDockPickerDialog(
     apps: List<AppEntry>,
     pinnedKeys: List<String>,
     replaceKey: String?,
+    hasRecents: Boolean,
+    onClearRecents: () -> Unit,
     onPick: (AppEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -3991,6 +4017,14 @@ private fun DesktopDockPickerDialog(
                 fontSize = 9.sp,
                 letterSpacing = 0.8.sp,
             )
+            if (replaceKey == null && hasRecents) {
+                Spacer(Modifier.height(8.dp))
+                DesktopTextChip(
+                    label = "CLEAR RECENT APPS",
+                    enabled = true,
+                    onClick = onClearRecents,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             LazyColumn(
                 modifier = Modifier

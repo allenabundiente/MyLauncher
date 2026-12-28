@@ -100,6 +100,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lynlauncher.cyberglass.CyberDesktopBar
+import com.example.lynlauncher.cyberglass.CyberRadialItem
+import com.example.lynlauncher.cyberglass.CyberRadialMenu
 import com.example.lynlauncher.cyberglass.CyberWidgetStyle
 import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
 import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
@@ -214,6 +216,7 @@ internal fun DesktopScreen(
     var folderAddAnchor by remember { mutableStateOf<String?>(null) }
     var widgetEdit by remember { mutableStateOf(false) }
     var widgetAddOpen by remember { mutableStateOf(false) }
+    var radialOpen by remember { mutableStateOf(false) }
     var widgetOptions by remember { mutableStateOf<String?>(null) }
     var widgetLook by remember { mutableStateOf<String?>(null) }
     var widgetPick by remember { mutableStateOf<String?>(null) }
@@ -524,6 +527,11 @@ internal fun DesktopScreen(
         bridge.desktopSearchKeys = searchOpen
         bridge.setDesktopBack(bridgeOwner) {
             when {
+                radialOpen -> {
+                    radialOpen = false
+                    refocusDesktop()
+                    true
+                }
                 widgetEdit -> {
                     widgetEdit = false
                     refocusDesktop()
@@ -965,6 +973,19 @@ internal fun DesktopScreen(
                     onAddWidget = {
                         menuOpen = false
                         widgetAddOpen = true
+                    },
+                    onRadial = {
+                        menuOpen = false
+                        quickOpen = false
+                        finderOpen = false
+                        searchOpen = false
+                        windowOverviewOpen = false
+                        appGridOpen = false
+                        widgetAddOpen = false
+                        openFolderId = null
+                        openDockFolder = null
+                        closePile()
+                        radialOpen = true
                     },
                 )
                 Spacer(Modifier.height(6.dp))
@@ -1517,6 +1538,91 @@ internal fun DesktopScreen(
                 modifier = Modifier
                     .matchParentSize()
                     .zIndex(10f),
+            )
+        }
+
+        // Cyber Glass radial shortcut menu: pinned dock apps and desktop actions. Touch and
+        // controller both work. It closes at once if the desktop add-on is turned off.
+        if (!state.cyberGlass.desktopOn) {
+            LaunchedEffect(Unit) { radialOpen = false }
+        }
+        if (radialOpen && state.cyberGlass.desktopOn) {
+            val radialItems = ArrayList<CyberRadialItem>()
+            pinnedKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
+                val app = appByKey[key] ?: return@forEach
+                val title = app.label
+                radialItems.add(
+                    CyberRadialItem(
+                        code = title.take(2).uppercase(),
+                        label = title.uppercase(),
+                        onSelect = {
+                            radialOpen = false
+                            launch(app)
+                        },
+                    ),
+                )
+            }
+            radialItems.add(
+                CyberRadialItem(
+                    code = "AP",
+                    label = "APPS",
+                    onSelect = {
+                        radialOpen = false
+                        menuOpen = false
+                        finderOpen = false
+                        windowOverviewOpen = false
+                        appGridOpen = true
+                    },
+                ),
+            )
+            radialItems.add(
+                CyberRadialItem(
+                    code = "SE",
+                    label = "SEARCH",
+                    onSelect = {
+                        radialOpen = false
+                        menuOpen = false
+                        searchOpen = true
+                    },
+                ),
+            )
+            radialItems.add(
+                CyberRadialItem(
+                    code = "WN",
+                    label = "WINDOWS",
+                    onSelect = {
+                        radialOpen = false
+                        menuOpen = false
+                        finderOpen = false
+                        appGridOpen = false
+                        searchOpen = false
+                        openFolderId = null
+                        openDockFolder = null
+                        closePile()
+                        windowOverviewOpen = true
+                    },
+                ),
+            )
+            radialItems.add(
+                CyberRadialItem(
+                    code = "WG",
+                    label = "ADD WIDGET",
+                    onSelect = {
+                        radialOpen = false
+                        menuOpen = false
+                        widgetAddOpen = true
+                    },
+                ),
+            )
+            CyberRadialMenu(
+                items = radialItems,
+                onDismiss = {
+                    radialOpen = false
+                    refocusDesktop()
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(12f),
             )
         }
     }

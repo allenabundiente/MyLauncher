@@ -13,22 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -243,6 +242,8 @@ fun CyberGlassConfigSection(
     widgets: List<DesktopWidget>,
     onUpdate: (CyberGlassSettings) -> Unit,
 ) {
+    var editingWidget by remember { mutableStateOf<String?>(null) }
+    Box {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CyberCard {
             CyberLabel("CYBER GLASS ADD-ON")
@@ -310,6 +311,77 @@ fun CyberGlassConfigSection(
             }
             Spacer(Modifier.height(4.dp))
             CyberGlassPreview(settings)
+        }
+        CyberCard {
+            CyberLabel("PER-WIDGET STYLE")
+            CyberNote(
+                "Give one desktop widget its own accent, corner, border, blur and opacity. " +
+                    "A widget with no override follows the global controls above. You can also " +
+                    "long press a desktop widget and tap CYBER STYLE.",
+            )
+            Spacer(Modifier.height(10.dp))
+            if (widgets.isEmpty()) {
+                CyberNote(
+                    "No desktop widgets yet. Turn DESKTOP ADD-ON on, open Desktop Mode and tap ADD WIDGET.",
+                )
+            } else {
+                val palette = LocalLynPalette.current
+                widgets.forEach { widget ->
+                    val style = settings.widgetStyles[widget.id] ?: CyberWidgetStyle.NONE
+                    val shape = RoundedCornerShape(999.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .navFocus(shape)
+                            .clip(shape)
+                            .background(palette.surfaceSecondary.copy(alpha = 0.16f))
+                            .navClickable(onClickLabel = "Edit style for ${CyberWidgets.displayName(widget.type)}") {
+                                editingWidget = widget.id
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = CyberWidgets.displayName(widget.type),
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = if (style.isEmpty) "FOLLOW GLOBAL" else "CUSTOM",
+                            color = if (style.isEmpty) palette.mutedText else palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
+        }
+        }
+        editingWidget?.let { id ->
+            val widget = widgets.firstOrNull { it.id == id }
+            if (widget == null) {
+                LaunchedEffect(id) { editingWidget = null }
+            } else {
+                CyberWidgetStyleDialog(
+                    widget = widget,
+                    style = settings.widgetStyles[id] ?: CyberWidgetStyle.NONE,
+                    global = settings,
+                    onSave = { style ->
+                        val next = settings.widgetStyles.toMutableMap()
+                        if (style.isEmpty) next.remove(id) else next[id] = style
+                        onUpdate(settings.copy(widgetStyles = next))
+                        editingWidget = null
+                    },
+                    onDismiss = { editingWidget = null },
+                )
+            }
         }
     }
 }

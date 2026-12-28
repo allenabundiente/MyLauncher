@@ -46,6 +46,7 @@ fun CyberDesktopBar(
     onSearch: () -> Unit,
     onWindows: () -> Unit,
     onAddWidget: () -> Unit,
+    onRadial: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -112,6 +113,7 @@ fun CyberDesktopBar(
             CyberBarChip(label = "SEARCH", onClick = onSearch)
             CyberBarChip(label = "WINDOWS", onClick = onWindows)
             CyberBarChip(label = "WIDGET", onClick = onAddWidget)
+            CyberBarChip(label = "RADIAL", onClick = onRadial, accentFill = true)
         }
         Text(
             text = clock,

@@ -1,5 +1,9 @@
 package com.example.lynlauncher.cyberglass
 
+import android.content.Context
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,14 +35,16 @@ import androidx.compose.ui.unit.sp
 import com.example.lynlauncher.theme.LocalLynPalette
 import com.example.lynlauncher.ui.glass
 import com.example.lynlauncher.ui.navClickable
+import com.example.lynlauncher.ui.readBatteryReading
 import kotlinx.coroutines.delay
-import java.time.LocalTime
+import java.time.LocalDateTime
 
 /**
  * Cyber Glass top menu bar for Desktop Mode (Dex). It sits above the desktop surface and gives
- * quick access to APPS, SEARCH, WINDOWS and ADD WIDGET. The bar itself uses the glass hook, so
- * the accent, corner, border and performance settings shape it like every other surface.
- * When the desktop add-on is off this bar is not drawn, so the desktop looks as it did before.
+ * quick access to APPS, SEARCH, WINDOWS, ADD WIDGET and RADIAL. The status cluster on the right
+ * shows the clock, date, network type, volume and battery; a tap opens the quick controls.
+ * The bar itself uses the glass hook, so the accent, corner, border and performance settings
+ * shape it like every other surface. When the desktop add-on is off this bar is not drawn.
  */
 @Composable
 fun CyberDesktopBar(
@@ -47,19 +54,30 @@ fun CyberDesktopBar(
     onWindows: () -> Unit,
     onAddWidget: () -> Unit,
     onRadial: () -> Unit,
+    onQuickControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
     val shape = RoundedCornerShape(16.dp)
-    var now by remember { mutableStateOf(LocalTime.now()) }
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    var battery by remember { mutableStateOf(readBatteryReading(context)) }
+    var network by remember { mutableStateOf(cyberNetworkLabel(context)) }
+    var volume by remember { mutableStateOf(cyberVolumePercent(context)) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = LocalTime.now()
+            now = LocalDateTime.now()
+            battery = readBatteryReading(context)
+            network = cyberNetworkLabel(context)
+            volume = cyberVolumePercent(context)
             delay(15_000L)
         }
     }
     val clock = now.hour.toString().padStart(2, '0') + ":" + now.minute.toString().padStart(2, '0')
+    val month = now.month.name.take(3)
+    val date = "$month ${now.dayOfMonth}"
+    val batText = battery.percent?.let { "$it%" } ?: "--"
 
     Row(
         modifier = modifier
@@ -115,15 +133,55 @@ fun CyberDesktopBar(
             CyberBarChip(label = "WIDGET", onClick = onAddWidget)
             CyberBarChip(label = "RADIAL", onClick = onRadial, accentFill = true)
         }
-        Text(
-            text = clock,
-            color = palette.textOnDark,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.6.sp,
-        )
+        // Status cluster: clock, date, network, volume and battery. Tap to open QUICK CONTROLS.
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .navClickable(onClickLabel = "Quick controls", onClick = onQuickControls)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = clock,
+                    color = palette.textOnDark,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "$date · $network · V$volume% · B$batText",
+                    color = palette.mutedText,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
+
+private fun cyberNetworkLabel(context: Context): String = runCatching {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return "NET"
+    val network = manager.activeNetwork ?: return "OFF"
+    val caps = manager.getNetworkCapabilities(network) ?: return "OFF"
+    when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "MOBILE"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "NET"
+        else -> "OFF"
+    }
+}.getOrDefault("NET")
+
+private fun cyberVolumePercent(context: Context): Int = runCatching {
+    val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 0
+    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max).coerceIn(0, 100)
+}.getOrDefault(0)
 
 @Composable
 private fun CyberBarChip(

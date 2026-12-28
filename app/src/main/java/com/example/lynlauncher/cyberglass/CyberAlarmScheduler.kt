@@ -234,7 +234,7 @@ object CyberAlarmScheduler {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id", "").trim()
             if (id.isEmpty() || id.length > 48) continue
-            map[id] = CyberWidgets.cleanAlarm(obj.optString("time", null))
+            map[id] = CyberWidgets.cleanAlarm(obj.optString("time", ""))
         }
         return map
     }

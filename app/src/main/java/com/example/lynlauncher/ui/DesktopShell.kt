@@ -105,6 +105,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberDesktopBar
 import com.example.lynlauncher.cyberglass.CyberRadialItem
+import com.example.lynlauncher.cyberglass.CyberRadialPage
 import com.example.lynlauncher.cyberglass.CyberRadialMenu
 import com.example.lynlauncher.cyberglass.CyberWidgetStyle
 import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
@@ -1008,6 +1009,11 @@ internal fun DesktopScreen(
                         closePile()
                         radialOpen = true
                     },
+                    onQuickControls = {
+                        menuOpen = false
+                        quickOpen = true
+                        refocusDesktop()
+                    },
                 )
                 Spacer(Modifier.height(6.dp))
             } else {
@@ -1570,88 +1576,90 @@ internal fun DesktopScreen(
             LaunchedEffect(Unit) { radialOpen = false }
         }
         if (radialOpen && state.cyberGlass.desktopOn) {
-            val radialItems = ArrayList<CyberRadialItem>()
+            val radialItem: (String, String, () -> Unit) -> CyberRadialItem = { code, label, select ->
+                CyberRadialItem(code = code, label = label, onSelect = select)
+            }
+            val closeFor: (() -> Unit) -> (() -> Unit) = { next ->
+                {
+                    radialOpen = false
+                    next()
+                }
+            }
+            val openApps: () -> Unit = closeFor {
+                menuOpen = false
+                quickOpen = false
+                finderOpen = false
+                widgetAddOpen = false
+                windowOverviewOpen = false
+                openFolderId = null
+                openDockFolder = null
+                closePile()
+                appGridOpen = true
+            }
+            val openSearch: () -> Unit = closeFor {
+                menuOpen = false
+                finderOpen = false
+                appGridOpen = false
+                windowOverviewOpen = false
+                widgetAddOpen = false
+                searchOpen = true
+            }
+            val openWindows: () -> Unit = closeFor {
+                menuOpen = false
+                finderOpen = false
+                appGridOpen = false
+                searchOpen = false
+                openFolderId = null
+                openDockFolder = null
+                closePile()
+                windowOverviewOpen = true
+            }
+            val openWidgets: () -> Unit = closeFor {
+                menuOpen = false
+                finderOpen = false
+                searchOpen = false
+                appGridOpen = false
+                windowOverviewOpen = false
+                widgetAddOpen = true
+            }
+            val openControls: () -> Unit = closeFor {
+                menuOpen = false
+                quickOpen = true
+                refocusDesktop()
+            }
+            val shortcutItems = ArrayList<CyberRadialItem>()
             pinnedKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
                 val app = appByKey[key] ?: return@forEach
-                val title = app.label
-                radialItems.add(
-                    CyberRadialItem(
-                        code = title.take(2).uppercase(),
-                        label = title.uppercase(),
-                        onSelect = {
-                            radialOpen = false
-                            launch(app)
-                        },
-                    ),
+                shortcutItems.add(
+                    radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
+                        radialOpen = false
+                        launch(app)
+                    },
                 )
             }
-            radialItems.add(
-                CyberRadialItem(
-                    code = "AP",
-                    label = "APPS",
-                    onSelect = {
+            shortcutItems.add(radialItem("AP", "APPS", openApps))
+            shortcutItems.add(radialItem("SE", "SEARCH", openSearch))
+            shortcutItems.add(radialItem("WN", "WINDOWS", openWindows))
+            shortcutItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
+            val recentItems = ArrayList<CyberRadialItem>()
+            shownRecentKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
+                val app = appByKey[key] ?: return@forEach
+                recentItems.add(
+                    radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
                         radialOpen = false
-                        menuOpen = false
-                        quickOpen = false
-                        finderOpen = false
-                        widgetAddOpen = false
-                        windowOverviewOpen = false
-                        openFolderId = null
-                        openDockFolder = null
-                        closePile()
-                        appGridOpen = true
+                        launch(app)
                     },
-                ),
-            )
-            radialItems.add(
-                CyberRadialItem(
-                    code = "SE",
-                    label = "SEARCH",
-                    onSelect = {
-                        radialOpen = false
-                        menuOpen = false
-                        finderOpen = false
-                        appGridOpen = false
-                        windowOverviewOpen = false
-                        widgetAddOpen = false
-                        searchOpen = true
-                    },
-                ),
-            )
-            radialItems.add(
-                CyberRadialItem(
-                    code = "WN",
-                    label = "WINDOWS",
-                    onSelect = {
-                        radialOpen = false
-                        menuOpen = false
-                        finderOpen = false
-                        appGridOpen = false
-                        searchOpen = false
-                        openFolderId = null
-                        openDockFolder = null
-                        closePile()
-                        windowOverviewOpen = true
-                    },
-                ),
-            )
-            radialItems.add(
-                CyberRadialItem(
-                    code = "WG",
-                    label = "ADD WIDGET",
-                    onSelect = {
-                        radialOpen = false
-                        menuOpen = false
-                        finderOpen = false
-                        searchOpen = false
-                        appGridOpen = false
-                        windowOverviewOpen = false
-                        widgetAddOpen = true
-                    },
-                ),
-            )
+                )
+            }
+            recentItems.add(radialItem("AP", "APPS", openApps))
+            recentItems.add(radialItem("CT", "CONTROLS", openControls))
+            recentItems.add(radialItem("WN", "WINDOWS", openWindows))
+            recentItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
             CyberRadialMenu(
-                items = radialItems,
+                pages = listOf(
+                    CyberRadialPage(name = "SHORTCUTS", items = shortcutItems),
+                    CyberRadialPage(name = "RECENTS", items = recentItems),
+                ),
                 onDismiss = {
                     radialOpen = false
                     refocusDesktop()

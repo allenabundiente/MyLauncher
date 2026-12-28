@@ -206,7 +206,7 @@ private fun CyberSliderRow(
 internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier = Modifier) {
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
-    val style = settings.surfaceFor()
+    val style = settings.surfaceFor(autoAccent = LocalCyberAutoAccent.current)
     // When the add-on already applies here, the glass hook draws the frame and applies the blur
     // and opacity. Draw the sample frame here only when the hook is off, so one frame shows.
     val hooked = cyberGlassActive(settings)
@@ -336,14 +336,16 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("ACCENT & GLASS")
             CyberNote(
-                "Controls for the add-on. They apply when a toggle above is on. Corner style and " +
-                    "border decoration are drawn around every glass panel; performance mode turns " +
-                    "off live blur and uses solid translucent fills.",
+                "Controls for the add-on. They apply when a toggle above is on. AUTO takes one accent " +
+                    "color from the wallpaper and keeps it readable with a contrast check, like the " +
+                    "light text. Corner style and border decoration are drawn around every glass panel. " +
+                    "Performance mode turns off live blur and uses solid translucent fills; AUTO " +
+                    "PERFORMANCE also turns it on while the battery is low and not charging.",
             )
             Spacer(Modifier.height(10.dp))
             CyberLabel("ACCENT")
-            CyberChips(CyberAccents.ALL.map { CyberAccents.label(it) to (it == settings.accent) }) { index ->
-                onUpdate(settings.copy(accent = CyberAccents.ALL[index]))
+            CyberChips(CyberAccents.GLOBAL.map { CyberAccents.label(it) to (it == settings.accent) }) { index ->
+                onUpdate(settings.copy(accent = CyberAccents.GLOBAL[index]))
             }
             Spacer(Modifier.height(10.dp))
             CyberSliderRow(
@@ -371,6 +373,9 @@ fun CyberGlassConfigSection(
             Spacer(Modifier.height(10.dp))
             CyberToggleRow(label = "PERFORMANCE MODE", value = settings.performance) { on ->
                 onUpdate(settings.copy(performance = on))
+            }
+            CyberToggleRow(label = "AUTO PERFORMANCE ON LOW BATTERY", value = settings.autoPerformance) { on ->
+                onUpdate(settings.copy(autoPerformance = on))
             }
             Spacer(Modifier.height(4.dp))
             CyberGlassPreview(settings)

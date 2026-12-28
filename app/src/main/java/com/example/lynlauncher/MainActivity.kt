@@ -1,8 +1,12 @@
 package com.example.lynlauncher
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.Color
+import android.os.BatteryManager
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -15,10 +19,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -223,11 +230,17 @@ private fun LynTerminal(
         ThemeProfiles.styleFor(launcherState.design.preset, launcherState.customThemes)
     }
 
+
     // Cyber Glass add-on: with the theme toggle on, the palette uses one accent color (default lime).
     // With the toggle off the palette and every screen stay as before.
     val cyberSettings = launcherState.cyberGlass
-    val shownPalette = remember(palette, cyberSettings.themeOn, cyberSettings.accent) {
-        if (cyberSettings.themeOn) cyberPalette(palette, cyberSettings.accent) else palette
+    // Auto performance: performance mode applies while the battery is low and not charging.
+    val lowBattery = rememberLowBattery()
+    val effectiveCyber = remember(cyberSettings, lowBattery) {
+        if (cyberSettings.autoPerformance && lowBattery) cyberSettings.copy(performance = true) else cyberSettings
+    }
+    val shownPalette = remember(palette, effectiveCyber.themeOn, effectiveCyber.accent) {
+        if (effectiveCyber.themeOn) cyberPalette(palette, effectiveCyber.accent) else palette
     }
 
     // System pickers. Images are copied inside the launcher, so no storage permission is needed.
@@ -321,7 +334,7 @@ private fun LynTerminal(
     ) {
         CompositionLocalProvider(
             LocalLynFeedback provides feedback,
-            LocalCyberGlass provides cyberSettings,
+            LocalCyberGlass provides effectiveCyber,
         ) {
             LynShell(
                 viewModel = viewModel,
@@ -369,4 +382,39 @@ private fun LynTerminal(
             }
         }
     }
+}
+
+/** True while the battery is at or below 20% and not charging. Updates with battery broadcasts. */
+@Composable
+private fun rememberLowBattery(): Boolean {
+    val context = LocalContext.current
+    var low by remember { mutableStateOf(readLowBattery(context)) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent != null) low = isLowBatteryIntent(intent)
+            }
+        }
+        val sticky = runCatching {
+            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        if (sticky != null) low = isLowBatteryIntent(sticky)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return low
+}
+
+private fun readLowBattery(context: Context): Boolean = runCatching {
+    val manager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    val capacity = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+    capacity in 0..20 && manager?.isCharging != true
+}.getOrDefault(false)
+
+private fun isLowBatteryIntent(intent: Intent): Boolean {
+    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+    val percent = if (level >= 0 && scale > 0) level * 100 / scale else 100
+    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+    return percent <= 20 && !charging
 }

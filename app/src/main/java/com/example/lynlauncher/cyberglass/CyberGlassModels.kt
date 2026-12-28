@@ -12,15 +12,19 @@ object CyberAccents {
     const val AMBER = "amber"
     const val VIOLET = "violet"
     const val ICE = "ice"
+    /** Takes the accent from the wallpaper color. Resolved where the wallpaper is known. */
+    const val AUTO = "auto"
 
     val ALL: List<String> = listOf(LIME, CYAN, MAGENTA, AMBER, VIOLET, ICE)
+    /** Global accent choices, with AUTO. Per-widget styles use [ALL], so they follow the global accent. */
+    val GLOBAL: List<String> = ALL + AUTO
 
     fun clean(raw: String?): String =
-        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: LIME
+        raw?.trim()?.lowercase()?.takeIf { it in GLOBAL } ?: LIME
 
-    fun label(id: String): String = clean(id).uppercase()
+    fun label(id: String): String = if (clean(id) == AUTO) "AUTO" else clean(id).uppercase()
 
-    /** The single accent color of the theme. */
+    /** The single accent color of the theme. AUTO resolves elsewhere; its fallback is lime. */
     fun color(id: String): Color = when (clean(id)) {
         CYAN -> Color(0xFF39E6FF)
         MAGENTA -> Color(0xFFFF4CD8)
@@ -138,16 +142,23 @@ data class CyberGlassSettings(
     val corner: String = CyberCorners.NOTCH,
     val border: String = CyberBorders.BOTH,
     val performance: Boolean = false,
+    /** Turns performance mode on while the battery is low and not charging. */
+    val autoPerformance: Boolean = false,
     val widgetStyles: Map<String, CyberWidgetStyle> = emptyMap(),
 ) {
     /** Resolves the style for a widget: its own overrides first, then the global values. */
-    fun surfaceFor(widgetId: String? = null): CyberSurfaceStyle {
+    fun surfaceFor(widgetId: String? = null, autoAccent: Color? = null): CyberSurfaceStyle {
         val own = widgetId?.let { widgetStyles[it] } ?: CyberWidgetStyle.NONE
         val accentId = own.accent.takeIf { it != CyberWidgetStyle.DEFAULT } ?: accent
         val cornerId = own.corner.takeIf { it != CyberWidgetStyle.DEFAULT } ?: corner
         val borderId = own.border.takeIf { it != CyberWidgetStyle.DEFAULT } ?: border
+        val rawAccent = if (accentId == CyberAccents.AUTO) {
+            autoAccent ?: CyberAccents.color(CyberAccents.LIME)
+        } else {
+            CyberAccents.color(accentId)
+        }
         return CyberSurfaceStyle(
-            accent = CyberAccents.color(accentId),
+            accent = cyberEnsureContrast(rawAccent, Color(0xFF0D141C), 3.6f),
             corner = CyberCorners.clean(cornerId),
             border = CyberBorders.clean(borderId),
             blur = if (own.blur >= 0f) own.blur else blur,
@@ -178,6 +189,7 @@ data class CyberGlassSettings(
                 corner = CyberCorners.clean(raw.corner),
                 border = CyberBorders.clean(raw.border),
                 performance = raw.performance,
+                autoPerformance = raw.autoPerformance,
                 widgetStyles = cleanStyles,
             )
         }
@@ -194,6 +206,7 @@ data class CyberGlassSettings(
             obj.put("corner", clean.corner)
             obj.put("border", clean.border)
             obj.put("performance", clean.performance)
+            obj.put("autoPerformance", clean.autoPerformance)
             if (clean.widgetStyles.isNotEmpty()) {
                 val styles = JSONObject()
                 clean.widgetStyles.forEach { (id, style) ->
@@ -237,6 +250,7 @@ data class CyberGlassSettings(
                     corner = obj.optString("corner", CyberCorners.NOTCH),
                     border = obj.optString("border", CyberBorders.BOTH),
                     performance = obj.optBoolean("performance", false),
+                    autoPerformance = obj.optBoolean("autoPerformance", false),
                     widgetStyles = styles,
                 ),
             )

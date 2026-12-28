@@ -50,6 +50,7 @@ import com.example.lynlauncher.theme.LocalLynThemeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
+import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberGlassActive
 import com.example.lynlauncher.cyberglass.cyberOverlay
@@ -182,7 +183,7 @@ fun Modifier.glass(
     // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
     val cyber = LocalCyberGlass.current
     val cyberOn = cyberGlassActive(cyber)
-    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey) else null
+    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current) else null
     val perf = effects.performance || cyberStyle?.performance == true
     val cyberBlur = cyberStyle?.blur ?: 1f
     val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)

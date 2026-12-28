@@ -80,6 +80,8 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.cyberglass.CyberAccents
+import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberPalette
@@ -466,11 +468,23 @@ fun LynShell(
         tabThemeId != TabThemes.FOLLOW -> tabThemeId
         else -> null
     }
-    val tabPalette = remember(palette, themeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
+    val tabBasePalette = remember(palette, themeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
         if (themeId == null) {
             palette
         } else {
             ThemeProfiles.paletteFor(themeId, launcherState.packPalette, launcherState.customThemes, systemDark)
+        }
+    }
+    // Cyber Glass theme add-on on every tab and HOME page, with the AUTO accent from the wallpaper.
+    val cyberForShell = LocalCyberGlass.current
+    val autoAccent = remember(wallpaperSwatches, cyberForShell.accent) {
+        if (cyberForShell.accent == CyberAccents.AUTO) wallpaperSwatches.firstOrNull() else null
+    }
+    val tabPalette = remember(tabBasePalette, cyberForShell.themeOn, cyberForShell.accent, autoAccent) {
+        if (cyberForShell.themeOn) {
+            cyberPalette(tabBasePalette, cyberForShell.accent, desktop = false, accentOverride = autoAccent)
+        } else {
+            tabBasePalette
         }
     }
     // The theme also sets the design style. A page or tab with its own theme uses that style.
@@ -602,6 +616,7 @@ fun LynShell(
             LocalLynGlassBackdrop provides wallpaper.glassBitmap,
             LocalLynGlassTint provides wallpaperSwatches.firstOrNull(),
             LocalLynWallpaperColors provides wallpaperSwatches,
+            LocalCyberAutoAccent provides autoAccent,
             LocalControllerPrompts provides promptTracker.state,
             LocalKeyMappings provides keyMappings,
             LocalControllerBridge provides bridge,
@@ -878,10 +893,17 @@ fun LynShell(
                 if (desktopOn) {
                     // Cyber Glass desktop add-on: one accent palette and the cyber frame in desktop mode.
                     val cyber = LocalCyberGlass.current
-                    val dexShown = remember(dexPalette, cyber.desktopOn, cyber.accent) {
-                        if (cyber.desktopOn) cyberPalette(dexPalette, cyber.accent, desktop = true) else dexPalette
+                    val dexShown = remember(dexPalette, cyber.desktopOn, cyber.accent, autoAccent) {
+                        if (cyber.desktopOn) {
+                            cyberPalette(dexPalette, cyber.accent, desktop = true, accentOverride = autoAccent)
+                        } else {
+                            dexPalette
+                        }
                     }
-                    CompositionLocalProvider(LocalCyberDesktopScope provides cyber.desktopOn) {
+                    CompositionLocalProvider(
+                        LocalCyberDesktopScope provides cyber.desktopOn,
+                        LocalCyberAutoAccent provides autoAccent,
+                    ) {
                     LynPaletteScope(dexShown, dexStyle) {
                     DesktopScreen(
                         state = launcherState,

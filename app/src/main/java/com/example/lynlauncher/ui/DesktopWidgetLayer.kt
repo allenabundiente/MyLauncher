@@ -70,10 +70,12 @@ internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): Des
     widget.copy(controls = ControlTiles.encodeList(tiles).ifEmpty { null })
 
 /**
- * Desktop (Dex) widget layer. It sits over the desktop grid and under the windows, dock and
- * overlays. In normal mode the widgets work like on HOME. Long press or right-click a widget
- * for its options. In edit mode a drag moves a widget, the corner grip resizes it, and the
- * DONE chip leaves edit mode. Bounds are fractions of the desktop area, so they fit any size.
+ * Desktop (Dex) widget layer. It sits on the desktop surface under the icon grid, windows,
+ * dock and overlays. In normal mode the icon grid draws above the widgets, so icons stay
+ * visible and reachable. Widgets work like on HOME where no icon covers them. Long press a
+ * widget, or right-click it through the grid, for its options. In edit mode the layer rises
+ * above the grid: a drag moves a widget, the corner grip resizes it, and the DONE chip leaves
+ * edit mode. Bounds are fractions of the desktop area, so they fit any size.
  */
 @Composable
 internal fun DesktopWidgetLayer(

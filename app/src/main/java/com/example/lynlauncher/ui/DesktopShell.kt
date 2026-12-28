@@ -938,6 +938,40 @@ internal fun DesktopScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
+            // Desktop widgets sit on the desktop surface. In normal mode the icon grid draws
+            // above them, so a widget never hides an icon or blocks its tap, drag or long press.
+            // In widget edit mode the widget layer rises above the grid so drags, the corner
+            // grip and the OPTIONS chip work anywhere. Windows, dock and overlays stay on top.
+            if (desktop.widgets.isNotEmpty()) {
+                DesktopWidgetLayer(
+                    widgets = desktop.widgets,
+                    editMode = widgetEdit,
+                    apps = apps,
+                    folders = folders,
+                    musicState = musicState,
+                    onMove = moveWidget,
+                    onResize = resizeWidget,
+                    onOptions = { widget ->
+                        feedback?.dockTap()
+                        widgetOptions = widget.id
+                    },
+                    onNote = { widget ->
+                        feedback?.dockTap()
+                        widgetNote = widget.id
+                    },
+                    onLaunch = launch,
+                    onOpenFolder = { folder ->
+                        feedback?.folderOpen()
+                        openFolderId = folder.id
+                    },
+                    onPrev = onPrev,
+                    onTogglePlay = onTogglePlay,
+                    onNext = onNext,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .zIndex(if (widgetEdit) 2f else 0f),
+                )
+            }
             DesktopGrid(
                 items = liveItems,
                 appByKey = appByKey,
@@ -970,9 +1004,25 @@ internal fun DesktopScreen(
                         )
                     }
                 },
-                onGridMenu = {
-                    gridMenuNote = null
-                    gridMenuOpen = true
+                onGridMenu = { point ->
+                    // A right-click over a widget that sits below the grid opens that widget.
+                    val rect = dragSpace.gridRect
+                    val widget = if (rect.width > 0f && rect.height > 0f) {
+                        val fx = point.x / rect.width
+                        val fy = point.y / rect.height
+                        desktop.widgets.lastOrNull { w ->
+                            fx >= w.x && fx <= w.x + w.w && fy >= w.y && fy <= w.y + w.h
+                        }
+                    } else {
+                        null
+                    }
+                    if (widget != null) {
+                        feedback?.dockTap()
+                        widgetOptions = widget.id
+                    } else {
+                        gridMenuNote = null
+                        gridMenuOpen = true
+                    }
                 },
                 emptyHint = if (desktop.finder && liveItems.isEmpty()) {
                     "DESKTOP IS EMPTY. OPEN THE APP FINDER WITH $finderShortcut AND DRAG APPS OR FOLDERS HERE."
@@ -980,42 +1030,16 @@ internal fun DesktopScreen(
                     null
                 },
                 onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f),
             )
-            // Desktop widgets float over the icon grid and under the windows, dock and overlays.
-            if (desktop.widgets.isNotEmpty()) {
-                DesktopWidgetLayer(
-                    widgets = desktop.widgets,
-                    editMode = widgetEdit,
-                    apps = apps,
-                    folders = folders,
-                    musicState = musicState,
-                    onMove = moveWidget,
-                    onResize = resizeWidget,
-                    onOptions = { widget ->
-                        feedback?.dockTap()
-                        widgetOptions = widget.id
-                    },
-                    onNote = { widget ->
-                        feedback?.dockTap()
-                        widgetNote = widget.id
-                    },
-                    onLaunch = launch,
-                    onOpenFolder = { folder ->
-                        feedback?.folderOpen()
-                        openFolderId = folder.id
-                    },
-                    onPrev = onPrev,
-                    onTogglePlay = onTogglePlay,
-                    onNext = onNext,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
             if (widgetEdit) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 6.dp)
+                        .zIndex(3f)
                         .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false)
                         .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2307,9 +2331,12 @@ private fun DesktopMenuRow(
     }
 }
 
-/** Runs [onClick] on a mouse secondary (right) button press. Consumed presses are skipped. */
+/**
+ * Runs [onClick] with the press position on a mouse secondary (right) button press.
+ * Consumed presses are skipped.
+ */
 @Composable
-internal fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: (Offset) -> Unit): Modifier {
     val current by rememberUpdatedState(onClick)
     return this.pointerInput(enabled) {
         if (!enabled) return@pointerInput
@@ -2318,8 +2345,9 @@ internal fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: () -> U
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
                     if (event.changes.any { it.isConsumed }) continue
+                    val position = event.changes.lastOrNull()?.position ?: Offset.Zero
                     event.changes.forEach { it.consume() }
-                    current()
+                    current(position)
                 }
             }
         }
@@ -2345,7 +2373,7 @@ private fun DesktopGrid(
     onDockDrop: (DesktopItem, String) -> Unit,
     emptyHint: String?,
     onDrop: (DesktopItem, Int, Int) -> Unit,
-    onGridMenu: () -> Unit = {},
+    onGridMenu: (Offset) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -2369,7 +2397,7 @@ private fun DesktopGrid(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onSecondaryClick { onGridMenu() }
+                .onSecondaryClick { point -> onGridMenu(point) }
                 .onGloballyPositioned { coords ->
                     gridOrigin.value = coords.positionInRoot()
                     onGridBounds(coords.boundsInRoot(), cellWpx, cellHpx, columns, rows)

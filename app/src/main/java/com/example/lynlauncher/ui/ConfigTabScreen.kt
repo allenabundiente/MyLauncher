@@ -545,7 +545,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DESKTOP WIDGETS")
                     Text(
-                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL, MUSIC, APP SHORTCUT and FOLDER. APP SHORTCUT and FOLDER ask you to pick an app or a HOME folder when you add them. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. Up to 8 widgets; places, looks, notes and picks are saved. Hero image widgets stay on HOME.",
+                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL, MUSIC, APP SHORTCUT and FOLDER. APP SHORTCUT and FOLDER ask you to pick an app or a HOME folder when you add them. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. Desktop icons draw above widgets, so a widget never hides an icon or blocks its tap, drag or long press. In widget edit mode widgets rise above icons. Up to 8 widgets; places, looks, notes and picks are saved. Hero image widgets stay on HOME.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,

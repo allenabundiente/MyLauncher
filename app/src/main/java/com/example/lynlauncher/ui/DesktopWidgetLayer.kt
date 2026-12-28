@@ -387,7 +387,6 @@ internal fun DesktopWidgetAddDialog(
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
-    val iconShape = rememberIconShape()
     var note by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableStateOf<String?>(null) }
     val title = when (pick) {
@@ -461,129 +460,16 @@ internal fun DesktopWidgetAddDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 when (pick) {
-                    "app" -> {
-                        if (apps.isEmpty()) {
-                            Text(
-                                text = "NO APPS FOUND.",
-                                color = palette.mutedText,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(vertical = 10.dp),
-                            )
-                        }
-                        apps.forEach { app ->
-                            val shape = RoundedCornerShape(12.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navFocus(shape)
-                                    .clip(shape)
-                                    .navClickable(onClickLabel = "Add ${app.label}") {
-                                        if (onAddApp(app)) onDismiss() else note = noRoom
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                            ) {
-                                val icon = rememberAppIcon(app)
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(iconShape)
-                                        .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (icon != null) {
-                                        Image(
-                                            bitmap = icon,
-                                            contentDescription = app.label,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(iconShape),
-                                        )
-                                    } else {
-                                        Text(
-                                            text = app.label.take(1).uppercase(),
-                                            color = palette.textOnDark,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = app.label,
-                                    color = palette.textOnDark,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                    "folder" -> {
-                        if (folders.isEmpty()) {
-                            Text(
-                                text = "NO HOME FOLDERS. MAKE A FOLDER ON HOME FIRST.",
-                                color = palette.mutedText,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(vertical = 10.dp),
-                            )
-                        }
-                        folders.forEach { folder ->
-                            val shape = RoundedCornerShape(12.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navFocus(shape)
-                                    .clip(shape)
-                                    .navClickable(onClickLabel = "Add ${folder.title}") {
-                                        if (onAddFolder(folder)) onDismiss() else note = noRoom
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(iconShape)
-                                        .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = folder.title.take(1).uppercase(),
-                                        color = palette.accentAmber,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = folder.title,
-                                        color = palette.textOnDark,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${folder.packages.size} APPS",
-                                        color = palette.mutedText,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 8.sp,
-                                        letterSpacing = 0.6.sp,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    "app" -> WidgetAppPicker(
+                        apps = apps,
+                        action = "Add",
+                        onPick = { app -> if (onAddApp(app)) onDismiss() else note = noRoom },
+                    )
+                    "folder" -> WidgetFolderPicker(
+                        folders = folders,
+                        action = "Add",
+                        onPick = { folder -> if (onAddFolder(folder)) onDismiss() else note = noRoom },
+                    )
                     else -> DesktopWidgets.TYPES.forEach { type ->
                         WidgetOptionRow(
                             title = BentoCardTypes.label(type),
@@ -614,6 +500,7 @@ internal fun DesktopWidgetOptionsDialog(
     onStyle: (() -> Unit)?,
     onNote: (() -> Unit)?,
     onControls: (() -> Unit)?,
+    onPick: (() -> Unit)? = null,
     onMoveResize: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -653,6 +540,21 @@ internal fun DesktopWidgetOptionsDialog(
             ) {
                 onDismiss()
                 onLook()
+            }
+            if (onPick != null) {
+                val changingApp = widget.type == BentoCardTypes.APP
+                WidgetOptionRow(
+                    title = if (changingApp) "CHANGE APP" else "CHANGE FOLDER",
+                    subtitle = if (changingApp) {
+                        "Pick a different app for this shortcut"
+                    } else {
+                        "Pick a different HOME folder for this widget"
+                    },
+                    accent = palette.accentAmber,
+                ) {
+                    onDismiss()
+                    onPick()
+                }
             }
             if (onStyle != null) {
                 WidgetOptionRow(
@@ -699,6 +601,217 @@ internal fun DesktopWidgetOptionsDialog(
             ) {
                 onDismiss()
                 onRemove()
+            }
+        }
+    }
+}
+
+/**
+ * Picker to change the app or HOME folder of an existing APP SHORTCUT or FOLDER desktop widget.
+ * The widget keeps its place, size and look.
+ */
+@Composable
+internal fun DesktopWidgetPickDialog(
+    widget: DesktopWidget,
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
+    onPickApp: (AppEntry) -> Unit,
+    onPickFolder: (FolderSpec) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val changingApp = widget.type == BentoCardTypes.APP
+    val title = if (changingApp) "CHANGE APP" else "CHANGE FOLDER"
+    val subtitle = if (changingApp) {
+        "PICK A DIFFERENT APP FOR THIS SHORTCUT. THE WIDGET KEEPS ITS PLACE, SIZE AND LOOK."
+    } else {
+        "PICK A DIFFERENT HOME FOLDER FOR THIS WIDGET. THE WIDGET KEEPS ITS PLACE, SIZE AND LOOK."
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                WidgetDialogChip("CLOSE", onDismiss)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+                lineHeight = 13.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (changingApp) {
+                    WidgetAppPicker(apps = apps, action = "Change to", onPick = onPickApp)
+                } else {
+                    WidgetFolderPicker(folders = folders, action = "Change to", onPick = onPickFolder)
+                }
+            }
+        }
+    }
+}
+
+/** Scrollable app list shared by the add widget picker and the change app picker. */
+@Composable
+private fun WidgetAppPicker(
+    apps: List<AppEntry>,
+    action: String,
+    onPick: (AppEntry) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val iconShape = rememberIconShape()
+    if (apps.isEmpty()) {
+        Text(
+            text = "NO APPS FOUND.",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(vertical = 10.dp),
+        )
+    }
+    apps.forEach { app ->
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navFocus(shape)
+                .clip(shape)
+                .navClickable(onClickLabel = "$action ${app.label}") { onPick(app) }
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            val icon = rememberAppIcon(app)
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(iconShape)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = app.label,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(iconShape),
+                    )
+                } else {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+            Text(
+                text = app.label,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Scrollable HOME folder list shared by the add widget picker and the change folder picker. */
+@Composable
+private fun WidgetFolderPicker(
+    folders: List<FolderSpec>,
+    action: String,
+    onPick: (FolderSpec) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val iconShape = rememberIconShape()
+    if (folders.isEmpty()) {
+        Text(
+            text = "NO HOME FOLDERS. MAKE A FOLDER ON HOME FIRST.",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(vertical = 10.dp),
+        )
+    }
+    folders.forEach { folder ->
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navFocus(shape)
+                .clip(shape)
+                .navClickable(onClickLabel = "$action ${folder.title}") { onPick(folder) }
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(iconShape)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = folder.title.take(1).uppercase(),
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.title,
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${folder.packages.size} APPS",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                )
             }
         }
     }

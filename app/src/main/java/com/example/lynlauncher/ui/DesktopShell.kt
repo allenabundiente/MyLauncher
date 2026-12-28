@@ -211,6 +211,7 @@ internal fun DesktopScreen(
     var widgetAddOpen by remember { mutableStateOf(false) }
     var widgetOptions by remember { mutableStateOf<String?>(null) }
     var widgetLook by remember { mutableStateOf<String?>(null) }
+    var widgetPick by remember { mutableStateOf<String?>(null) }
     var widgetStyle by remember { mutableStateOf<String?>(null) }
     var widgetNote by remember { mutableStateOf<String?>(null) }
     var widgetControls by remember { mutableStateOf<String?>(null) }
@@ -1753,6 +1754,11 @@ internal fun DesktopScreen(
                 } else {
                     null
                 },
+                onPick = if (widget.type == BentoCardTypes.APP || widget.type == BentoCardTypes.FOLDER) {
+                    { widgetPick = id }
+                } else {
+                    null
+                },
                 onMoveResize = {
                     widgetEdit = true
                     refocusDesktop()
@@ -1761,6 +1767,32 @@ internal fun DesktopScreen(
                     launcherViewModel.saveDesktopWidgets(desktop.widgets.filterNot { it.id == id })
                     feedback?.toggle()
                 },
+            )
+        }
+    }
+
+    // CHANGE APP or CHANGE FOLDER: point an existing APP SHORTCUT or FOLDER widget at a new
+    // app or HOME folder. Place, size, look and id stay the same.
+    widgetPick?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { widgetPick = null }
+        } else {
+            DesktopWidgetPickDialog(
+                widget = widget,
+                apps = apps,
+                folders = folders,
+                onPickApp = { app ->
+                    changeWidget(id) {
+                        it.copy(packageName = app.packageName, activityName = app.activityName)
+                    }
+                    widgetPick = null
+                },
+                onPickFolder = { folder ->
+                    changeWidget(id) { it.copy(folderId = folder.id) }
+                    widgetPick = null
+                },
+                onDismiss = { widgetPick = null },
             )
         }
     }

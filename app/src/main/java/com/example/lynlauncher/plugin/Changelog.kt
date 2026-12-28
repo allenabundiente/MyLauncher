@@ -11,6 +11,14 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.22.1",
+            title = "DIRECT WIDGET MOVE AND RESIZE",
+            items = listOf(
+                "ON THE CYBER DESKTOP, HOLD AN UNLOCKED WIDGET AND DRAG IT TO MOVE IT DIRECTLY, OR DRAG ITS LARGER CORNER GRIP TO RESIZE IT, WITHOUT OPENING MOVE & RESIZE MODE. MOVES AND RESIZES STILL SNAP TO THE GRID AND EDGES.",
+                "A HOLD WITHOUT A DRAG STILL OPENS THE WIDGET OPTIONS. NORMAL TAPS AND CONTROLS STILL WORK, LOCKED WIDGETS STAY IN PLACE WITH NO CORNER GRIP, AND THE NORMAL DESKTOP WITHOUT THE CYBER GLASS DESKTOP ADD-ON KEEPS THE OLD BEHAVIOR.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.22.0",
             title = "CYBER WIDGETS ON HOME",
             items = listOf(

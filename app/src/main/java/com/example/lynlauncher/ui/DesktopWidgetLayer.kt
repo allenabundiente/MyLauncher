@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -62,6 +66,7 @@ import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /** The widget with a saved rich note. Same rules as the HOME note editor. */
@@ -178,10 +183,21 @@ private fun DesktopWidgetItem(
     val radius = (widget.cornerRadiusDp ?: geometry.cardRadiusDp).coerceIn(0f, 40f)
     val shape = RoundedCornerShape(radius.dp)
     val fill = bentoCardFill(card)
+    val cyber = LocalCyberGlass.current
+    val cyberDesktop = cyber.desktopOn
+    // On the Cyber desktop an unlocked widget moves by hold-and-drag without edit mode.
+    val directMove = cyberDesktop && !editMode && !widget.locked
+    val showGrip = !widget.locked && (editMode || (cyberDesktop && !editMode))
+    var directDragging by remember(widget.id) { mutableStateOf(false) }
+    val gripSize = 44.dp
+    val gripPadding = 4.dp
+    val gripBlockPx = with(density) { (gripSize + gripPadding + gripPadding).toPx() }
     // A long press on a child control and on the card root can land together. Open options once.
     var lastLongPressAt by remember(widget.id) { mutableLongStateOf(0L) }
     val longPress: () -> Unit = {
-        if (!editMode) {
+        // In direct move mode the outer hold gesture opens options on release, so child long
+        // presses stay quiet and never fire a control or open options a second time.
+        if (!editMode && !directMove) {
             val now = SystemClock.uptimeMillis()
             if (now - lastLongPressAt > 350L) {
                 lastLongPressAt = now
@@ -199,11 +215,11 @@ private fun DesktopWidgetItem(
                 )
             }
             .size(frameW, frameH)
-            .zIndex(if (editMode) 5f else 1f)
+            .zIndex(if (editMode || directDragging) 5f else 1f)
             .glass(
                 fill = fill,
                 shape = shape,
-                elevation = if (editMode) 18.dp else 10.dp,
+                elevation = if (editMode || directDragging) 18.dp else 10.dp,
                 showBorder = widget.borderEnabled,
                 borderOpacity = widget.borderOpacity,
                 cyberKey = widget.id,
@@ -241,6 +257,70 @@ private fun DesktopWidgetItem(
                                 }
                             },
                         )
+                } else if (directMove) {
+                    Modifier.pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, gripBlockPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            // Right click opens options, and the corner grip owns its resize drag.
+                            if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+                            if (down.position.x >= size.width - gripBlockPx && down.position.y >= size.height - gripBlockPx) {
+                                return@awaitEachGesture
+                            }
+                            val slop = viewConfiguration.touchSlop
+                            val holdMs = viewConfiguration.longPressTimeoutMillis
+                            // Wait for the hold. A quick tap or a drag before the hold goes to the
+                            // widget controls, so normal taps and the seek bar keep working.
+                            val endedEarly = withTimeoutOrNull(holdMs) {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    if ((change.position - down.position).getDistance() > slop) break
+                                }
+                                true
+                            }
+                            if (endedEarly != null) return@awaitEachGesture
+                            var dragging = false
+                            var last = down.position
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (dragging) {
+                                        change.consume()
+                                        val maxX = (areaW - curW).coerceAtLeast(0f)
+                                        val maxY = (areaH - curH).coerceAtLeast(0f)
+                                        val nx = (widget.x * areaW + dragX).coerceIn(0f, maxX) / areaW
+                                        val ny = (widget.y * areaH + dragY).coerceIn(0f, maxY) / areaH
+                                        dragX = 0f
+                                        dragY = 0f
+                                        directDragging = false
+                                        onMove(nx, ny)
+                                    } else {
+                                        onOptions()
+                                    }
+                                    break
+                                }
+                                if (!dragging && (change.position - down.position).getDistance() > slop) {
+                                    dragging = true
+                                    directDragging = true
+                                }
+                                if (dragging) {
+                                    val delta = change.position - last
+                                    dragX += delta.x
+                                    dragY += delta.y
+                                    change.consume()
+                                }
+                                last = change.position
+                            }
+                            if (dragging) {
+                                // The gesture was cancelled: drop the preview without moving.
+                                dragX = 0f
+                                dragY = 0f
+                                directDragging = false
+                            }
+                        }
+                    }
                 } else {
                     Modifier
                 },
@@ -286,39 +366,6 @@ private fun DesktopWidgetItem(
                     .align(Alignment.TopStart)
                     .padding(6.dp),
             )
-            if (!widget.locked) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(30.dp)
-                        .navFocus(RoundedCornerShape(10.dp))
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.surfaceSecondary.copy(alpha = 0.55f))
-                        .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, maxGrowW, maxGrowH) {
-                            detectDragGestures(
-                                onDrag = { change, delta ->
-                                    change.consume()
-                                    growW = (growW + delta.x).coerceIn(-(baseW - minW), maxGrowW)
-                                    growH = (growH + delta.y).coerceIn(-(baseH - minH), maxGrowH)
-                                },
-                                onDragCancel = {
-                                    growW = 0f
-                                    growH = 0f
-                                },
-                                onDragEnd = {
-                                    val nw = ((baseW + growW) / areaW).coerceIn(DesktopWidgets.MIN_W, 0.9f)
-                                    val nh = ((baseH + growH) / areaH).coerceIn(DesktopWidgets.MIN_H, 0.9f)
-                                    growW = 0f
-                                    growH = 0f
-                                    onResize(nw, nh)
-                                },
-                            )
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ResizeGlyph(tint = palette.textOnDark, iconSize = 14.dp)
-                }
-            }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Classic Bento controls read this to turn a long press into widget options.
@@ -421,6 +468,49 @@ private fun DesktopWidgetItem(
                     }
                 }
                 }
+            }
+        }
+        if (directDragging) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(2.dp, palette.accentCoral, shape),
+            )
+        }
+        if (showGrip) {
+            val gripShape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(gripPadding)
+                    .size(gripSize)
+                    .navFocus(gripShape)
+                    .clip(gripShape)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.62f))
+                    .border(1.dp, palette.accentCoral.copy(alpha = 0.65f), gripShape)
+                    .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, maxGrowW, maxGrowH) {
+                        detectDragGestures(
+                            onDrag = { change, delta ->
+                                change.consume()
+                                growW = (growW + delta.x).coerceIn(-(baseW - minW), maxGrowW)
+                                growH = (growH + delta.y).coerceIn(-(baseH - minH), maxGrowH)
+                            },
+                            onDragCancel = {
+                                growW = 0f
+                                growH = 0f
+                            },
+                            onDragEnd = {
+                                val nw = ((baseW + growW) / areaW).coerceIn(DesktopWidgets.MIN_W, 0.9f)
+                                val nh = ((baseH + growH) / areaH).coerceIn(DesktopWidgets.MIN_H, 0.9f)
+                                growW = 0f
+                                growH = 0f
+                                onResize(nw, nh)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ResizeGlyph(tint = palette.textOnDark, iconSize = 18.dp)
             }
         }
     }

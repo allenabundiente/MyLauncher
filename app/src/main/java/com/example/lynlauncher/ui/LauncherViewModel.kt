@@ -1254,11 +1254,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         if (dirty) edits.apply()
         if (overlayOn) DesktopDockService.start(appContext) else DesktopDockService.stop(appContext)
+        // Apps opened from the overlay dock were saved to the recent list while LYN was away.
+        val savedRecents = DesktopSettings.decodeKeyList(
+            prefs.getString(KEY_DESKTOP_RECENTS, null),
+            DesktopSettings.MAX_DOCK,
+        ) ?: emptyList()
         val current = _uiState.value.desktop
-        if (current.freeformBounds != freeformOn || current.overlayDock != overlayOn || current.usageRecents != usageOn) {
+        if (current.freeformBounds != freeformOn || current.overlayDock != overlayOn ||
+            current.usageRecents != usageOn || current.recents != savedRecents
+        ) {
             _uiState.update {
                 it.copy(
                     desktop = it.desktop.copy(
+                        recents = savedRecents,
                         freeformBounds = freeformOn,
                         overlayDock = overlayOn,
                         usageRecents = usageOn,

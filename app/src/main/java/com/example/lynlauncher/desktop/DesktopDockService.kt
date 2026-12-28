@@ -9,11 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -23,11 +26,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import com.example.lynlauncher.MainActivity
 import com.example.lynlauncher.R
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.DesktopSettings
+import com.example.lynlauncher.plugin.LauncherPackLoader
+import com.example.lynlauncher.plugin.LoadedPacks
+import com.example.lynlauncher.plugin.LynPalette
+import com.example.lynlauncher.plugin.LynPalettes
+import com.example.lynlauncher.plugin.ThemeProfiles
 
 /**
  * Optional persistent dock over other apps. It starts only after the user allows drawing over
@@ -40,6 +50,8 @@ class DesktopDockService : Service() {
     private var windowManager: WindowManager? = null
     private var dockView: View? = null
     private var added = false
+    private var pendingAdd = false
+    @Volatile private var destroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,8 +70,37 @@ class DesktopDockService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!added) addDock()
+        if (!added && !pendingAdd) {
+            // The palette comes from pack files, so read it off the main thread.
+            pendingAdd = true
+            val main = Handler(Looper.getMainLooper())
+            Thread {
+                val palette = resolvePalette()
+                main.post {
+                    pendingAdd = false
+                    if (!destroyed && !added && DesktopExtras.overlayGranted(this)) {
+                        addDock(palette)
+                    }
+                }
+            }.start()
+        }
         return START_NOT_STICKY
+    }
+
+    /** Active launcher palette: design preset, custom themes, pack palette and system dark mode. */
+    private fun resolvePalette(): LynPalette {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val loaded = runCatching { LauncherPackLoader(this).load() }.getOrNull() ?: LoadedPacks()
+        val themes = runCatching {
+            ThemeProfiles.decodePrefs(prefs.getString("custom_themes", null))
+        }.getOrDefault(emptyList())
+        val fallback = LynPalettes.cleanPreset(loaded.defaultDesign.preset)
+        val preset = ThemeProfiles.cleanSelectedId(prefs.getString("design_preset", null), themes, fallback)
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        return runCatching {
+            ThemeProfiles.paletteFor(preset, loaded.palette, themes, systemDark)
+        }.getOrDefault(loaded.palette)
     }
 
     private fun showNotification(): Boolean {
@@ -99,7 +140,7 @@ class DesktopDockService : Service() {
         }.isSuccess
     }
 
-    private fun addDock() {
+    private fun addDock(palette: LynPalette) {
         val wm = windowManager ?: return
         if (!DesktopExtras.overlayGranted(this)) return
         val dp: (Int) -> Int = { value ->
@@ -109,6 +150,11 @@ class DesktopDockService : Service() {
                 resources.displayMetrics,
             ).toInt()
         }
+        // Palette colors from the active launcher theme, so the strip matches the launcher.
+        val surface = palette.surfaceContrast.copy(alpha = 0.90f).toArgb()
+        val border = palette.textOnDark.copy(alpha = 0.22f).toArgb()
+        val dividerColor = palette.surfaceSecondary.copy(alpha = 0.35f).toArgb()
+        val closeTint = palette.accentAmber.toArgb()
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -116,25 +162,36 @@ class DesktopDockService : Service() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(22).toFloat()
-                setColor(0xD91A1A1E.toInt())
-                setStroke(dp(1), 0x66FFFFFF)
+                setColor(surface)
+                setStroke(dp(1), border)
             }
         }
-        dockApps().take(MAX_STRIP).forEach { entry ->
+        val entries = dockApps().take(MAX_STRIP)
+        entries.forEach { entry ->
             val image = ImageView(this).apply {
                 setImageDrawable(entry.icon)
                 contentDescription = entry.label
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(7), dp(7), dp(7), dp(7))
-                setOnClickListener { openApp(entry.intent) }
+                setOnClickListener { openApp(entry) }
             }
             strip.addView(image, LinearLayout.LayoutParams(dp(46), dp(46)))
+        }
+        if (entries.isNotEmpty()) {
+            val divider = View(this).apply { setBackgroundColor(dividerColor) }
+            strip.addView(
+                divider,
+                LinearLayout.LayoutParams(dp(26), dp(1)).apply {
+                    topMargin = dp(3)
+                    bottomMargin = dp(3)
+                },
+            )
         }
         // A close chip turns the dock off without opening LYN.
         val close = TextView(this).apply {
             text = "×"
             contentDescription = "Turn off the dock"
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(closeTint)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(2), dp(4), dp(6))
@@ -160,7 +217,7 @@ class DesktopDockService : Service() {
         }
     }
 
-    private data class DockEntry(val label: String, val intent: Intent, val icon: Drawable?)
+    private data class DockEntry(val key: String, val label: String, val intent: Intent, val icon: Drawable?)
 
     /** Pinned apps from the desktop dock, or the first launchable apps when nothing is pinned. */
     private fun dockApps(): List<DockEntry> {
@@ -182,7 +239,7 @@ class DesktopDockService : Service() {
                     packageManager.getApplicationIcon(pkg)
                 }
             }.getOrNull()
-            out.add(DockEntry(label = pkg, intent = intent, icon = icon))
+            out.add(DockEntry(key = clean, label = pkg, intent = intent, icon = icon))
         }
         if (out.isEmpty()) {
             val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -201,7 +258,8 @@ class DesktopDockService : Service() {
                 val intent = launchIntent(act.packageName, act.name) ?: return@forEach
                 val icon = runCatching { info.loadIcon(packageManager) }.getOrNull()
                 val label = runCatching { info.loadLabel(packageManager).toString() }.getOrNull()
-                out.add(DockEntry(label = label ?: act.packageName, intent = intent, icon = icon))
+                val key = AppOverrides.key(act.packageName, act.name)
+                out.add(DockEntry(key = key, label = label ?: act.packageName, intent = intent, icon = icon))
             }
         }
         return out
@@ -222,7 +280,8 @@ class DesktopDockService : Service() {
     }
 
     /** Opens an app in the chosen freeform window when the option is on, else a normal launch. */
-    private fun openApp(intent: Intent) {
+    private fun openApp(entry: DockEntry) {
+        recordRecent(entry.key)
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val wantBounds = prefs.getBoolean("desktop_freeform_bounds", false) &&
             DesktopExtras.canSetLaunchBounds(this)
@@ -232,9 +291,25 @@ class DesktopDockService : Service() {
         } else {
             null
         }
-        if (!DesktopExtras.startWithBounds(this, intent, bounds)) {
-            runCatching { startActivity(intent) }
+        if (!DesktopExtras.startWithBounds(this, entry.intent, bounds)) {
+            runCatching { startActivity(entry.intent) }
         }
+    }
+
+    /** Puts the app at the front of the saved desktop recent list. The launcher reads it on resume. */
+    private fun recordRecent(key: String) {
+        val clean = DesktopSettings.cleanAppKey(key) ?: return
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = DesktopSettings.decodeKeyList(
+            prefs.getString("desktop_recent_apps", null),
+            DesktopSettings.MAX_DOCK,
+        ).orEmpty()
+        if (current.firstOrNull() == clean) return
+        val next = DesktopSettings.cleanKeyList(
+            listOf(clean) + current.filterNot { it == clean },
+            DesktopSettings.MAX_DOCK,
+        )
+        prefs.edit().putString("desktop_recent_apps", DesktopSettings.encodeKeyList(next)).apply()
     }
 
     /** Saves the dock off and stops. CONFIG reads the saved value on the next resume. */
@@ -247,6 +322,7 @@ class DesktopDockService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         dockView?.let { view -> runCatching { windowManager?.removeView(view) } }
         dockView = null
         added = false

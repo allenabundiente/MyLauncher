@@ -168,6 +168,8 @@ data class DesktopUiState(
     val recentCount: Int = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
     /** Show recent apps and the pile in the dock. */
     val showRecents: Boolean = true,
+    /** Show the native HOME and RECENTS shortcut buttons in the dock. */
+    val navButtons: Boolean = true,
     /** Style for the dock recent-app pile pop-out: FAN, COLUMN or ROW. */
     val pileStyle: String = RecentPileStyles.FAN,
     /** Pile pop-out animation. Off: the pile opens and closes at once. */
@@ -299,6 +301,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 prefs.getInt(KEY_DESKTOP_RECENT_COUNT, DesktopSettings.DEFAULT_DOCK_RECENT_ICONS),
             ),
             showRecents = prefs.getBoolean(KEY_DESKTOP_SHOW_RECENTS, true),
+            navButtons = prefs.getBoolean(KEY_DESKTOP_NAV_BUTTONS, true),
             pileStyle = RecentPileStyles.clean(prefs.getString(KEY_DESKTOP_PILE_STYLE, null)),
             pileAnimation = prefs.getBoolean(KEY_DESKTOP_PILE_ANIMATION, true),
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
@@ -1356,6 +1359,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Shows or hides the native HOME and RECENTS shortcut buttons in the desktop dock. */
+    fun setDesktopNavButtons(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_NAV_BUTTONS, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(navButtons = on),
+                message = if (on) "NAV BUTTONS: ON" else "NAV BUTTONS: OFF",
+            )
+        }
+    }
+
     /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
     fun setDesktopFinderKey(keyCode: Int): String {
         val current = _uiState.value.desktop
@@ -1528,6 +1542,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_PILE_ANIMATION)
             .remove(KEY_DESKTOP_RECENT_COUNT)
             .remove(KEY_DESKTOP_SHOW_RECENTS)
+            .remove(KEY_DESKTOP_NAV_BUTTONS)
             .apply()
         _uiState.update {
             it.copy(
@@ -1542,6 +1557,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pileAnimation = true,
                     recentCount = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
                     showRecents = true,
+                    navButtons = true,
                 ),
                 message = "DESKTOP LAYOUT RESET",
             )
@@ -1827,6 +1843,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_PANEL_KEY)
                 .remove(KEY_DESKTOP_RECENT_COUNT)
                 .remove(KEY_DESKTOP_SHOW_RECENTS)
+                .remove(KEY_DESKTOP_NAV_BUTTONS)
                 .remove(KEY_DESKTOP_PILE_STYLE)
                 .remove(KEY_DESKTOP_PILE_ANIMATION)
                 .remove(KEY_DESKTOP_THEME)
@@ -3009,6 +3026,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_PANEL_KEY = "desktop_panel_key"
         const val KEY_DESKTOP_RECENT_COUNT = "desktop_recent_count"
         const val KEY_DESKTOP_SHOW_RECENTS = "desktop_show_recents"
+        const val KEY_DESKTOP_NAV_BUTTONS = "desktop_nav_buttons"
         const val KEY_DESKTOP_PILE_STYLE = "desktop_pile_style"
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
         const val KEY_DESKTOP_THEME = "desktop_theme"

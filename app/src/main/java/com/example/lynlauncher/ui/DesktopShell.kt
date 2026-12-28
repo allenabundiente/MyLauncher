@@ -100,6 +100,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lynlauncher.data.AppEntry
+import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.desktop.DesktopNavService
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.ControlActions
@@ -177,6 +179,7 @@ internal fun DesktopScreen(
     val effects = LocalLynEffects.current
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
+    val context = LocalContext.current
     val desktop = state.desktop
     val folders = state.folders
     val appByKey = remember(apps) { apps.associateBy { appKey(it) } }
@@ -211,6 +214,7 @@ internal fun DesktopScreen(
     var widgetStyle by remember { mutableStateOf<String?>(null) }
     var widgetNote by remember { mutableStateOf<String?>(null) }
     var widgetControls by remember { mutableStateOf<String?>(null) }
+    var navPrompt by remember { mutableStateOf(false) }
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -905,6 +909,20 @@ internal fun DesktopScreen(
         )
         feedback?.dockTap()
     }
+    // Native navigation: HOME opens the tablet home screen (or the LYN HOME tab when LYN is the
+    // default home). RECENTS uses the optional LYN desktop navigation accessibility service.
+    val nativeHome: () -> Unit = {
+        feedback?.dockTap()
+        if (DesktopExtras.homeIsSelf(context)) {
+            onOpenTab(LynTab.HOME)
+        } else {
+            DesktopExtras.openHome(context)
+        }
+    }
+    val nativeRecents: () -> Unit = {
+        feedback?.dockTap()
+        if (!DesktopNavService.recents()) navPrompt = true
+    }
     val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
 
     Box(
@@ -1092,6 +1110,9 @@ internal fun DesktopScreen(
                     }
                 },
                 panelFocus = firstFocusRequester,
+                showNavButtons = desktop.navButtons,
+                onHome = nativeHome,
+                onRecents = nativeRecents,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -1182,6 +1203,8 @@ internal fun DesktopScreen(
                     clearRecents()
                     refocusDesktop()
                 },
+                onNativeHome = nativeHome,
+                onNativeRecents = nativeRecents,
                 onOpenPanel = { panel ->
                     menuOpen = false
                     openPanel(panel)
@@ -1656,6 +1679,21 @@ internal fun DesktopScreen(
         )
     }
 
+    if (navPrompt) {
+        DesktopActionDialog(
+            title = "NATIVE RECENT APPS",
+            subtitle = "NATIVE RECENTS NEEDS THE LYN DESKTOP NAVIGATION ACCESSIBILITY SERVICE. TURN IT ON IN ANDROID ACCESSIBILITY SETTINGS. LYN DOES NOT READ SCREEN CONTENT. THE HOME BUTTON WORKS WITHOUT IT.",
+            actions = listOf(
+                "OPEN ACCESSIBILITY SETTINGS" to {
+                    navPrompt = false
+                    DesktopExtras.openNavSettings(context)
+                },
+                "CANCEL" to { navPrompt = false },
+            ),
+            onDismiss = { navPrompt = false },
+        )
+    }
+
     if (widgetAddOpen) {
         DesktopWidgetAddDialog(
             apps = apps,
@@ -1997,6 +2035,8 @@ private fun DesktopDockPanel(
     onOpenAddWidget: () -> Unit,
     onToggleWidgetEdit: () -> Unit,
     onClearRecents: () -> Unit,
+    onNativeHome: () -> Unit,
+    onNativeRecents: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2144,6 +2184,14 @@ private fun DesktopDockPanel(
         DesktopMenuRow(label = "WINDOWS") {
             onDismiss()
             onOpenWindows()
+        }
+        DesktopMenuRow(label = "HOME (NATIVE)") {
+            onDismiss()
+            onNativeHome()
+        }
+        DesktopMenuRow(label = "RECENTS (NATIVE)") {
+            onDismiss()
+            onNativeRecents()
         }
         DesktopMenuRow(label = "ADD WIDGET", accent = palette.accentAmber) {
             onDismiss()
@@ -2668,6 +2716,57 @@ private fun DockPanelButton(
     }
 }
 
+/** Dock shortcut that runs a native Android action: Home or Recent apps. */
+@Composable
+private fun DockNavButton(
+    description: String,
+    onClickLabel: String,
+    iconSize: Dp,
+    slotWidth: Dp,
+    scale: Float,
+    onClick: () -> Unit,
+    glyph: @Composable (Color) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
+    val scaleAnim by animateFloatAsState(
+        targetValue = scale,
+        animationSpec = if (effects.reducedMotion || effects.performance) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "dockNavScale",
+    )
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .width(slotWidth)
+            .zIndex(if (scaleAnim > 1.02f) 1f else 0f)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                scaleX = scaleAnim
+                scaleY = scaleAnim
+            }
+            .navFocus(shape)
+            .clip(shape)
+            .semantics { contentDescription = description }
+            .navClickable(onClickLabel = onClickLabel) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(vertical = 4.dp)
+                .size(iconSize + 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surfaceSecondary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            glyph(palette.textOnDark)
+        }
+    }
+}
+
 @Composable
 private fun DesktopDock(
     pinnedKeys: List<String>,
@@ -2686,6 +2785,9 @@ private fun DesktopDock(
     panelOpen: Boolean = false,
     onTogglePanel: () -> Unit = {},
     panelFocus: FocusRequester? = null,
+    showNavButtons: Boolean = true,
+    onHome: () -> Unit = {},
+    onRecents: () -> Unit = {},
     folders: Map<String, List<String>> = emptyMap(),
     dropTarget: String? = null,
     onOpenFolder: (String) -> Unit = {},
@@ -2701,11 +2803,12 @@ private fun DesktopDock(
     BoxWithConstraints(modifier = modifier) {
         val directRecents = recentKeys.take(DesktopSettings.MAX_DOCK_RECENT_ICONS)
         val showPile = pileKeys.isNotEmpty()
-        val total = pinnedKeys.size + directRecents.size + if (showPile) 1 else 0
+        val navCount = if (showNavButtons) 2 else 0
+        val total = pinnedKeys.size + directRecents.size + if (showPile) 1 else 0 + navCount
         val iconSize: Dp = if (total > 8) 30.dp else 38.dp
         val slotStep = iconSize + 14.dp
-        // One slot is kept for the LYN panel button.
-        val maxItems = (((maxWidth - 28.dp) / slotStep).toInt() - 1).coerceAtLeast(2)
+        // Slots are kept for the LYN panel button and the native HOME and RECENTS buttons.
+        val maxItems = (((maxWidth - 28.dp) / slotStep).toInt() - 1 - navCount).coerceAtLeast(1)
         // The pile keeps one slot. Narrow screens keep the pinned apps and shorten the recent side.
         val appSlots = (maxItems - if (showPile) 1 else 0).coerceAtLeast(1)
         val shownPins = if (pinnedKeys.size + directRecents.size > appSlots) {
@@ -2742,6 +2845,15 @@ private fun DesktopDock(
                 }
             }
             if (showPile) {
+                centers.add(cursor + slotPx / 2f)
+                cursor += slotPx + gapPx
+            }
+        }
+        var navStart = -1
+        if (showNavButtons) {
+            cursor += divPx + gapPx
+            navStart = centers.size
+            repeat(2) {
                 centers.add(cursor + slotPx / 2f)
                 cursor += slotPx + gapPx
             }
@@ -2870,6 +2982,30 @@ private fun DesktopDock(
                         onHover = onPileHover,
                         onBounds = onPileBounds,
                     )
+                }
+                if (showNavButtons) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(38.dp)
+                            .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
+                    )
+                    DockNavButton(
+                        description = "Home",
+                        onClickLabel = "Open home",
+                        iconSize = iconSize,
+                        slotWidth = slotWidth,
+                        scale = if (navStart >= 0) scaleAt(navStart) else 1f,
+                        onClick = onHome,
+                    ) { tint -> HomeGlyph(tint = tint, iconSize = 17.dp) }
+                    DockNavButton(
+                        description = "Recent apps",
+                        onClickLabel = "Open recent apps",
+                        iconSize = iconSize,
+                        slotWidth = slotWidth,
+                        scale = if (navStart >= 0) scaleAt(navStart + 1) else 1f,
+                        onClick = onRecents,
+                    ) { tint -> RecentsGlyph(tint = tint, iconSize = 17.dp) }
                 }
             }
         }

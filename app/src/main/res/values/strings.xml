@@ -8,6 +8,8 @@
     <string name="widget_media">MEDIA</string>
     <string name="card_widget_label">LYN Home Card</string>
     <string name="card_widget_pick_label">Pick a LYN home card</string>
+    <string name="nav_service_label">LYN Desktop Navigation</string>
+    <string name="nav_service_desc">Lets the HOME and RECENTS buttons in LYN desktop mode run the Android Home and Recent Apps actions. LYN does not read screen content.</string>
     <string name="search_hint">Search LYN apps and notes</string>
     <string name="search_settings_description">LYN apps and HOME notes. Works offline and never changes data.</string>
 </resources>

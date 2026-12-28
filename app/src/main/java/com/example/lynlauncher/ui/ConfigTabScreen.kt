@@ -383,6 +383,7 @@ fun ConfigTabScreen(
                 val canLaunchBounds = remember(context) { DesktopExtras.canSetLaunchBounds(context) }
                 val overlayGranted = remember(desktopResumeTick) { DesktopExtras.overlayGranted(context) }
                 val usageGranted = remember(desktopResumeTick) { DesktopExtras.usageGranted(context) }
+                val navGranted = remember(desktopResumeTick) { DesktopExtras.navServiceEnabled(context) }
                 ConfigCard {
                     FieldLabel("DESKTOP MODE")
                     Text(
@@ -565,6 +566,40 @@ fun ConfigTabScreen(
                         fg = palette.accentCoral,
                         enabled = state.desktop.widgets.isNotEmpty(),
                     ) { viewModel.clearDesktopWidgets() }
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("NATIVE HOME & RECENTS")
+                    Text(
+                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks. The dock panel also shows HOME (NATIVE) and RECENTS (NATIVE) rows.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.navButtons) {
+                            viewModel.setDesktopNavButtons(true)
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.navButtons) {
+                            viewModel.setDesktopNavButtons(false)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "ACCESSIBILITY SERVICE: " + if (navGranted) "ALLOWED" else "NOT ALLOWED",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "OPEN ACCESSIBILITY SETTINGS",
+                        bg = palette.accentAmber.copy(alpha = 0.22f),
+                        fg = palette.accentAmber,
+                    ) { pendingDesktopPermission = "accessibility" }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
@@ -2364,19 +2399,24 @@ fun ConfigTabScreen(
         }
 
         pendingDesktopPermission?.let { which ->
-            val isOverlay = which == "overlay"
+            val title = when (which) {
+                "overlay" -> "DOCK OVER OTHER APPS?"
+                "usage" -> "RECENT APPS FROM USAGE ACCESS?"
+                else -> "NATIVE RECENT APPS ACCESS?"
+            }
+            val body = when (which) {
+                "overlay" -> "LYN shows a small dock with your pinned apps on the left edge over other apps. Android needs the 'display over other apps' permission for this. While the dock shows, LYN runs a foreground service with a notification. Tap ALLOW to open the Android screen and turn on the permission. If you refuse, all other LYN functions still work."
+                "usage" -> "Android usage access lets LYN read which apps you used last and show them in the desktop dock recents. Tap ALLOW to open the Android screen and turn on usage access for LYN. If you refuse, the dock still shows the apps that LYN launched."
+                else -> "The native RECENTS button needs LYN to run a small accessibility service. LYN only uses it to run the Recent Apps action and it does not read screen content. Tap ALLOW to open Android accessibility settings and turn on LYN Desktop Navigation. If you refuse, the HOME button and all other LYN functions still work."
+            }
             ConfirmDialog(
-                title = if (isOverlay) "DOCK OVER OTHER APPS?" else "RECENT APPS FROM USAGE ACCESS?",
-                body = if (isOverlay) {
-                    "LYN shows a small dock with your pinned apps on the left edge over other apps. Android needs the 'display over other apps' permission for this. While the dock shows, LYN runs a foreground service with a notification. Tap ALLOW to open the Android screen and turn on the permission. If you refuse, all other LYN functions still work."
-                } else {
-                    "Android usage access lets LYN read which apps you used last and show them in the desktop dock recents. Tap ALLOW to open the Android screen and turn on usage access for LYN. If you refuse, the dock still shows the apps that LYN launched."
-                },
+                title = title,
+                body = body,
                 confirmLabel = "ALLOW",
                 onDismiss = { pendingDesktopPermission = null },
                 onConfirm = {
                     pendingDesktopPermission = null
-                    openDesktopPermission(context, isOverlay)
+                    openDesktopPermission(context, which)
                 },
             )
         }
@@ -4598,7 +4638,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps app shortcut folder pick",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps app shortcut folder pick home recents native accessibility navigation swipe up",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
@@ -5305,14 +5345,14 @@ private fun ConfigRow(
 }
 
 /**
- * Opens the Android permission screen for an optional desktop extra: draw over other apps,
- * or usage access. Falls back to the top-level settings page.
+ * Opens the Android screen for an optional desktop extra: overlay, usage access or the
+ * desktop navigation accessibility service. Falls back to the top-level settings page.
  */
-private fun openDesktopPermission(context: Context, overlay: Boolean) {
-    val intent = if (overlay) {
-        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-    } else {
-        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+private fun openDesktopPermission(context: Context, which: String) {
+    val intent = when (which) {
+        "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        else -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val opened = runCatching { context.startActivity(intent) }.isSuccess
     if (!opened) {

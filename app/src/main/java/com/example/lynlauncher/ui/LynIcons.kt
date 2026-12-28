@@ -390,3 +390,51 @@ fun FolderGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 24.dp
         drawPath(path, tint, style = st)
     }
 }
+
+/** Dock shortcut: native home, a house outline. */
+@Composable
+fun HomeGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.11f).coerceAtLeast(1.2.dp.toPx())
+        val st = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val roof = Path().apply {
+            moveTo(s * 0.12f, s * 0.48f)
+            lineTo(s * 0.50f, s * 0.14f)
+            lineTo(s * 0.88f, s * 0.48f)
+        }
+        val body = Path().apply {
+            moveTo(s * 0.22f, s * 0.44f)
+            lineTo(s * 0.22f, s * 0.86f)
+            lineTo(s * 0.78f, s * 0.86f)
+            lineTo(s * 0.78f, s * 0.44f)
+        }
+        drawPath(roof, tint, style = st)
+        drawPath(body, tint, style = st)
+        drawLine(tint, Offset(s * 0.50f, s * 0.86f), Offset(s * 0.50f, s * 0.60f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Dock shortcut: native recent apps, two overlapping cards. */
+@Composable
+fun RecentsGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 16.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.11f).coerceAtLeast(1.2.dp.toPx())
+        val r = CornerRadius(s * 0.10f, s * 0.10f)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.14f, s * 0.32f),
+            size = Size(s * 0.54f, s * 0.54f),
+            cornerRadius = r,
+            style = Stroke(width = stroke),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.32f, s * 0.14f),
+            size = Size(s * 0.54f, s * 0.54f),
+            cornerRadius = r,
+            style = Stroke(width = stroke),
+        )
+    }
+}

@@ -3,6 +3,7 @@ package com.example.lynlauncher.data
 import android.app.ActivityOptions
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager
+import com.example.lynlauncher.desktop.DesktopNavService
 
 /**
  * Optional Desktop Mode extras that use Android features outside LYN:
@@ -72,6 +74,52 @@ object DesktopExtras {
             context.startActivity(intent, options.toBundle())
             true
         }.getOrDefault(false)
+    }
+
+    /** True when LYN is the default home app, so the native Home action belongs to LYN. */
+    fun homeIsSelf(context: Context): Boolean = runCatching {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        resolved?.activityInfo?.packageName == context.packageName
+    }.getOrDefault(false)
+
+    /** Opens the tablet home screen. Returns false when Android cannot open it. */
+    fun openHome(context: Context): Boolean = runCatching {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+
+    /** True when the optional LYN desktop navigation accessibility service is on. */
+    fun navServiceEnabled(context: Context): Boolean {
+        if (DesktopNavService.isConnected()) return true
+        return runCatching {
+            val resolver = context.contentResolver
+            val on = Settings.Secure.getInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+            if (!on) {
+                false
+            } else {
+                val raw = Settings.Secure.getString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                ).orEmpty()
+                val expected = ComponentName(context, DesktopNavService::class.java)
+                raw.split(':').any { entry -> ComponentName.unflattenFromString(entry.trim()) == expected }
+            }
+        }.getOrDefault(false)
+    }
+
+    /** Opens Android accessibility settings for the optional desktop navigation service. */
+    fun openNavSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        if (!opened) {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
     }
 
     /** True when the user allowed LYN to draw over other apps. */

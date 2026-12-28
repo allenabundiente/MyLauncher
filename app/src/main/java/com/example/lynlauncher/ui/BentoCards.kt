@@ -104,6 +104,9 @@ data class NowPlayingState(
     val isPlaying: Boolean = false,
     val hasSession: Boolean = false,
     val artwork: ImageBitmap? = null,
+    /** Track position and length in ms. Zero when the app gives no length. */
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 /** Glass fill for a card, honoring the pack card overrides. */

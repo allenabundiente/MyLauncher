@@ -1,7 +1,14 @@
 package com.example.lynlauncher.cyberglass
 
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +19,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +58,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -204,6 +214,16 @@ object CyberWidgets {
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
+    /** Flips the checked state of checklist item [index] in an encoded note. Null when it cannot. */
+    fun toggleNoteItem(note: String?, index: Int): String? {
+        val doc = NoteDocs.decode(note) ?: return null
+        if (index !in doc.items.indices) return null
+        val items = doc.items.toMutableList()
+        val item = items[index]
+        items[index] = item.copy(checked = !item.checked)
+        return NoteDocs.encode(doc.copy(items = items))
+    }
+
     /** Title for a desktop widget, both classic and Cyber types. */
     fun displayName(type: String): String = if (isType(type)) {
         label(type)
@@ -228,6 +248,8 @@ fun CyberWidgetCard(
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onAlarm: (String, Boolean) -> Unit,
+    onSeek: (Float) -> Unit = {},
+    onToggleNoteItem: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val variant = CyberWidgets.cleanVariant(widget.type, widget.variant)
@@ -238,6 +260,7 @@ fun CyberWidgetCard(
             onPrev = onPrev,
             onTogglePlay = onTogglePlay,
             onNext = onNext,
+            onSeek = onSeek,
             onLongPress = onLongPress,
             modifier = modifier,
         )
@@ -245,6 +268,7 @@ fun CyberWidgetCard(
             widget = widget,
             variant = variant,
             onNote = onNote,
+            onToggleItem = onToggleNoteItem,
             onLongPress = onLongPress,
             modifier = modifier,
         )
@@ -311,12 +335,108 @@ private fun CyberControlButton(
 }
 
 @Composable
+private fun rememberPlayPosition(state: NowPlayingState): Long {
+    var nowMs by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(state.isPlaying) {
+        while (isActive) {
+            nowMs = SystemClock.elapsedRealtime()
+            delay(500L)
+        }
+    }
+    val baseAt = remember(state.positionMs, state.isPlaying, state.title) { SystemClock.elapsedRealtime() }
+    val elapsed = if (state.isPlaying) (nowMs - baseAt).coerceAtLeast(0L) else 0L
+    val raw = state.positionMs + elapsed
+    return if (state.durationMs > 0L) raw.coerceIn(0L, state.durationMs) else raw
+}
+
+private fun formatMs(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return (total / 60L).toString() + ":" + (total % 60L).toString().padStart(2, '0')
+}
+
+/** Compact seek bar. Tap or drag to move the track. Draws nothing when the app gives no length. */
+@Composable
+private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
+    if (state.durationMs <= 0L) return
+    val palette = LocalLynPalette.current
+    val accent = palette.accentCoral
+    val position = rememberPlayPosition(state)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val fraction = dragging ?: (position.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    val shownMs = if (dragging != null) (state.durationMs * fraction).toLong() else position
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = formatMs(shownMs),
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 7.sp,
+            maxLines = 1,
+        )
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(18.dp)
+                .pointerInput(state.durationMs, onSeek) {
+                    detectTapGestures { offset ->
+                        val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onSeek(f)
+                    }
+                }
+                .pointerInput(state.durationMs, onSeek) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            dragging = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            dragging = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            dragging?.let { onSeek(it) }
+                            dragging = null
+                        },
+                        onDragCancel = { dragging = null },
+                    )
+                },
+        ) {
+            val cy = size.height / 2f
+            val track = 3.dp.toPx()
+            drawRoundRect(
+                color = palette.surfaceSecondary.copy(alpha = 0.35f),
+                topLeft = Offset(0f, cy - track / 2f),
+                size = Size(size.width, track),
+                cornerRadius = CornerRadius(track / 2f, track / 2f),
+            )
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(0f, cy - track / 2f),
+                size = Size(size.width * fraction, track),
+                cornerRadius = CornerRadius(track / 2f, track / 2f),
+            )
+            drawCircle(color = accent, radius = 4.5.dp.toPx(), center = Offset(size.width * fraction, cy))
+        }
+        Text(
+            text = formatMs(state.durationMs),
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 7.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun CyberMusicCard(
     state: NowPlayingState,
     variant: String,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Float) -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -375,6 +495,7 @@ private fun CyberMusicCard(
                 }
                 CyberControlButton("Next track", onNext) { NextGlyph(palette.textOnDark, iconSize = 13.dp) }
             }
+            CyberSeekRow(state = state, onSeek = onSeek)
             Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
                 val bars = 22
                 val gap = 3.dp.toPx()
@@ -460,7 +581,9 @@ private fun CyberMusicCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
+                CyberSeekRow(state = state, onSeek = onSeek)
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     CyberControlButton("Previous track", onPrev) { PrevGlyph(palette.textOnDark, iconSize = 12.dp) }
                     CyberControlButton("Play or pause", onTogglePlay) {
@@ -478,6 +601,7 @@ private fun CyberNotesCard(
     widget: DesktopWidget,
     variant: String,
     onNote: () -> Unit,
+    onToggleItem: (Int) -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -546,8 +670,16 @@ private fun CyberNotesCard(
                     lineHeight = 13.sp,
                 )
             }
-            items.take(5).forEach { item ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.take(5).forEachIndexed { index, item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .navClickable(onClickLabel = "Toggle ${item.text}") { onToggleItem(index) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Canvas(modifier = Modifier.size(11.dp)) {
                         val s = size.minDimension
                         drawRoundRect(
@@ -812,10 +944,16 @@ private fun CyberHudCard(
     val context = LocalContext.current
     var battery by remember { mutableStateOf(readBatteryReading(context)) }
     var storage by remember { mutableStateOf(readStoragePercent()) }
+    var memory by remember { mutableStateOf(readMemoryPercent(context)) }
+    var network by remember { mutableStateOf(readNetworkLabel(context)) }
+    var uptime by remember { mutableStateOf(readUptimeLabel()) }
     LaunchedEffect(Unit) {
         while (isActive) {
             battery = readBatteryReading(context)
             storage = readStoragePercent()
+            memory = readMemoryPercent(context)
+            network = readNetworkLabel(context)
+            uptime = readUptimeLabel()
             delay(10_000L)
         }
     }
@@ -823,6 +961,8 @@ private fun CyberHudCard(
     val batText = batPercent?.let { "$it%" } ?: "--"
     val batFraction = if (batPercent != null) batPercent / 100f else 0f
     val storeFraction = (storage / 100f).coerceIn(0f, 1f)
+    val openBattery = { openCyberSettings(context, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
+    val openStorage = { openCyberSettings(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS) }
     val root = modifier
         .fillMaxSize()
         .navCombinedClickable(
@@ -832,42 +972,54 @@ private fun CyberHudCard(
         ) {}
     if (variant == CyberWidgets.VAR_BARS) {
         Column(
-            modifier = root.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            modifier = root.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
         ) {
             HudBarRow(
                 label = "BATTERY",
                 value = if (battery.charging) "$batText CHARGING" else batText,
                 fraction = batFraction,
                 accent = accent,
+                modifier = Modifier.navClickable(onClickLabel = "Battery settings") { openBattery() },
             )
             HudBarRow(
                 label = "STORAGE",
                 value = "$storage%",
                 fraction = storeFraction,
                 accent = palette.accentAmber,
+                modifier = Modifier.navClickable(onClickLabel = "Storage settings") { openStorage() },
             )
+            HudExtraRow(memory = memory, network = network, uptime = uptime)
         }
     } else {
-        Row(
-            modifier = root.padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = root.padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HudArc(
-                label = "BATTERY",
-                value = batText,
-                fraction = batFraction,
-                accent = accent,
-                modifier = Modifier.weight(1f),
-            )
-            HudArc(
-                label = "STORAGE",
-                value = "$storage%",
-                fraction = storeFraction,
-                accent = palette.accentAmber,
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HudArc(
+                    label = "BATTERY",
+                    value = batText,
+                    fraction = batFraction,
+                    accent = accent,
+                    onClick = { openBattery() },
+                    modifier = Modifier.weight(1f),
+                )
+                HudArc(
+                    label = "STORAGE",
+                    value = "$storage%",
+                    fraction = storeFraction,
+                    accent = palette.accentAmber,
+                    onClick = { openStorage() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            HudExtraRow(memory = memory, network = network, uptime = uptime)
         }
     }
 }
@@ -878,9 +1030,10 @@ private fun HudBarRow(
     value: String,
     fraction: Float,
     accent: Color,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
-    Column {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = label,
@@ -911,10 +1064,16 @@ private fun HudArc(
     value: String,
     fraction: Float,
     accent: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
-    Box(modifier = modifier.height(86.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .height(80.dp)
+            .navClickable(onClickLabel = "$label settings") { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val diameter = min(size.width, size.height)
             val stroke = (diameter * 0.13f).coerceAtLeast(3.dp.toPx())
@@ -956,6 +1115,84 @@ private fun HudArc(
                 letterSpacing = 0.7.sp,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun HudExtraRow(memory: Int, network: String, uptime: String) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "MEM $memory%",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.sp,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+        )
+        Text(
+            text = network,
+            color = palette.accentAmber,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.sp,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+        )
+        Text(
+            text = "UP $uptime",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.sp,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun readMemoryPercent(context: Context): Int = runCatching {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 0
+    val info = ActivityManager.MemoryInfo()
+    manager.getMemoryInfo(info)
+    if (info.totalMem <= 0L) return 0
+    (((info.totalMem - info.availMem) * 100L) / info.totalMem).toInt().coerceIn(0, 100)
+}.getOrDefault(0)
+
+private fun readNetworkLabel(context: Context): String = runCatching {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return "OFF"
+    val network = manager.activeNetwork ?: return "OFF"
+    val caps = manager.getNetworkCapabilities(network) ?: return "OFF"
+    when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "LAN"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "MOBILE"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "NET"
+        else -> "OFF"
+    }
+}.getOrDefault("OFF")
+
+private fun readUptimeLabel(): String {
+    val totalMinutes = SystemClock.elapsedRealtime() / 60_000L
+    val days = totalMinutes / 1440L
+    val hours = (totalMinutes % 1440L) / 60L
+    val minutes = totalMinutes % 60L
+    return if (days > 0L) "${days}D ${hours}H" else String.format(Locale.US, "%d:%02d", hours, minutes)
+}
+
+private fun openCyberSettings(context: Context, action: String) {
+    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }.onFailure {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

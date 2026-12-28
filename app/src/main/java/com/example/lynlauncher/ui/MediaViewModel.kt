@@ -24,6 +24,8 @@ data class MediaSessionUi(
     val artist: String,
     val isPlaying: Boolean,
     val artwork: ImageBitmap?,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 @Immutable
@@ -123,6 +125,13 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Seeks the selected session to [fraction] of its track. Does nothing when there is no length. */
+    fun seekToFraction(fraction: Float) {
+        val selected = _uiState.value.selected ?: return
+        if (selected.durationMs <= 0L) return
+        repository.seekTo(selected.key, (selected.durationMs * fraction.coerceIn(0f, 1f)).toLong())
+    }
+
     /** Sends a media key to the system. Works when the picked app is alive but has no session. */
     private fun sendKey(keyCode: Int) {
         if (_uiState.value.musicAppPackage == null && !_uiState.value.hasAccess) return
@@ -166,6 +175,8 @@ class MediaViewModel(app: Application) : AndroidViewModel(app) {
                 artist = session.artist,
                 isPlaying = session.isPlaying,
                 artwork = art,
+                positionMs = session.positionMs,
+                durationMs = session.durationMs,
             )
         }
 

@@ -20,6 +20,8 @@ data class RawSession(
     val artist: String,
     val isPlaying: Boolean,
     val artwork: Bitmap?,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 /**
@@ -167,6 +169,9 @@ class MediaSessionRepository(private val context: Context) {
             .ifBlank { metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
             .ifBlank { controller.packageName }
         val artwork = readArtwork(metadata, controller.packageName, "${controller.packageName}|$title|$artist")
+        val durationMs = (metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
+        val rawPosition = (state?.position ?: 0L).coerceAtLeast(0L)
+        val positionMs = if (durationMs > 0L) rawPosition.coerceAtMost(durationMs) else rawPosition
 
         RawSession(
             key = key,
@@ -175,6 +180,8 @@ class MediaSessionRepository(private val context: Context) {
             artist = artist,
             isPlaying = state?.state == PlaybackState.STATE_PLAYING,
             artwork = artwork,
+            positionMs = positionMs,
+            durationMs = durationMs,
         )
     }
 
@@ -249,6 +256,12 @@ class MediaSessionRepository(private val context: Context) {
 
     fun skipPrevious(key: String?) {
         runCatching { target(key)?.transportControls?.skipToPrevious() }
+    }
+
+    /** Moves the active or given session to [positionMs]. Safe when the app refuses the seek. */
+    fun seekTo(key: String?, positionMs: Long) {
+        val safe = positionMs.coerceAtLeast(0L)
+        runCatching { target(key)?.transportControls?.seekTo(safe) }
     }
 
     /** Sends play to the active session of [packageName]. Returns false when that app has no session. */

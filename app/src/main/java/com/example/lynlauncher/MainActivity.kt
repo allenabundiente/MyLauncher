@@ -296,6 +296,8 @@ private fun LynTerminal(
             isPlaying = selected.isPlaying,
             hasSession = true,
             artwork = selected.artwork,
+            positionMs = selected.positionMs,
+            durationMs = selected.durationMs,
         )
     } else {
         NowPlayingState()
@@ -338,6 +340,7 @@ private fun LynTerminal(
                     feedback.mediaButton()
                     mediaViewModel.next()
                 },
+                onSeek = mediaViewModel::seekToFraction,
                 onSelectSession = mediaViewModel::select,
                 onSelectMusicApp = mediaViewModel::selectMusicApp,
                 onPickArt = openArtPicker,

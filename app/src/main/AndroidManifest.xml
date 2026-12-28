@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Control panel: read Wi-Fi state (normal permission). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Cyber HUD: read the active network type (normal permission). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Control panel: Do Not Disturb direct toggle, granted by the user in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Optional desktop dock over other apps. LYN asks with an explanation first. -->

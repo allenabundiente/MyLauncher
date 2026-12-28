@@ -223,6 +223,8 @@ data class DesktopWidget(
     val alarm: String? = null,
     /** Alarm on state for a Cyber Glass ALARM widget. */
     val alarmOn: Boolean = false,
+    /** Locked widgets stay in place in desktop widget edit mode. */
+    val locked: Boolean = false,
     val borderEnabled: Boolean = true,
     val borderOpacity: Float = 1f,
     val cornerRadiusDp: Float? = null,
@@ -358,6 +360,7 @@ object DesktopWidgets {
                     },
                     alarm = alarm,
                     alarmOn = alarmOn,
+                    locked = item.locked,
                     borderEnabled = item.borderEnabled,
                     borderOpacity = item.borderOpacity.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
                     cornerRadiusDp = item.cornerRadiusDp?.takeIf { it.isFinite() }?.coerceIn(0f, 40f),
@@ -437,6 +440,23 @@ object DesktopWidgets {
         return base + widget
     }
 
+    /** Copies the widget with [id] a little lower and to the right. Returns null when full or missing. */
+    fun duplicate(current: List<DesktopWidget>, id: String): List<DesktopWidget>? {
+        val base = clean(current)
+        if (base.size >= MAX_WIDGETS) return null
+        val source = base.firstOrNull { it.id == id } ?: return null
+        val used = base.map { it.id }.toHashSet()
+        var n = 1
+        var newId = "${source.type}_$n"
+        while (newId in used) {
+            n += 1
+            newId = "${source.type}_$n"
+        }
+        val x = (source.x + 0.04f).coerceIn(0f, (1f - source.w).coerceAtLeast(0f))
+        val y = (source.y + 0.04f).coerceIn(0f, (1f - source.h).coerceAtLeast(0f))
+        return clean(base + source.copy(id = newId, x = x, y = y, locked = false))
+    }
+
     private fun findSpot(widgets: List<DesktopWidget>, w: Float, h: Float): Pair<Float, Float>? {
         for (row in 0..20) {
             for (col in 0..24) {
@@ -471,6 +491,7 @@ object DesktopWidgets {
             if (win.controls != null) obj.put("controls", win.controls)
             if (win.alarm != null) obj.put("alarm", win.alarm)
             if (win.alarmOn) obj.put("alarmOn", true)
+            if (win.locked) obj.put("locked", true)
             obj.put("borderEnabled", win.borderEnabled)
             obj.put("borderOpacity", win.borderOpacity.toDouble())
             if (win.cornerRadiusDp != null) obj.put("cornerRadiusDp", win.cornerRadiusDp.toDouble())
@@ -504,6 +525,7 @@ object DesktopWidgets {
                     controls = obj.optString("controls", "").ifBlank { null },
                     alarm = obj.optString("alarm", "").ifBlank { null },
                     alarmOn = obj.optBoolean("alarmOn", false),
+                    locked = obj.optBoolean("locked", false),
                     borderEnabled = obj.optBoolean("borderEnabled", true),
                     borderOpacity = obj.optDouble("borderOpacity", 1.0).toFloat(),
                     cornerRadiusDp = radius.takeIf { it.isFinite() },

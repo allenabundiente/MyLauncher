@@ -174,6 +174,7 @@ internal fun DesktopScreen(
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Float) -> Unit = {},
     searchTick: Int = 0,
     finderTick: Int = 0,
     appsTick: Int = 0,
@@ -906,15 +907,21 @@ internal fun DesktopScreen(
             true
         }
     }
+    // Desktop add-on: moving and resizing snaps to a small grid and to the left, right, top and bottom edges.
+    val snapDesk = state.cyberGlass.desktopOn
     val moveWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nx, ny ->
+        val x = if (snapDesk) snapCyberAxis(nx, widget.w) else nx
+        val y = if (snapDesk) snapCyberAxis(ny, widget.h) else ny
         launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) it.copy(x = nx, y = ny) else it },
+            desktop.widgets.map { if (it.id == widget.id) it.copy(x = x, y = y) else it },
         )
         feedback?.dockTap()
     }
     val resizeWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nw, nh ->
+        val w = if (snapDesk) snapCyberSize(nw, DesktopWidgets.MIN_W, 1f - widget.x) else nw
+        val h = if (snapDesk) snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y) else nh
         launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) it.copy(w = nw, h = nh) else it },
+            desktop.widgets.map { if (it.id == widget.id) it.copy(w = w, h = h) else it },
         )
         feedback?.dockTap()
     }
@@ -1032,6 +1039,7 @@ internal fun DesktopScreen(
                     onPrev = onPrev,
                     onTogglePlay = onTogglePlay,
                     onNext = onNext,
+                    onSeek = onSeek,
                     modifier = Modifier
                         .matchParentSize()
                         .zIndex(if (widgetEdit) 2f else 0f),
@@ -1925,6 +1933,17 @@ internal fun DesktopScreen(
                     { widgetCyberStyle = id }
                 } else {
                     null
+                },
+                locked = widget.locked,
+                onLock = {
+                    changeWidget(id) { it.copy(locked = !it.locked) }
+                },
+                onDuplicate = {
+                    val next = DesktopWidgets.duplicate(desktop.widgets, id)
+                    if (next != null) {
+                        launcherViewModel.saveDesktopWidgets(next)
+                        feedback?.dockTap()
+                    }
                 },
                 onMoveResize = {
                     widgetEdit = true
@@ -5927,6 +5946,17 @@ private fun MediaControlChip(
 private const val SNAP_EDGE = 0.018f
 
 private enum class SnapHint { LEFT, RIGHT, TOP }
+
+// Snap helpers for Cyber Glass desktop widgets: 0.02 grid steps and the left, middle and right edges.
+private fun snapCyberAxis(value: Float, size: Float): Float {
+    val max = (1f - size).coerceAtLeast(0f)
+    val edges = listOf(0f, 0.5f - size / 2f, 1f - size).filter { it in 0f..max }
+    edges.firstOrNull { abs(value - it) <= 0.02f }?.let { return it }
+    return (((value / 0.02f).roundToInt() * 0.02f).coerceIn(0f, max))
+}
+
+private fun snapCyberSize(value: Float, min: Float, max: Float): Float =
+    ((value / 0.02f).roundToInt() * 0.02f).coerceIn(min.coerceAtMost(max), max.coerceAtLeast(min))
 
 private fun panelTab(panel: String): LynTab? = when (DesktopPanels.clean(panel)) {
     DesktopPanels.SETTINGS -> LynTab.CONFIG

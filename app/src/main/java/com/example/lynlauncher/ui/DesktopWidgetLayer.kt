@@ -98,6 +98,7 @@ internal fun DesktopWidgetLayer(
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -124,6 +125,7 @@ internal fun DesktopWidgetLayer(
                     onPrev = onPrev,
                     onTogglePlay = onTogglePlay,
                     onNext = onNext,
+                    onSeek = onSeek,
                 )
             }
         }
@@ -149,6 +151,7 @@ private fun DesktopWidgetItem(
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Float) -> Unit = {},
 ) {
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
@@ -197,28 +200,34 @@ private fun DesktopWidgetItem(
                 if (editMode) {
                     Modifier
                         .border(2.dp, palette.accentCoral, shape)
-                        .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH) {
-                            detectDragGestures(
-                                onDrag = { change, delta ->
-                                    change.consume()
-                                    dragX += delta.x
-                                    dragY += delta.y
-                                },
-                                onDragCancel = {
-                                    dragX = 0f
-                                    dragY = 0f
-                                },
-                                onDragEnd = {
-                                    val maxX = (areaW - curW).coerceAtLeast(0f)
-                                    val maxY = (areaH - curH).coerceAtLeast(0f)
-                                    val nx = (widget.x * areaW + dragX).coerceIn(0f, maxX) / areaW
-                                    val ny = (widget.y * areaH + dragY).coerceIn(0f, maxY) / areaH
-                                    dragX = 0f
-                                    dragY = 0f
-                                    onMove(nx, ny)
-                                },
-                            )
-                        }
+                        .then(
+                            if (widget.locked) {
+                                Modifier
+                            } else {
+                                Modifier.pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH) {
+                                    detectDragGestures(
+                                        onDrag = { change, delta ->
+                                            change.consume()
+                                            dragX += delta.x
+                                            dragY += delta.y
+                                        },
+                                        onDragCancel = {
+                                            dragX = 0f
+                                            dragY = 0f
+                                        },
+                                        onDragEnd = {
+                                            val maxX = (areaW - curW).coerceAtLeast(0f)
+                                            val maxY = (areaH - curH).coerceAtLeast(0f)
+                                            val nx = (widget.x * areaW + dragX).coerceIn(0f, maxX) / areaW
+                                            val ny = (widget.y * areaH + dragY).coerceIn(0f, maxY) / areaH
+                                            dragX = 0f
+                                            dragY = 0f
+                                            onMove(nx, ny)
+                                        },
+                                    )
+                                }
+                            },
+                        )
                 } else {
                     Modifier
                 },
@@ -234,7 +243,7 @@ private fun DesktopWidgetItem(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = BentoCardTypes.label(widget.type),
+                    text = CyberWidgets.displayName(widget.type),
                     color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -246,7 +255,7 @@ private fun DesktopWidgetItem(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "DRAG TO MOVE · CORNER TO RESIZE",
+                    text = if (widget.locked) "LOCKED · UNLOCK IN OPTIONS" else "DRAG TO MOVE · CORNER TO RESIZE",
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -264,36 +273,38 @@ private fun DesktopWidgetItem(
                     .align(Alignment.TopStart)
                     .padding(6.dp),
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(30.dp)
-                    .navFocus(RoundedCornerShape(10.dp))
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.surfaceSecondary.copy(alpha = 0.55f))
-                    .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, maxGrowW, maxGrowH) {
-                        detectDragGestures(
-                            onDrag = { change, delta ->
-                                change.consume()
-                                growW = (growW + delta.x).coerceIn(-(baseW - minW), maxGrowW)
-                                growH = (growH + delta.y).coerceIn(-(baseH - minH), maxGrowH)
-                            },
-                            onDragCancel = {
-                                growW = 0f
-                                growH = 0f
-                            },
-                            onDragEnd = {
-                                val nw = ((baseW + growW) / areaW).coerceIn(DesktopWidgets.MIN_W, 0.9f)
-                                val nh = ((baseH + growH) / areaH).coerceIn(DesktopWidgets.MIN_H, 0.9f)
-                                growW = 0f
-                                growH = 0f
-                                onResize(nw, nh)
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                ResizeGlyph(tint = palette.textOnDark, iconSize = 14.dp)
+            if (!widget.locked) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(30.dp)
+                        .navFocus(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.surfaceSecondary.copy(alpha = 0.55f))
+                        .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, maxGrowW, maxGrowH) {
+                            detectDragGestures(
+                                onDrag = { change, delta ->
+                                    change.consume()
+                                    growW = (growW + delta.x).coerceIn(-(baseW - minW), maxGrowW)
+                                    growH = (growH + delta.y).coerceIn(-(baseH - minH), maxGrowH)
+                                },
+                                onDragCancel = {
+                                    growW = 0f
+                                    growH = 0f
+                                },
+                                onDragEnd = {
+                                    val nw = ((baseW + growW) / areaW).coerceIn(DesktopWidgets.MIN_W, 0.9f)
+                                    val nh = ((baseH + growH) / areaH).coerceIn(DesktopWidgets.MIN_H, 0.9f)
+                                    growW = 0f
+                                    growH = 0f
+                                    onResize(nw, nh)
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ResizeGlyph(tint = palette.textOnDark, iconSize = 14.dp)
+                }
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -383,7 +394,13 @@ private fun DesktopWidgetItem(
                             onPrev = onPrev,
                             onTogglePlay = onTogglePlay,
                             onNext = onNext,
+                            onSeek = onSeek,
                             onAlarm = { time, on -> onUpdate(widget.copy(alarm = time, alarmOn = on)) },
+                            onToggleNoteItem = { index ->
+                                CyberWidgets.toggleNoteItem(widget.note, index)?.let { updated ->
+                                    onUpdate(widget.copy(note = updated))
+                                }
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -528,6 +545,9 @@ internal fun DesktopWidgetOptionsDialog(
     onControls: (() -> Unit)?,
     onPick: (() -> Unit)? = null,
     onCyberStyle: (() -> Unit)? = null,
+    locked: Boolean = false,
+    onLock: () -> Unit = {},
+    onDuplicate: () -> Unit = {},
     onMoveResize: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -547,7 +567,7 @@ internal fun DesktopWidgetOptionsDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "DESKTOP WIDGET · ${BentoCardTypes.label(widget.type)}",
+                    text = "DESKTOP WIDGET · ${CyberWidgets.displayName(widget.type)}",
                     color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -622,6 +642,22 @@ internal fun DesktopWidgetOptionsDialog(
                     onDismiss()
                     onControls()
                 }
+            }
+            WidgetOptionRow(
+                title = "DUPLICATE",
+                subtitle = "Make a copy of this widget",
+                accent = palette.accentCoral,
+            ) {
+                onDismiss()
+                onDuplicate()
+            }
+            WidgetOptionRow(
+                title = if (locked) "UNLOCK WIDGET" else "LOCK WIDGET",
+                subtitle = if (locked) "Allow move and resize again" else "Stop move and resize in edit mode",
+                accent = palette.accentAmber,
+            ) {
+                onDismiss()
+                onLock()
             }
             WidgetOptionRow(
                 title = "MOVE & RESIZE",

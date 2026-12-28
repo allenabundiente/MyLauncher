@@ -102,6 +102,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.BrowserChoice
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.cyberglass.CyberGlassConfigSection
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
@@ -340,6 +341,19 @@ fun ConfigTabScreen(
                 activeId = activeSectionId,
             ) {
             EffectsSection(state = state, viewModel = viewModel)            }
+
+            ConfigSection(
+                id = "cyber_glass",
+                title = "CYBER GLASS",
+                subtitle = "Optional add-on: cyberpunk accents over liquid glass for the launcher and the Dex desktop.",
+                activeId = activeSectionId,
+            ) {
+                CyberGlassConfigSection(
+                    settings = state.cyberGlass,
+                    widgets = state.desktop.widgets,
+                    onUpdate = { viewModel.setCyberGlass(it) },
+                )
+            }
 
             ConfigSection(
                 id = "page_transitions",
@@ -4639,6 +4653,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
     "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps app shortcut folder pick change switch replace home recents native accessibility navigation swipe up",
+    "cyber_glass" to "CYBER GLASS addon add-on cyberpunk neon lime accent blur opacity corner notched angled round hazard stripe frame liquid glass hud widgets alarm radial menu performance",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
@@ -4683,6 +4698,7 @@ private val ConfigSidebarLabels = mapOf(
     "effects" to "Effects",
     "page_transitions" to "Page transitions",
     "system" to "System links",
+    "cyber_glass" to "Cyber Glass",
     "desktop" to "Desktop mode",
     "palette" to "Palette & theme",
     "glass_layout" to "Shape & glass",

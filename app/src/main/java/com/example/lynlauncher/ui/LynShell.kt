@@ -80,6 +80,9 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.FolderSpec
@@ -872,7 +875,13 @@ fun LynShell(
                     .padding(horizontal = if (isTablet) 16.dp else 10.dp, vertical = 8.dp),
             ) {
                 if (desktopOn) {
-                    LynPaletteScope(dexPalette, dexStyle) {
+                    // Cyber Glass desktop add-on: one accent palette and the cyber frame in desktop mode.
+                    val cyber = LocalCyberGlass.current
+                    val dexShown = remember(dexPalette, cyber.desktopOn, cyber.accent) {
+                        if (cyber.desktopOn) cyberPalette(dexPalette, cyber.accent, desktop = true) else dexPalette
+                    }
+                    CompositionLocalProvider(LocalCyberDesktopScope provides cyber.desktopOn) {
+                    LynPaletteScope(dexShown, dexStyle) {
                     DesktopScreen(
                         state = launcherState,
                         apps = displayApps,
@@ -944,6 +953,7 @@ fun LynShell(
                         firstFocusRequester = desktopFocus,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    }
                     }
                 } else {
                 Row(

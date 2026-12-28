@@ -50,6 +50,9 @@ import com.example.lynlauncher.theme.LocalLynThemeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
+import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberOverlay
 import dev.chrisbanes.haze.hazeChild
 import kotlin.math.roundToInt
 
@@ -174,10 +177,19 @@ fun Modifier.glass(
             spotColor = Color.Black.copy(alpha = if (neo) 0.40f else 0.52f),
         )
     }
-    val scale = opacityScale.coerceIn(0f, 1f)
+    // Cyber Glass add-on: off by default. The theme add-on styles the whole launcher; the
+    // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
+    val cyber = LocalCyberGlass.current
+    val cyberDesktop = LocalCyberDesktopScope.current
+    val cyberOn = cyber.themeOn || (cyberDesktop && cyber.desktopOn)
+    val cyberStyle = if (cyberOn) cyber.surfaceFor() else null
+    val perf = effects.performance || cyberStyle?.performance == true
+    val cyberBlur = cyberStyle?.blur ?: 1f
+    val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)
+    val effBlur = blurScale.coerceIn(0f, 1f) * cyberBlur
     val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val sliceActive = style == ThemeStyles.GLASS && api33 && backdrop != null && depth == 0 &&
-        !effects.performance && blur && blurScale.coerceIn(0f, 1f) > 0.001f && scale > 0f
+        !perf && blur && effBlur > 0.001f && scale > 0f
     val density = LocalDensity.current
     val config = LocalConfiguration.current
     val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
@@ -201,20 +213,20 @@ fun Modifier.glass(
                     fill = fill,
                     wallpaperTint = wallpaperTint,
                     geometry = geometry,
-                    opacityScale = opacityScale,
+                    opacityScale = scale,
                     rootWidth = rootWidth,
                     rootHeight = rootHeight,
                 )
-            } else if (effects.liveBlur && blur && blurScale.coerceIn(0f, 1f) > 0.001f && hazeState != null && depth == 0) {
-                result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, opacityScale, blurScale))
+            } else if (effects.liveBlur && blur && effBlur > 0.001f && hazeState != null && depth == 0) {
+                result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, scale, effBlur))
             } else {
-                val body = if (effects.performance) {
-                    solidGlassFill(fill, geometry.glassOpacity, opacityScale)
+                val body = if (perf) {
+                    solidGlassFill(fill, geometry.glassOpacity, scale)
                 } else {
-                    glassFill(fill, geometry.glassOpacity, opacityScale)
+                    glassFill(fill, geometry.glassOpacity, scale)
                 }
                 result = result.background(body)
-                if (!effects.performance) result = result.glassNoise()
+                if (!perf) result = result.glassNoise()
             }
             result = result.glassOptics(shape, refraction = effects.refraction)
         }
@@ -236,6 +248,14 @@ fun Modifier.glass(
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
         )
         result = result.border(borderWidth, edge, shape)
+    }
+    // Cyber Glass frame: accent edge, notched or angled corners, brackets and hazard stripes.
+    if (cyberStyle != null) {
+        result = result.cyberOverlay(
+            style = cyberStyle,
+            borderEnabled = showBorder,
+            softGlow = !perf && effects.softShadows,
+        )
     }
     return result
 }

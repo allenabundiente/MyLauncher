@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.ArtStorage
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.cyberglass.CyberGlassSettings
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.desktop.DesktopDockService
 import com.example.lynlauncher.feedback.FeedbackEngine
@@ -196,6 +197,8 @@ data class LauncherUiState(
     val wallpaperPath: String? = null,
     val wallpaperVersion: Int = 0,
     val gameIntro: LynGameIntro = LynGameIntro(),
+    /** Optional Cyber Glass add-on settings. Both toggles are off by default. */
+    val cyberGlass: CyberGlassSettings = CyberGlassSettings(),
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
     val message: String? = null,
@@ -280,6 +283,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
         val design = readDesign(loaded, customThemes)
         val gameIntro = readGameIntro()
+        val cyberGlass = CyberGlassSettings.decode(prefs.getString(KEY_CYBER_GLASS, null))
         val desktopKeys = readDesktopKeys()
         val desktop = DesktopUiState(
             enabled = prefs.getBoolean(KEY_DESKTOP_ON, false),
@@ -349,6 +353,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             artPath = artPath,
             wallpaperPath = wallpaperPath,
             gameIntro = gameIntro,
+            cyberGlass = cyberGlass,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
         )
@@ -1293,6 +1298,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---- Cyber Glass add-on ----
+
+    /** Saves the Cyber Glass add-on settings, cleaned and clamped. Both toggles are off by default. */
+    fun setCyberGlass(settings: CyberGlassSettings) {
+        val clean = CyberGlassSettings.clean(settings)
+        prefs.edit().apply {
+            if (clean == CyberGlassSettings.DEFAULT) {
+                remove(KEY_CYBER_GLASS)
+            } else {
+                putString(KEY_CYBER_GLASS, CyberGlassSettings.encode(clean))
+            }
+        }.apply()
+        _uiState.update { it.copy(cyberGlass = clean) }
+    }
+
     /** Sets the Dex theme id, or FOLLOW to follow the active launcher theme. Bad ids fall back to FOLLOW. */
     fun setDesktopTheme(id: String) {
         val clean = DesktopTheme.clean(id, _uiState.value.customThemes)
@@ -1847,6 +1867,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_PILE_STYLE)
                 .remove(KEY_DESKTOP_PILE_ANIMATION)
                 .remove(KEY_DESKTOP_THEME)
+                .remove(KEY_CYBER_GLASS)
                 .apply()
             DesktopDockService.stop(appContext)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
@@ -1870,6 +1891,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     appOverrides = emptyMap(),
                     theme = it.theme.copy(customThemes = emptyList()),
                     gameIntro = LynGameIntro(),
+                    cyberGlass = CyberGlassSettings(),
                     dock = it.dock.copy(order = emptyList(), hidden = emptySet(), iconDp = DockSettings.DEFAULT_ICON_DP),
                     desktop = DesktopUiState(),
                 )
@@ -3030,6 +3052,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_PILE_STYLE = "desktop_pile_style"
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
         const val KEY_DESKTOP_THEME = "desktop_theme"
+        const val KEY_CYBER_GLASS = "cyber_glass"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

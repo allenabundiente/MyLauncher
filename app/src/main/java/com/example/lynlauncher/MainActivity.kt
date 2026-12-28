@@ -23,6 +23,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.data.WebPinRequest
 import com.example.lynlauncher.feedback.LocalLynFeedback
@@ -221,6 +223,13 @@ private fun LynTerminal(
         ThemeProfiles.styleFor(launcherState.design.preset, launcherState.customThemes)
     }
 
+    // Cyber Glass add-on: with the theme toggle on, the palette uses one accent color (default lime).
+    // With the toggle off the palette and every screen stay as before.
+    val cyberSettings = launcherState.cyberGlass
+    val shownPalette = remember(palette, cyberSettings.themeOn, cyberSettings.accent) {
+        if (cyberSettings.themeOn) cyberPalette(palette, cyberSettings.accent) else palette
+    }
+
     // System pickers. Images are copied inside the launcher, so no storage permission is needed.
     val pickArt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launcherViewModel.onArtPicked(uri)
@@ -300,7 +309,7 @@ private fun LynTerminal(
     }
 
     LynTheme(
-        palette = palette,
+        palette = shownPalette,
         geometry = launcherState.geometry,
         cardOverrides = launcherState.cardOverrides,
         design = launcherState.design,
@@ -308,7 +317,10 @@ private fun LynTerminal(
         gyroTilt = gyroTilt,
         style = themeStyle,
     ) {
-        CompositionLocalProvider(LocalLynFeedback provides feedback) {
+        CompositionLocalProvider(
+            LocalLynFeedback provides feedback,
+            LocalCyberGlass provides cyberSettings,
+        ) {
             LynShell(
                 viewModel = viewModel,
                 launcherViewModel = launcherViewModel,

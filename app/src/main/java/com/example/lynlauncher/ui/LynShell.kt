@@ -132,6 +132,8 @@ fun LynShell(
     commandId: Int = 0,
     searchShortcutTick: Int = 0,
     finderShortcutTick: Int = 0,
+    appsShortcutTick: Int = 0,
+    panelShortcutTick: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -892,6 +894,8 @@ fun LynShell(
                         onNext = onNext,
                         searchTick = desktopSearchTick,
                         finderTick = desktopFinderTick,
+                        appsTick = appsShortcutTick,
+                        panelTick = panelShortcutTick,
                         panelContent = { tab ->
                             TabBody(
                                 tab = tab,

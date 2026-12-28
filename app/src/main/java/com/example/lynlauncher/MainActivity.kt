@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
     private val pinNote = mutableStateOf<String?>(null)
     private val desktopSearchShortcut = mutableIntStateOf(0)
     private val desktopFinderShortcut = mutableIntStateOf(0)
+    private val desktopAppsShortcut = mutableIntStateOf(0)
+    private val desktopPanelShortcut = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +76,8 @@ class MainActivity : ComponentActivity() {
                 commandIds.intValue,
                 desktopSearchShortcut.intValue,
                 desktopFinderShortcut.intValue,
+                desktopAppsShortcut.intValue,
+                desktopPanelShortcut.intValue,
                 pinRequest.value,
                 pinBusy.value,
                 pinNote.value,
@@ -105,9 +109,16 @@ class MainActivity : ComponentActivity() {
         if (desktop.enabled && event.isCtrlPressed && !event.isAltPressed) {
             val search = event.keyCode == KeyEvent.KEYCODE_SPACE
             val finder = desktop.finder && event.keyCode == desktop.finderKey
-            if (search || finder) {
+            val appsKey = event.keyCode == desktop.appsKey
+            val panelKey = event.keyCode == desktop.panelKey
+            if (search || finder || appsKey || panelKey) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (search) desktopSearchShortcut.intValue += 1 else desktopFinderShortcut.intValue += 1
+                    when {
+                        search -> desktopSearchShortcut.intValue += 1
+                        finder -> desktopFinderShortcut.intValue += 1
+                        appsKey -> desktopAppsShortcut.intValue += 1
+                        else -> desktopPanelShortcut.intValue += 1
+                    }
                 }
                 return true
             }
@@ -171,6 +182,8 @@ private fun LynTerminal(
     commandId: Int,
     desktopSearchShortcut: Int,
     desktopFinderShortcut: Int,
+    desktopAppsShortcut: Int,
+    desktopPanelShortcut: Int,
     pinRequest: WebPinRequest?,
     pinBusy: Boolean,
     pinNote: String?,
@@ -327,6 +340,8 @@ private fun LynTerminal(
                 commandId = commandId,
                 searchShortcutTick = desktopSearchShortcut,
                 finderShortcutTick = desktopFinderShortcut,
+                appsShortcutTick = desktopAppsShortcut,
+                panelShortcutTick = desktopPanelShortcut,
             )
             if (pinRequest != null) {
                 PinShortcutDialog(

@@ -208,7 +208,12 @@ object DesktopSettings {
     const val KIND_FOLDER = "folder"
     const val MAX_DOCK = 8
     /** Recent apps shown straight in the dock. Older recents sit in the pile. */
-    const val MAX_DOCK_RECENTS = 3
+    const val MIN_DOCK_RECENT_ICONS = 1
+    const val MAX_DOCK_RECENT_ICONS = 5
+    const val DEFAULT_DOCK_RECENT_ICONS = 3
+
+    /** Clamps the count of recent apps shown straight in the dock. */
+    fun cleanRecentCount(value: Int): Int = value.coerceIn(MIN_DOCK_RECENT_ICONS, MAX_DOCK_RECENT_ICONS)
     /** Extra apps inside one dock folder, not counting the anchor app. */
     const val MAX_DOCK_FOLDER_APPS = 7
     const val MAX_GRID_ITEMS = 48

@@ -156,6 +156,14 @@ data class DesktopUiState(
     val finder: Boolean = false,
     /** Key code combined with Ctrl to open or close the finder card. Default F. */
     val finderKey: Int = KeyEvent.KEYCODE_F,
+    /** Key code combined with Ctrl to open or close the full APPS grid. Default E. */
+    val appsKey: Int = KeyEvent.KEYCODE_E,
+    /** Key code combined with Ctrl to open or close the LYN dock panel. Default L. */
+    val panelKey: Int = KeyEvent.KEYCODE_L,
+    /** How many recent apps show straight in the dock. The rest sit in the pile. */
+    val recentCount: Int = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
+    /** Show recent apps and the pile in the dock. */
+    val showRecents: Boolean = true,
     /** Style for the dock recent-app pile pop-out: FAN, COLUMN or ROW. */
     val pileStyle: String = RecentPileStyles.FAN,
     /** Pile pop-out animation. Off: the pile opens and closes at once. */
@@ -266,6 +274,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
         val design = readDesign(loaded, customThemes)
         val gameIntro = readGameIntro()
+        val desktopKeys = readDesktopKeys()
         val desktop = DesktopUiState(
             enabled = prefs.getBoolean(KEY_DESKTOP_ON, false),
             dockPins = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_DOCK, null), DesktopSettings.MAX_DOCK),
@@ -278,7 +287,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             overlayDock = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false),
             usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
             finder = prefs.getBoolean(KEY_DESKTOP_FINDER, false),
-            finderKey = readDesktopFinderKey(),
+            finderKey = desktopKeys.first,
+            appsKey = desktopKeys.second,
+            panelKey = desktopKeys.third,
+            recentCount = DesktopSettings.cleanRecentCount(
+                prefs.getInt(KEY_DESKTOP_RECENT_COUNT, DesktopSettings.DEFAULT_DOCK_RECENT_ICONS),
+            ),
+            showRecents = prefs.getBoolean(KEY_DESKTOP_SHOW_RECENTS, true),
             pileStyle = RecentPileStyles.clean(prefs.getString(KEY_DESKTOP_PILE_STYLE, null)),
             pileAnimation = prefs.getBoolean(KEY_DESKTOP_PILE_ANIMATION, true),
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
@@ -1286,21 +1301,82 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Sets how many recent apps show straight in the dock, clamped from 1 to 5. */
+    fun setDesktopRecentCount(count: Int) {
+        val clean = DesktopSettings.cleanRecentCount(count)
+        prefs.edit().putInt(KEY_DESKTOP_RECENT_COUNT, clean).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(recentCount = clean),
+                message = "DOCK RECENT ICONS: $clean",
+            )
+        }
+    }
+
+    /** Shows or hides the recent apps and the pile in the dock. Apps are still recorded. */
+    fun setDesktopShowRecents(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_SHOW_RECENTS, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(showRecents = on),
+                message = if (on) "DOCK RECENTS: ON" else "DOCK RECENTS: OFF",
+            )
+        }
+    }
+
     /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
     fun setDesktopFinderKey(keyCode: Int): String {
-        if (!isDesktopFinderKey(keyCode)) return "KEY NOT ALLOWED FOR THE APP FINDER"
+        val current = _uiState.value.desktop
+        if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE APP FINDER"
+        if (keyCode == current.appsKey || keyCode == current.panelKey) {
+            return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
+        }
         prefs.edit().putInt(KEY_DESKTOP_FINDER_KEY, keyCode).apply()
         _uiState.update { it.copy(desktop = it.desktop.copy(finderKey = keyCode)) }
         return "FINDER KEY: CTRL+${KeyNames.label(keyCode)}"
     }
 
-    private fun readDesktopFinderKey(): Int {
-        val code = prefs.getInt(KEY_DESKTOP_FINDER_KEY, KeyEvent.KEYCODE_F)
-        return if (isDesktopFinderKey(code)) code else KeyEvent.KEYCODE_F
+    /** Sets the Ctrl key for the full APPS grid. Bad and duplicate keys are refused. */
+    fun setDesktopAppsKey(keyCode: Int): String {
+        val current = _uiState.value.desktop
+        if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE APPS GRID"
+        if (keyCode == current.finderKey || keyCode == current.panelKey) {
+            return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
+        }
+        prefs.edit().putInt(KEY_DESKTOP_APPS_KEY, keyCode).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(appsKey = keyCode)) }
+        return "APPS KEY: CTRL+${KeyNames.label(keyCode)}"
+    }
+
+    /** Sets the Ctrl key for the LYN dock panel. Bad and duplicate keys are refused. */
+    fun setDesktopPanelKey(keyCode: Int): String {
+        val current = _uiState.value.desktop
+        if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE LYN PANEL"
+        if (keyCode == current.finderKey || keyCode == current.appsKey) {
+            return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
+        }
+        prefs.edit().putInt(KEY_DESKTOP_PANEL_KEY, keyCode).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(panelKey = keyCode)) }
+        return "PANEL KEY: CTRL+${KeyNames.label(keyCode)}"
+    }
+
+    /** Reads the finder, APPS and panel keys, with defaults when saved values are bad or clash. */
+    private fun readDesktopKeys(): Triple<Int, Int, Int> {
+        val finder = prefs.getInt(KEY_DESKTOP_FINDER_KEY, KeyEvent.KEYCODE_F)
+            .let { if (isDesktopShortcutKey(it)) it else KeyEvent.KEYCODE_F }
+        var apps = prefs.getInt(KEY_DESKTOP_APPS_KEY, KeyEvent.KEYCODE_E)
+        if (!isDesktopShortcutKey(apps) || apps == finder) apps = KeyEvent.KEYCODE_E
+        if (apps == finder) apps = KeyEvent.KEYCODE_G
+        if (apps == finder) apps = KeyEvent.KEYCODE_J
+        var panel = prefs.getInt(KEY_DESKTOP_PANEL_KEY, KeyEvent.KEYCODE_L)
+        if (!isDesktopShortcutKey(panel) || panel == finder || panel == apps) panel = KeyEvent.KEYCODE_L
+        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_P
+        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_H
+        return Triple(finder, apps, panel)
     }
 
     /** A real key, not a system key, not Space (center search) and not a bare modifier. */
-    private fun isDesktopFinderKey(code: Int): Boolean {
+    private fun isDesktopShortcutKey(code: Int): Boolean {
         if (!ControlActions.isAssignable(code)) return false
         return when (code) {
             KeyEvent.KEYCODE_SPACE,
@@ -1417,6 +1493,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_WINDOWS)
             .remove(KEY_DESKTOP_PILE_STYLE)
             .remove(KEY_DESKTOP_PILE_ANIMATION)
+            .remove(KEY_DESKTOP_RECENT_COUNT)
+            .remove(KEY_DESKTOP_SHOW_RECENTS)
             .apply()
         _uiState.update {
             it.copy(
@@ -1428,6 +1506,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     windows = DesktopWindows.defaults(),
                     pileStyle = RecentPileStyles.FAN,
                     pileAnimation = true,
+                    recentCount = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
+                    showRecents = true,
                 ),
                 message = "DESKTOP LAYOUT RESET",
             )
@@ -1708,6 +1788,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_USAGE)
                 .remove(KEY_DESKTOP_FINDER)
                 .remove(KEY_DESKTOP_FINDER_KEY)
+                .remove(KEY_DESKTOP_APPS_KEY)
+                .remove(KEY_DESKTOP_PANEL_KEY)
+                .remove(KEY_DESKTOP_RECENT_COUNT)
+                .remove(KEY_DESKTOP_SHOW_RECENTS)
                 .remove(KEY_DESKTOP_PILE_STYLE)
                 .remove(KEY_DESKTOP_PILE_ANIMATION)
                 .remove(KEY_DESKTOP_THEME)
@@ -2885,6 +2969,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_USAGE = "desktop_usage_recents"
         const val KEY_DESKTOP_FINDER = "desktop_finder"
         const val KEY_DESKTOP_FINDER_KEY = "desktop_finder_key"
+        const val KEY_DESKTOP_APPS_KEY = "desktop_apps_key"
+        const val KEY_DESKTOP_PANEL_KEY = "desktop_panel_key"
+        const val KEY_DESKTOP_RECENT_COUNT = "desktop_recent_count"
+        const val KEY_DESKTOP_SHOW_RECENTS = "desktop_show_recents"
         const val KEY_DESKTOP_PILE_STYLE = "desktop_pile_style"
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
         const val KEY_DESKTOP_THEME = "desktop_theme"

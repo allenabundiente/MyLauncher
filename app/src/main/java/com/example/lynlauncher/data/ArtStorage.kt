@@ -55,6 +55,31 @@ object ArtStorage {
     }
 
     /**
+     * Saves image bytes that are already in memory, checking that they are a real image under
+     * [maxBytes]. Used by profile import to restore the custom wallpaper. Returns the saved path.
+     */
+    fun saveBytes(
+        context: Context,
+        bytes: ByteArray,
+        fileName: String,
+        maxBytes: Int = MAX_BYTES,
+    ): String? {
+        if (bytes.isEmpty() || bytes.size > maxBytes) return null
+        val target = File(context.filesDir, fileName)
+        val tmp = File(context.filesDir, "$fileName.tmp")
+        val ok = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+            tmp.outputStream().use { out -> out.write(bytes) }
+            if (target.exists()) target.delete()
+            tmp.renameTo(target)
+        }.getOrDefault(false)
+        if (!ok) runCatching { tmp.delete() }
+        return if (ok) target.absolutePath else null
+    }
+
+    /**
      * Copies a picked video into app storage. Rejects files that are not video,
      * files over 40 MB and videos longer than 4 seconds.
      */

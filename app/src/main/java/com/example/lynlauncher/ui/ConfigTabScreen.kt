@@ -2059,22 +2059,22 @@ fun ConfigTabScreen(
 
             ConfigSection(
                 id = "backup",
-                title = "BACKUP",
-                subtitle = "Export and import a backup file.",
+                title = "PROFILE",
+                subtitle = "Export and import the full LYN setup in one versioned file.",
                 activeId = activeSectionId,
             ) {
 
             ConfigRow(
-                title = "EXPORT BACKUP",
-                description = "Saves packs, folders, web apps, design, intro settings and sound settings to one JSON file. Art images, web app icons and the intro video stay on this phone.",
+                title = "EXPORT PROFILE",
+                description = "Saves a versioned LYN profile with packs, folders, desktop grid, dock, windows, widgets, HOME pages, themes, wallpaper image, key mappings, Cyber Glass settings, web apps and sound settings to one JSON file. Hero art, web app icons and the intro video stay on this phone.",
                 actionLabel = "EXPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onExportBackup,
             )
 
             ConfigRow(
-                title = "IMPORT BACKUP",
-                description = "Restores a Lyn backup file. Bad files are rejected before any change.",
+                title = "IMPORT PROFILE",
+                description = "Restores a LYN profile file. Bad files, web apps and wallpaper images are rejected before any change. Old backup files still load.",
                 actionLabel = "LOAD",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportBackup,
@@ -4685,7 +4685,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "media_wave" to "MEDIA WAVE sound background animation style color speed height album",
     "sound" to "SOUND // FEEDBACK tap volume haptics vibrate style preview thock clack digital",
     "packs" to "PACKS // SAFE MODE active pack files import reset defaults last message status",
-    "backup" to "BACKUP export import save load restore",
+    "backup" to "PROFILE BACKUP profile backup export import save load restore restore version versioned file desktop grid dock windows widgets HOME pages themes wallpapers key mappings full setup",
     "folders" to "FOLDERS home add edit apps",
     "web_apps" to "WEB APPS browser brave chrome youtube pwa site link url shortcut add remove edit rename open with icon image picture logo",
     "hidden" to "HIDDEN APPS unhide show",
@@ -4732,7 +4732,7 @@ private val ConfigSidebarLabels = mapOf(
     "media_wave" to "Media wave",
     "sound" to "Sound & feedback",
     "packs" to "Packs",
-    "backup" to "Backup",
+    "backup" to "Profile",
     "folders" to "Folders",
     "web_apps" to "Web apps",
     "hidden" to "Hidden apps",

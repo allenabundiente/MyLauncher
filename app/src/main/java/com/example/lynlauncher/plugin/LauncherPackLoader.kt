@@ -1,8 +1,10 @@
 package com.example.lynlauncher.plugin
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.util.Base64
 import com.example.lynlauncher.data.WebApps
 import org.json.JSONArray
 import org.json.JSONObject
@@ -249,11 +251,11 @@ class LauncherPackLoader(private val context: Context) {
 
     // ---- backup ----
 
-    /** Builds a backup JSON text: imported packs, user layout and the given settings object. */
+    /** Builds a versioned full profile JSON text: imported packs, user layout and settings. */
     fun exportBackup(settings: JSONObject): String {
         val root = JSONObject()
-        root.put("format", BACKUP_FORMAT)
-        root.put("version", BACKUP_VERSION)
+        root.put("format", PROFILE_FORMAT)
+        root.put("version", PROFILE_VERSION)
         root.put("createdAt", System.currentTimeMillis())
         val packs = JSONObject()
         PackFiles.ALL.sorted().forEach { name ->
@@ -268,16 +270,21 @@ class LauncherPackLoader(private val context: Context) {
         return root.toString(2)
     }
 
-    /** Validates a backup, then replaces imported packs and the user layout. Settings stay with the caller. */
+    /**
+     * Validates a profile (or an old version 1 backup), then replaces imported packs and the user
+     * layout. Settings stay with the caller, and the wallpaper image bytes are returned separately.
+     */
     fun importBackup(bytes: ByteArray): BackupResult {
-        if (bytes.size > MAX_BACKUP_BYTES) return BackupResult(false, "BACKUP IS OVER 512 KB")
+        if (bytes.size > MAX_PROFILE_BYTES) return BackupResult(false, "PROFILE IS OVER 24 MB")
         val root = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
-            ?: return BackupResult(false, "BACKUP IS NOT VALID JSON")
-        if (root.optString("format") != BACKUP_FORMAT) {
-            return BackupResult(false, "NOT A LYN BACKUP FILE")
-        }
+            ?: return BackupResult(false, "PROFILE IS NOT VALID JSON")
+        val format = root.optString("format")
         val version = root.optInt("version", -1)
-        if (version !in 1..BACKUP_VERSION) return BackupResult(false, "BACKUP VERSION NOT SUPPORTED")
+        val legacy = format == LEGACY_BACKUP_FORMAT && version == 1
+        if (!legacy) {
+            if (format != PROFILE_FORMAT) return BackupResult(false, "NOT A LYN PROFILE FILE")
+            if (version != PROFILE_VERSION) return BackupResult(false, "PROFILE VERSION NOT SUPPORTED")
+        }
 
         val files = LinkedHashMap<String, String>()
         val packsObj = root.optJSONObject("packs") ?: JSONObject()
@@ -309,12 +316,37 @@ class LauncherPackLoader(private val context: Context) {
         }
 
         val settings = root.optJSONObject("settings") ?: JSONObject()
-        // Web apps in a backup must pass the same checks before any file or setting changes.
+        // Web apps in a profile must pass the same checks before any file or setting changes.
         if (settings.has("webApps")) {
             val arr = settings.optJSONArray("webApps")
                 ?: return BackupResult(false, "WEB APPS IN BACKUP ARE NOT VALID")
             if (WebApps.parseBackup(arr.toString()) == null) {
                 return BackupResult(false, "WEB APPS IN BACKUP ARE NOT VALID")
+            }
+        }
+        // Version 2 profiles carry the custom wallpaper image. Check it before any change.
+        val wallpaperIncluded = !legacy && settings.has("wallpaperImage")
+        var wallpaperBytes: ByteArray? = null
+        if (wallpaperIncluded) {
+            val rawImage = settings.opt("wallpaperImage")
+            if (rawImage != null && rawImage != JSONObject.NULL && rawImage !is JSONObject) {
+                return BackupResult(false, "WALLPAPER IN PROFILE IS NOT VALID")
+            }
+            val image = rawImage as? JSONObject
+            if (image != null) {
+                val data = image.optString("data", "")
+                if (data.isBlank()) return BackupResult(false, "WALLPAPER IN PROFILE IS NOT VALID")
+                val decoded = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
+                    ?: return BackupResult(false, "WALLPAPER IN PROFILE IS NOT VALID")
+                if (decoded.isEmpty() || decoded.size > MAX_WALLPAPER_BYTES) {
+                    return BackupResult(false, "WALLPAPER IN PROFILE IS OVER 12 MB")
+                }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(decoded, 0, decoded.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    return BackupResult(false, "WALLPAPER IN PROFILE IS NOT AN IMAGE")
+                }
+                wallpaperBytes = decoded
             }
         }
         val applied = runCatching {
@@ -332,7 +364,13 @@ class LauncherPackLoader(private val context: Context) {
         if (userFoldersText != null && !writeAtomic(userLayoutFile, userFoldersText)) {
             return BackupResult(false, "BACKUP LAYOUT COULD NOT BE SAVED")
         }
-        return BackupResult(true, "BACKUP RESTORED", settings)
+        return BackupResult(
+            ok = true,
+            message = if (legacy) "BACKUP RESTORED" else "PROFILE RESTORED",
+            settings = settings,
+            wallpaperBytes = wallpaperBytes,
+            wallpaperIncluded = wallpaperIncluded,
+        )
     }
 
     // ---- reading ----
@@ -780,13 +818,16 @@ class LauncherPackLoader(private val context: Context) {
     }
 
     private companion object {
-        const val BACKUP_FORMAT = "lyn_backup"
-        const val BACKUP_VERSION = 1
+        const val PROFILE_FORMAT = "lyn_profile"
+        /** Old single-file backups still import and restore their packs, folders and settings. */
+        const val LEGACY_BACKUP_FORMAT = "lyn_backup"
+        const val PROFILE_VERSION = 2
         const val MAX_JSON_BYTES = 64 * 1024
         const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
         const val MAX_SOUND_BYTES = 512 * 1024
         const val MAX_SOUND_FILES = 8
-        const val MAX_BACKUP_BYTES = 512 * 1024
+        const val MAX_PROFILE_BYTES = 24 * 1024 * 1024
+        const val MAX_WALLPAPER_BYTES = 12 * 1024 * 1024
         const val MAX_ZIP_ENTRIES = 24
         const val MAX_OVERRIDES = 24
         const val MAX_FOLDERS = 8

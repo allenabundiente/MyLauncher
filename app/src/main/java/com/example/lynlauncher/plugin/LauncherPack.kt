@@ -318,9 +318,13 @@ data class ImportResult(
     val files: List<String> = emptyList(),
 )
 
-/** Result of a backup restore, shown in CONFIG. */
+/** Result of a profile or old backup restore, shown in CONFIG. */
 data class BackupResult(
     val ok: Boolean,
     val message: String,
     val settings: org.json.JSONObject? = null,
+    /** Custom wallpaper image bytes from a version 2 profile, or null. */
+    val wallpaperBytes: ByteArray? = null,
+    /** True when a version 2 profile includes the wallpaper block, even with no image. */
+    val wallpaperIncluded: Boolean = false,
 )

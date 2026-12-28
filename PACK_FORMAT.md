@@ -16,7 +16,7 @@ A pack can be one JSON file or a `.zip` with any mix of these files plus optiona
 in a `sounds/` folder and icon files in an `icons/` folder. Import packs in
 **CONFIG > PACKS > PACK IMPORT**.
 Export one active pack file with the **EXPORT** button on its row in **ACTIVE PACK FILES**.
-Export all packs and settings together with **EXPORT BACKUP**.
+Export all packs and the full LYN setup together with **EXPORT PROFILE**.
 
 ## Zip rules
 
@@ -284,9 +284,17 @@ When a JSON file is imported alone, the launcher picks the pack type from its ke
 3. `profiles`, `globalVolume`, `hapticMs` or `basePitch` means `sound.json`.
 4. `name`, `author` or `description` means `pack.json`.
 
-## Backups
+## Profiles and old backups
 
-**CONFIG > BACKUP > EXPORT BACKUP** writes a `lyn_backup` file (version 1, at most 512 KB):
-imported pack files, `launcher_layout_user.json` and all app settings. Art images, the
-wallpaper image, imported sound files, imported icon files and the intro video stay on the
-phone. Import validates the whole file before it replaces any pack file.
+**CONFIG > PROFILE > EXPORT PROFILE** writes a `lyn_profile` file (version 2, at most 24 MB):
+imported pack files, `launcher_layout_user.json`, all app settings, the desktop grid, desktop
+dock pins, folders and recents, desktop windows and widgets, HOME pages and page positions,
+custom themes, the DEX theme, the wallpaper style and custom wallpaper image, controller and
+desktop key mappings, Cyber Glass settings and per-widget styles, and web apps. The wallpaper
+image is stored in `settings.wallpaperImage` as base64. Hero art, web app icons, imported sound
+files, imported icon files and the intro video stay on the phone.
+
+Import validates the whole file, the web apps and the wallpaper image before it replaces any
+pack file or setting. Import still accepts an old `lyn_backup` version 1 file (at most 512 KB)
+with packs, user folders and the older settings block; settings it does not contain stay as
+they are.

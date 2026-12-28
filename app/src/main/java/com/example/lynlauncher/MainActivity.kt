@@ -289,7 +289,7 @@ private fun LynTerminal(
     }
     val openBackupExport: () -> Unit = {
         feedback.dockTap()
-        exportBackup.launch("lyn_backup.json")
+        exportBackup.launch("lyn_profile.json")
     }
     val openPackExport: (String) -> Unit = { name ->
         feedback.dockTap()

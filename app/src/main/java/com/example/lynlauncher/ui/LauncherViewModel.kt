@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
+import android.util.Base64
 import android.view.KeyEvent
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -2495,8 +2496,57 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                     root.put("bento", BentoLayouts.encode(BentoPages.firstPages(state.homePages)))
                     root.put("homePages", BentoPages.encode(state.homePages))
+                    root.put(
+                        "homePageIndex",
+                        JSONObject().also { idx ->
+                            BentoLayouts.VARIANTS.forEach { variant ->
+                                state.homePageIndex[variant]?.let { index -> idx.put(variant, index.coerceAtLeast(0)) }
+                            }
+                        },
+                    )
                     root.put("homeOrientation", state.homeOrientation)
                     root.put("keyMapping", KeyMappingsCodec.encode(state.keyMappings))
+                    root.put("cyberGlass", JSONObject(CyberGlassSettings.encode(state.cyberGlass)))
+                    val desktop = state.desktop
+                    root.put(
+                        "desktop",
+                        JSONObject()
+                            .put("enabled", desktop.enabled)
+                            .put("dockPins", desktop.dockPins?.let { JSONArray(it) } ?: JSONObject.NULL)
+                            .put("dockFolders", JSONArray(DesktopSettings.encodeDockFolders(desktop.dockFolders)))
+                            .put("recents", JSONArray(DesktopSettings.encodeKeyList(desktop.recents)))
+                            .put("grid", desktop.grid?.let { JSONArray(DesktopSettings.encodeGrid(it)) } ?: JSONObject.NULL)
+                            .put("windows", JSONArray(DesktopWindows.encode(desktop.windows)))
+                            .put("widgets", JSONArray(DesktopWidgets.encode(desktop.widgets)))
+                            .put("freeformBounds", desktop.freeformBounds)
+                            .put("overlayDock", desktop.overlayDock)
+                            .put("usageRecents", desktop.usageRecents)
+                            .put("finder", desktop.finder)
+                            .put("finderKey", desktop.finderKey)
+                            .put("appsKey", desktop.appsKey)
+                            .put("panelKey", desktop.panelKey)
+                            .put("recentCount", desktop.recentCount)
+                            .put("showRecents", desktop.showRecents)
+                            .put("navButtons", desktop.navButtons)
+                            .put("pileStyle", desktop.pileStyle)
+                            .put("pileAnimation", desktop.pileAnimation)
+                            .put("theme", desktop.theme),
+                    )
+                    val wallpaperFile = state.wallpaperPath?.let { path ->
+                        val file = File(path)
+                        if (file.isFile && file.parentFile == appContext.filesDir &&
+                            file.length() in 1..MAX_PROFILE_WALLPAPER_BYTES
+                        ) file else null
+                    }
+                    val wallpaperData = wallpaperFile?.let { file ->
+                        runCatching { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }.getOrNull()
+                    }
+                    root.put(
+                        "wallpaperImage",
+                        wallpaperData?.let { data ->
+                            JSONObject().put("name", "wallpaper_image").put("data", data)
+                        } ?: JSONObject.NULL,
+                    )
                     root.put(
                         "mediaWave",
                         JSONObject()
@@ -2526,7 +2576,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     true
                 }.getOrDefault(false)
             }
-            _uiState.update { it.copy(message = if (ok) "BACKUP SAVED" else "BACKUP NOT SAVED") }
+            _uiState.update { it.copy(message = if (ok) "PROFILE SAVED" else "PROFILE NOT SAVED") }
         }
     }
 
@@ -2551,7 +2601,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }.getOrNull()
             }
             if (bytes == null) {
-                _uiState.update { it.copy(message = "BACKUP NOT READ: FILE CANNOT BE OPENED OR IS OVER 512 KB") }
+                _uiState.update { it.copy(message = "PROFILE NOT READ: FILE CANNOT BE OPENED OR IS OVER 24 MB") }
                 return@launch
             }
             val result = withContext(Dispatchers.IO) { loader.importBackup(bytes) }
@@ -2561,6 +2611,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             val settings = result.settings ?: JSONObject()
             applyBackupSettings(settings)
+            var message = result.message
+            if (result.wallpaperIncluded) {
+                val oldWallpaper = _uiState.value.wallpaperPath
+                val wallpaperBytes = result.wallpaperBytes
+                val savedPath = wallpaperBytes?.let { data ->
+                    withContext(Dispatchers.IO) {
+                        ArtStorage.saveBytes(appContext, data, "wallpaper_image", MAX_PROFILE_WALLPAPER_BYTES)
+                    }
+                }
+                if (wallpaperBytes != null && savedPath == null) message = "PROFILE RESTORED WITHOUT WALLPAPER"
+                if (oldWallpaper != savedPath) ArtStorage.delete(appContext, oldWallpaper)
+                prefs.edit().apply {
+                    if (savedPath == null) remove(KEY_WALLPAPER) else putString(KEY_WALLPAPER, savedPath)
+                }.apply()
+                _uiState.update {
+                    it.copy(wallpaperPath = savedPath, wallpaperVersion = it.wallpaperVersion + 1)
+                }
+            }
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
@@ -2569,7 +2637,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 loaded.webApps?.let { webApps -> WebApps.replace(appContext, webApps) }
             }
             applySound(loaded)
-            publish(loaded, readDesign(loaded), message = result.message, status = status)
+            publish(loaded, readDesign(loaded), message = message, status = status)
         }
     }
 
@@ -2743,7 +2811,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             current.homePages
         }
-        val homePageIndex = if (pagesObj != null || legacyBentoObj != null) emptyMap() else current.homePageIndex
+        val pageIndexObj = settings.optJSONObject("homePageIndex")
+        val decodedPageIndex = if (pageIndexObj != null) {
+            val out = LinkedHashMap<String, Int>()
+            BentoLayouts.VARIANTS.forEach { variant ->
+                if (pageIndexObj.has(variant)) {
+                    val last = (homePages[variant]?.lastIndex ?: 0).coerceAtLeast(0)
+                    out[variant] = pageIndexObj.optInt(variant, 0).coerceIn(0, last)
+                }
+            }
+            out
+        } else null
+        val homePageIndex = if (decodedPageIndex != null) {
+            val idxObj = JSONObject()
+            BentoLayouts.VARIANTS.forEach { variant -> decodedPageIndex[variant]?.let { idxObj.put(variant, it) } }
+            prefsEdit.putString(KEY_HOME_PAGE_INDEX, idxObj.toString())
+            decodedPageIndex
+        } else if (pagesObj != null || legacyBentoObj != null) {
+            prefsEdit.remove(KEY_HOME_PAGE_INDEX)
+            emptyMap()
+        } else current.homePageIndex
         val homeOrientation = settings.optString("homeOrientation", "")
             ?.takeIf { it.isNotBlank() }
             ?.let { HomeOrientations.clean(it) } ?: current.homeOrientation
@@ -2815,6 +2902,121 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             current.gameIntro
         }
+        val cyberObj = settings.optJSONObject("cyberGlass")
+        val cyberGlass = if (cyberObj != null) {
+            val decoded = CyberGlassSettings.decode(cyberObj.toString())
+            if (decoded == CyberGlassSettings.DEFAULT) {
+                prefsEdit.remove(KEY_CYBER_GLASS)
+            } else {
+                prefsEdit.putString(KEY_CYBER_GLASS, CyberGlassSettings.encode(decoded))
+            }
+            decoded
+        } else current.cyberGlass
+        val desktopObj = settings.optJSONObject("desktop")
+        val desktopState: DesktopUiState? = if (desktopObj != null) {
+            val cur = current.desktop
+            val dockPins = if (desktopObj.has("dockPins")) {
+                desktopObj.optJSONArray("dockPins")?.let { arr ->
+                    DesktopSettings.decodeKeyList(arr.toString(), DesktopSettings.MAX_DOCK)
+                }
+            } else cur.dockPins
+            val dockFolders = if (desktopObj.has("dockFolders")) {
+                DesktopSettings.decodeDockFolders(desktopObj.optJSONArray("dockFolders")?.toString())
+            } else cur.dockFolders
+            val recents = if (desktopObj.has("recents")) {
+                DesktopSettings.decodeKeyList(
+                    desktopObj.optJSONArray("recents")?.toString(),
+                    DesktopSettings.MAX_DOCK,
+                ) ?: emptyList()
+            } else cur.recents
+            val grid = if (desktopObj.has("grid")) {
+                desktopObj.optJSONArray("grid")?.let { arr -> DesktopSettings.decodeGrid(arr.toString()) }
+            } else cur.grid
+            val windows = if (desktopObj.has("windows")) {
+                DesktopWindows.decode(desktopObj.optJSONArray("windows")?.toString())
+            } else cur.windows
+            val widgets = if (desktopObj.has("widgets")) {
+                DesktopWidgets.decode(desktopObj.optJSONArray("widgets")?.toString())
+            } else cur.widgets
+            val overlayOn = desktopObj.optBoolean("overlayDock", cur.overlayDock) &&
+                DesktopExtras.overlayGranted(appContext)
+            val usageOn = desktopObj.optBoolean("usageRecents", cur.usageRecents) &&
+                DesktopExtras.usageGranted(appContext)
+            val freeformOn = desktopObj.optBoolean("freeformBounds", cur.freeformBounds) &&
+                DesktopExtras.canSetLaunchBounds(appContext)
+            val finderOn = desktopObj.optBoolean("finder", cur.finder)
+            val keys = cleanDesktopKeys(
+                desktopObj.optInt("finderKey", cur.finderKey),
+                desktopObj.optInt("appsKey", cur.appsKey),
+                desktopObj.optInt("panelKey", cur.panelKey),
+            )
+            val next = cur.copy(
+                enabled = desktopObj.optBoolean("enabled", cur.enabled),
+                dockPins = dockPins,
+                dockFolders = dockFolders,
+                recents = recents,
+                grid = grid,
+                windows = windows,
+                widgets = widgets,
+                freeformBounds = freeformOn,
+                overlayDock = overlayOn,
+                usageRecents = usageOn,
+                usageRecentPackages = if (usageOn) cur.usageRecentPackages else emptyList(),
+                finder = finderOn,
+                finderKey = keys.first,
+                appsKey = keys.second,
+                panelKey = keys.third,
+                recentCount = DesktopSettings.cleanRecentCount(
+                    desktopObj.optInt("recentCount", cur.recentCount),
+                ),
+                showRecents = desktopObj.optBoolean("showRecents", cur.showRecents),
+                navButtons = desktopObj.optBoolean("navButtons", cur.navButtons),
+                pileStyle = RecentPileStyles.clean(desktopObj.optString("pileStyle", cur.pileStyle)),
+                pileAnimation = desktopObj.optBoolean("pileAnimation", cur.pileAnimation),
+                theme = DesktopTheme.clean(desktopObj.optString("theme", cur.theme), customThemes),
+            )
+            prefsEdit.putBoolean(KEY_DESKTOP_ON, next.enabled)
+            if (dockPins == null) {
+                prefsEdit.remove(KEY_DESKTOP_DOCK)
+            } else {
+                prefsEdit.putString(KEY_DESKTOP_DOCK, DesktopSettings.encodeKeyList(dockPins))
+            }
+            if (dockFolders.isEmpty()) {
+                prefsEdit.remove(KEY_DESKTOP_DOCK_FOLDERS)
+            } else {
+                prefsEdit.putString(KEY_DESKTOP_DOCK_FOLDERS, DesktopSettings.encodeDockFolders(dockFolders))
+            }
+            prefsEdit.putString(KEY_DESKTOP_RECENTS, DesktopSettings.encodeKeyList(recents))
+            if (grid == null) {
+                prefsEdit.remove(KEY_DESKTOP_GRID)
+            } else {
+                prefsEdit.putString(KEY_DESKTOP_GRID, DesktopSettings.encodeGrid(grid))
+            }
+            prefsEdit.putString(KEY_DESKTOP_WINDOWS, DesktopWindows.encode(windows))
+            if (widgets.isEmpty()) {
+                prefsEdit.remove(KEY_DESKTOP_WIDGETS)
+            } else {
+                prefsEdit.putString(KEY_DESKTOP_WIDGETS, DesktopWidgets.encode(widgets))
+            }
+            prefsEdit.putBoolean(KEY_DESKTOP_FREEFORM, freeformOn)
+            prefsEdit.putBoolean(KEY_DESKTOP_OVERLAY, overlayOn)
+            prefsEdit.putBoolean(KEY_DESKTOP_USAGE, usageOn)
+            prefsEdit.putBoolean(KEY_DESKTOP_FINDER, finderOn)
+            prefsEdit.putInt(KEY_DESKTOP_FINDER_KEY, keys.first)
+            prefsEdit.putInt(KEY_DESKTOP_APPS_KEY, keys.second)
+            prefsEdit.putInt(KEY_DESKTOP_PANEL_KEY, keys.third)
+            prefsEdit.putInt(KEY_DESKTOP_RECENT_COUNT, next.recentCount)
+            prefsEdit.putBoolean(KEY_DESKTOP_SHOW_RECENTS, next.showRecents)
+            prefsEdit.putBoolean(KEY_DESKTOP_NAV_BUTTONS, next.navButtons)
+            prefsEdit.putString(KEY_DESKTOP_PILE_STYLE, next.pileStyle)
+            prefsEdit.putBoolean(KEY_DESKTOP_PILE_ANIMATION, next.pileAnimation)
+            if (next.theme == DesktopTheme.FOLLOW) {
+                prefsEdit.remove(KEY_DESKTOP_THEME)
+            } else {
+                prefsEdit.putString(KEY_DESKTOP_THEME, next.theme)
+            }
+            next
+        } else null
         prefsEdit.apply()
 
         // Web apps were checked by the backup import. Missing block in old backups keeps the current list.
@@ -2847,8 +3049,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 appOverrides = appOverrides,
                 gameIntro = gameIntro,
                 dock = it.dock.copy(order = dockOrder, hidden = dockHidden, iconDp = dockIconDp),
+                desktop = desktopState ?: it.desktop,
+                cyberGlass = cyberGlass,
             )
         }
+        syncCyberAlarms()
+        if (desktopState != null) {
+            if (desktopState.overlayDock) DesktopDockService.start(appContext) else DesktopDockService.stop(appContext)
+            if (desktopState.usageRecents) refreshUsageRecents()
+        }
+    }
+
+    /** Cleans restored desktop shortcut keys and resolves clashes like the saved-key reader. */
+    private fun cleanDesktopKeys(finderRaw: Int, appsRaw: Int, panelRaw: Int): Triple<Int, Int, Int> {
+        var finder = if (isDesktopShortcutKey(finderRaw)) finderRaw else KeyEvent.KEYCODE_F
+        var apps = if (isDesktopShortcutKey(appsRaw) && appsRaw != finder) appsRaw else KeyEvent.KEYCODE_E
+        if (apps == finder) apps = KeyEvent.KEYCODE_G
+        if (apps == finder) apps = KeyEvent.KEYCODE_J
+        var panel = if (isDesktopShortcutKey(panelRaw) && panelRaw != finder && panelRaw != apps) {
+            panelRaw
+        } else {
+            KeyEvent.KEYCODE_L
+        }
+        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_P
+        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_H
+        return Triple(finder, apps, panel)
     }
 
     private fun readPageIndex(): Map<String, Int> {
@@ -3127,7 +3352,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_INTRO_SPEED = "game_intro_speed"
         const val KEY_INTRO_ANGLE = "game_intro_angle"
         const val KEY_INTRO_VIDEO = "game_intro_video"
-        const val MAX_BACKUP_INPUT_BYTES = 512 * 1024
+        const val MAX_BACKUP_INPUT_BYTES = 24 * 1024 * 1024
+        const val MAX_PROFILE_WALLPAPER_BYTES = 12 * 1024 * 1024
     }
 }
 

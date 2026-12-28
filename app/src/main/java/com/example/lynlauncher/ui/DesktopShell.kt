@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import com.example.lynlauncher.cyberglass.CyberDesktopBar
 import com.example.lynlauncher.cyberglass.CyberWidgetStyle
 import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
 import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
@@ -937,8 +938,40 @@ internal fun DesktopScreen(
             .onGloballyPositioned { dragSpace.rootOrigin = it.positionInRoot() },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // No top bar: the LYN button in the dock opens the panel instead.
-            Spacer(Modifier.height(12.dp))
+            if (state.cyberGlass.desktopOn) {
+                // Cyber Glass top menu bar: name, active window title, quick actions and clock.
+                CyberDesktopBar(
+                    title = focusedPanel?.let { DesktopPanels.label(it) } ?: "DESKTOP",
+                    onApps = {
+                        menuOpen = false
+                        finderOpen = false
+                        windowOverviewOpen = false
+                        appGridOpen = true
+                    },
+                    onSearch = {
+                        menuOpen = false
+                        searchOpen = true
+                    },
+                    onWindows = {
+                        menuOpen = false
+                        finderOpen = false
+                        appGridOpen = false
+                        searchOpen = false
+                        openFolderId = null
+                        openDockFolder = null
+                        closePile()
+                        windowOverviewOpen = true
+                    },
+                    onAddWidget = {
+                        menuOpen = false
+                        widgetAddOpen = true
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+            } else {
+                // No top bar: the LYN button in the dock opens the panel instead.
+                Spacer(Modifier.height(12.dp))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

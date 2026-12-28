@@ -32,6 +32,132 @@ object DesktopSearch {
     }
 }
 
+/** Panels that can open inside LYN as desktop windows. */
+object DesktopPanels {
+    const val SETTINGS = "settings"
+    const val MEDIA = "media"
+    const val WIDGETS = "widgets"
+    const val GAMES = "games"
+
+    val ALL: List<String> = listOf(SETTINGS, MEDIA, WIDGETS, GAMES)
+
+    fun label(id: String): String = when (id) {
+        SETTINGS -> "SETTINGS"
+        MEDIA -> "MEDIA"
+        WIDGETS -> "WIDGETS"
+        GAMES -> "GAMES"
+        else -> id.uppercase()
+    }
+
+    fun clean(id: String?): String? = id?.trim()?.lowercase()?.takeIf { it in ALL }
+}
+
+/**
+ * One desktop window. Position and size are fractions of the desktop window area, so a layout
+ * stays inside the screen after a rotation or a size change. [z] is the focus order.
+ */
+data class DesktopWindow(
+    val panel: String,
+    val open: Boolean = false,
+    val minimized: Boolean = false,
+    val maximized: Boolean = false,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val h: Float,
+    val z: Int = 0,
+)
+
+/** Validation and JSON codec for desktop windows. Bad values fall back to safe clamped values. */
+object DesktopWindows {
+    const val MIN_SIZE = 0.28f
+    const val MAX_Z = 99
+
+    /** Default layout and bounds for every panel. All windows start closed. */
+    fun defaults(): List<DesktopWindow> = listOf(
+        DesktopWindow(DesktopPanels.WIDGETS, x = 0.08f, y = 0.08f, w = 0.62f, h = 0.80f, z = 1),
+        DesktopWindow(DesktopPanels.SETTINGS, x = 0.14f, y = 0.06f, w = 0.56f, h = 0.78f, z = 2),
+        DesktopWindow(DesktopPanels.MEDIA, x = 0.30f, y = 0.10f, w = 0.52f, h = 0.70f, z = 3),
+        DesktopWindow(DesktopPanels.GAMES, x = 0.24f, y = 0.06f, w = 0.58f, h = 0.80f, z = 4),
+    )
+
+    fun defaultFor(panel: String): DesktopWindow =
+        defaults().firstOrNull { it.panel == panel } ?: defaults().first()
+
+    /** One window with a known panel and clamped bounds. Unknown panels return null. */
+    fun cleanWindow(raw: DesktopWindow): DesktopWindow? {
+        val panel = DesktopPanels.clean(raw.panel) ?: return null
+        val base = defaultFor(panel)
+        val w = raw.w.takeIf { it.isFinite() }?.coerceIn(MIN_SIZE, 1f) ?: base.w
+        val h = raw.h.takeIf { it.isFinite() }?.coerceIn(MIN_SIZE, 1f) ?: base.h
+        val x = raw.x.takeIf { it.isFinite() }?.coerceIn(0f, 1f - w) ?: base.x.coerceIn(0f, 1f - w)
+        val y = raw.y.takeIf { it.isFinite() }?.coerceIn(0f, 1f - h) ?: base.y.coerceIn(0f, 1f - h)
+        return DesktopWindow(
+            panel = panel,
+            open = raw.open,
+            minimized = raw.minimized && raw.open,
+            maximized = raw.maximized,
+            x = x,
+            y = y,
+            w = w,
+            h = h,
+            z = raw.z.coerceIn(0, MAX_Z),
+        )
+    }
+
+    /** Full list in panel order, with unique panels and a default for each missing one. */
+    fun clean(raw: List<DesktopWindow>): List<DesktopWindow> {
+        val byPanel = HashMap<String, DesktopWindow>()
+        raw.take(DesktopPanels.ALL.size * 3).forEach { item ->
+            val clean = cleanWindow(item) ?: return@forEach
+            if (clean.panel !in byPanel) byPanel[clean.panel] = clean
+        }
+        return defaults().map { base -> byPanel[base.panel] ?: base }
+    }
+
+    fun encode(windows: List<DesktopWindow>): String {
+        val arr = JSONArray()
+        clean(windows).forEach { win ->
+            val obj = JSONObject()
+            obj.put("panel", win.panel)
+            obj.put("open", win.open)
+            obj.put("minimized", win.minimized)
+            obj.put("maximized", win.maximized)
+            obj.put("x", win.x.toDouble())
+            obj.put("y", win.y.toDouble())
+            obj.put("w", win.w.toDouble())
+            obj.put("h", win.h.toDouble())
+            obj.put("z", win.z)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    /** Decodes saved windows. Missing or broken data falls back to the default closed layout. */
+    fun decode(raw: String?): List<DesktopWindow> {
+        if (raw.isNullOrBlank()) return defaults()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return defaults()
+        val items = ArrayList<DesktopWindow>()
+        for (i in 0 until minOf(arr.length(), DesktopPanels.ALL.size * 3)) {
+            val obj = arr.optJSONObject(i) ?: continue
+            items.add(
+                DesktopWindow(
+                    panel = obj.optString("panel", ""),
+                    open = obj.optBoolean("open", false),
+                    minimized = obj.optBoolean("minimized", false),
+                    maximized = obj.optBoolean("maximized", false),
+                    x = obj.optDouble("x", Double.NaN).toFloat(),
+                    y = obj.optDouble("y", Double.NaN).toFloat(),
+                    w = obj.optDouble("w", Double.NaN).toFloat(),
+                    h = obj.optDouble("h", Double.NaN).toFloat(),
+                    z = obj.optInt("z", 0),
+                ),
+            )
+        }
+        return clean(items)
+    }
+}
+
 /**
  * Rules and JSON codec for Desktop Mode layout data.
  * Desktop data is user layout only. Bad keys, unknown kinds, duplicate refs and out-of-range

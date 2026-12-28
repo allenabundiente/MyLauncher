@@ -34,6 +34,8 @@ import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopSettings
+import com.example.lynlauncher.plugin.DesktopWindow
+import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
@@ -131,6 +133,8 @@ data class DesktopUiState(
     val recents: List<String> = emptyList(),
     /** Null means the default desktop grid: folders, then apps. */
     val grid: List<DesktopItem>? = null,
+    /** Desktop windows: open state, minimized, bounds, maximized and focus order. */
+    val windows: List<DesktopWindow> = DesktopWindows.defaults(),
 )
 
 /** Launcher state, split by area so each screen reads only what it needs. */
@@ -241,6 +245,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             recents = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_RECENTS, null), DesktopSettings.MAX_DOCK)
                 ?: emptyList(),
             grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
+            windows = DesktopWindows.decode(prefs.getString(KEY_DESKTOP_WINDOWS, null)),
         )
 
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
@@ -1123,16 +1128,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(grid = clean)) }
     }
 
-    /** Puts the desktop dock, grid and recent apps back to defaults. Desktop on or off stays. */
+    /** Saves desktop windows, validated and clamped. Bad panels and bounds fall back safely. */
+    fun saveDesktopWindows(windows: List<DesktopWindow>) {
+        val clean = DesktopWindows.clean(windows)
+        prefs.edit().putString(KEY_DESKTOP_WINDOWS, DesktopWindows.encode(clean)).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(windows = clean)) }
+    }
+
+    /** Puts the desktop dock, grid, recent apps and windows back to defaults. Desktop on or off stays. */
     fun resetDesktopLayout() {
         prefs.edit()
             .remove(KEY_DESKTOP_DOCK)
             .remove(KEY_DESKTOP_RECENTS)
             .remove(KEY_DESKTOP_GRID)
+            .remove(KEY_DESKTOP_WINDOWS)
             .apply()
         _uiState.update {
             it.copy(
-                desktop = it.desktop.copy(dockPins = null, recents = emptyList(), grid = null),
+                desktop = it.desktop.copy(
+                    dockPins = null,
+                    recents = emptyList(),
+                    grid = null,
+                    windows = DesktopWindows.defaults(),
+                ),
                 message = "DESKTOP LAYOUT RESET",
             )
         }
@@ -1405,6 +1423,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_DOCK)
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
+                .remove(KEY_DESKTOP_WINDOWS)
                 .apply()
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
@@ -2571,6 +2590,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_DOCK = "desktop_dock_pins"
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
+        const val KEY_DESKTOP_WINDOWS = "desktop_windows"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

@@ -6,13 +6,16 @@ import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -39,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -47,6 +51,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -84,8 +89,11 @@ import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopItem
+import com.example.lynlauncher.plugin.DesktopPanels
 import com.example.lynlauncher.plugin.DesktopSearch
 import com.example.lynlauncher.plugin.DesktopSettings
+import com.example.lynlauncher.plugin.DesktopWindow
+import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
@@ -94,6 +102,7 @@ import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -105,11 +114,12 @@ import kotlin.math.roundToInt
  * Top menu bar with the launcher menu, quick controls and status readouts, an icon grid with
  * drag, snap and folders, and a floating glass dock with magnification, pinned apps, a divider
  * and recent apps. A full-screen app grid with pages and search and a center search overlay
- * for apps and settings sit over the desktop.
+ * for apps and settings sit over the desktop. LYN's own panels (Settings, Media, Widgets, Games)
+ * open as windows with title bars, drag, resize, edge snapping, focus order and a saved layout.
  * The wallpaper, palette, glass and effect level come from the normal launcher.
- * A normal app cannot move, close or resize other apps' windows, so Wi-Fi, Bluetooth and
- * brightness items open the Android panels. Volume changes directly. Recent apps are the apps
- * that LYN launched, not Usage access data.
+ * A normal app cannot move, close or resize other apps' windows. These windows hold only LYN's
+ * own panels. Wi-Fi, Bluetooth and brightness items open the Android panels. Volume changes
+ * directly. Recent apps are the apps that LYN launched, not Usage access data.
  */
 @Composable
 internal fun DesktopScreen(
@@ -120,6 +130,7 @@ internal fun DesktopScreen(
     onAppLongPress: (AppEntry) -> Unit,
     onOpenTab: (LynTab?) -> Unit,
     onOpenConfigSection: (String) -> Unit,
+    panelContent: @Composable (LynTab) -> Unit,
     musicState: NowPlayingState,
     media: MediaUiState,
     onPrev: () -> Unit,
@@ -146,6 +157,133 @@ internal fun DesktopScreen(
     var dockOption by remember { mutableStateOf<DockOption?>(null) }
     var itemOption by remember { mutableStateOf<DesktopItem?>(null) }
     var refocusTick by remember { mutableIntStateOf(0) }
+
+    // ---- desktop windows: layout, drag, resize, snap, focus order and minimize ----
+    var localWindows by remember { mutableStateOf(desktop.windows) }
+    LaunchedEffect(desktop.windows) { localWindows = desktop.windows }
+    val commitWindows: (List<DesktopWindow>) -> Unit = { next ->
+        val clean = DesktopWindows.clean(next)
+        localWindows = clean
+        launcherViewModel.saveDesktopWindows(clean)
+    }
+    val openWindows = localWindows.filter { it.open && !it.minimized }
+    val minimizedWindows = localWindows.filter { it.open && it.minimized }
+    val focusedPanel = openWindows.maxByOrNull { it.z }?.panel
+    val windowFocusRequesters = remember { DesktopPanels.ALL.associateWith { FocusRequester() } }
+    var dragPanel by remember { mutableStateOf<String?>(null) }
+    var snapHint by remember { mutableStateOf<SnapHint?>(null) }
+    var windowFocusTick by remember { mutableIntStateOf(0) }
+    var windowFocusPanel by remember { mutableStateOf<String?>(null) }
+    val topZ: () -> Int = { localWindows.maxOfOrNull { it.z } ?: 0 }
+    val raise: (String) -> List<DesktopWindow> = { panel ->
+        val z = (topZ() + 1).coerceAtMost(DesktopWindows.MAX_Z)
+        localWindows.map { w -> if (w.panel == panel) w.copy(z = z) else w }
+    }
+    val openPanel: (String) -> Unit = { panel ->
+        if (DesktopPanels.clean(panel) != null) {
+            commitWindows(
+                localWindows.map { w ->
+                    if (w.panel == panel) w.copy(open = true, minimized = false, z = (topZ() + 1).coerceAtMost(DesktopWindows.MAX_Z)) else w
+                },
+            )
+            feedback?.folderOpen()
+            windowFocusPanel = panel
+            windowFocusTick += 1
+        }
+    }
+    val closeWindow: (String) -> Unit = { panel ->
+        commitWindows(
+            localWindows.map { w ->
+                if (w.panel == panel) w.copy(open = false, minimized = false) else w
+            },
+        )
+    }
+    val minimizeWindow: (String) -> Unit = { panel ->
+        commitWindows(localWindows.map { w -> if (w.panel == panel) w.copy(minimized = true) else w })
+    }
+    val restoreWindow: (String) -> Unit = { panel ->
+        val z = (topZ() + 1).coerceAtMost(DesktopWindows.MAX_Z)
+        commitWindows(
+            localWindows.map { w ->
+                if (w.panel == panel) w.copy(minimized = false, open = true, z = z) else w
+            },
+        )
+        if (DesktopPanels.clean(panel) != null) {
+            windowFocusPanel = panel
+            windowFocusTick += 1
+        }
+    }
+    val focusWindow: (String) -> Unit = { panel ->
+        val win = localWindows.firstOrNull { it.panel == panel }
+        if (win != null && win.open && win.panel != focusedPanel) commitWindows(raise(panel))
+    }
+    val moveWindow: (String, Float, Float) -> Unit = { panel, dx, dy ->
+        localWindows = localWindows.map { w ->
+            if (w.panel != panel || w.maximized) {
+                w
+            } else {
+                w.copy(
+                    x = (w.x + dx).coerceIn(0f, 1f - w.w),
+                    y = (w.y + dy).coerceIn(0f, 1f - w.h),
+                )
+            }
+        }
+        val moved = localWindows.firstOrNull { it.panel == panel }
+        snapHint = if (moved == null || moved.maximized) {
+            null
+        } else {
+            when {
+                moved.x <= SNAP_EDGE -> SnapHint.LEFT
+                moved.x + moved.w >= 1f - SNAP_EDGE -> SnapHint.RIGHT
+                moved.y <= SNAP_EDGE -> SnapHint.TOP
+                else -> null
+            }
+        }
+    }
+    val finishMove: (String) -> Unit = { panel ->
+        val hint = snapHint
+        snapHint = null
+        dragPanel = null
+        commitWindows(
+            localWindows.map { w ->
+                if (w.panel != panel) {
+                    w
+                } else {
+                    when (hint) {
+                        SnapHint.LEFT -> w.copy(x = 0f, y = 0f, w = 0.5f, h = 1f, maximized = false)
+                        SnapHint.RIGHT -> w.copy(x = 0.5f, y = 0f, w = 0.5f, h = 1f, maximized = false)
+                        SnapHint.TOP -> w.copy(maximized = true)
+                        null -> w
+                    }
+                }
+            },
+        )
+    }
+    val resizeWindow: (String, Float, Float) -> Unit = { panel, dw, dh ->
+        localWindows = localWindows.map { w ->
+            if (w.panel != panel || w.maximized) {
+                w
+            } else {
+                w.copy(
+                    w = (w.w + dw).coerceIn(DesktopWindows.MIN_SIZE, 1f - w.x),
+                    h = (w.h + dh).coerceIn(DesktopWindows.MIN_SIZE, 1f - w.y),
+                )
+            }
+        }
+    }
+    val finishResize: () -> Unit = { commitWindows(localWindows) }
+    val toggleMaximize: (String) -> Unit = { panel ->
+        commitWindows(localWindows.map { w -> if (w.panel == panel) w.copy(maximized = !w.maximized) else w })
+    }
+    // Keyboard and controller focus lands on the opened or restored window title bar.
+    LaunchedEffect(windowFocusTick) {
+        if (windowFocusTick > 0) {
+            val panel = windowFocusPanel ?: return@LaunchedEffect
+            withFrameNanos { }
+            withFrameNanos { }
+            runCatching { windowFocusRequesters[panel]?.requestFocus() }
+        }
+    }
 
     // Saved dock pins or defaults. Missing apps are left out.
     val pinnedKeys = remember(desktop.dockPins, appByKey) {
@@ -193,10 +331,11 @@ internal fun DesktopScreen(
             searchOpen = true
         }
     }
-    // BACK closes the topmost desktop overlay first. The shell then leaves desktop mode.
+    // BACK closes the topmost desktop overlay, then the focused window. The shell then leaves
+    // desktop mode. Panel handlers (CONFIG search, HOME edit mode) run before this handler.
     SideEffect {
         bridge.desktopSearchKeys = searchOpen
-        bridge.setBack(bridgeOwner) {
+        bridge.setDesktopBack(bridgeOwner) {
             when {
                 searchOpen -> {
                     searchOpen = false
@@ -220,14 +359,22 @@ internal fun DesktopScreen(
                     openFolderId = null
                     true
                 }
-                else -> false
+                else -> {
+                    val top = openWindows.maxByOrNull { it.z }
+                    if (top != null) {
+                        closeWindow(top.panel)
+                        true
+                    } else {
+                        false
+                    }
+                }
             }
         }
     }
     DisposableEffect(bridge, bridgeOwner) {
         onDispose {
             bridge.desktopSearchKeys = false
-            bridge.setBack(bridgeOwner, null)
+            bridge.setDesktopBack(bridgeOwner, null)
         }
     }
 
@@ -323,6 +470,17 @@ internal fun DesktopScreen(
                     .weight(1f),
             )
             Spacer(Modifier.height(8.dp))
+            if (minimizedWindows.isNotEmpty()) {
+                DesktopMinimizedTray(
+                    windows = minimizedWindows,
+                    onRestore = { panel ->
+                        feedback?.dockTap()
+                        restoreWindow(panel)
+                    },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             DesktopDock(
                 pinnedKeys = pinnedKeys,
                 recentKeys = recentKeys,
@@ -344,6 +502,29 @@ internal fun DesktopScreen(
             )
         }
 
+        // LYN's own panels float over the desktop grid, below the menu bar and above the dock.
+        DesktopWindowLayer(
+            windows = openWindows,
+            panelContent = panelContent,
+            focusedPanel = focusedPanel,
+            snapHint = snapHint,
+            dragging = dragPanel != null,
+            focusRequesters = windowFocusRequesters,
+            onFocusWindow = { panel -> focusWindow(panel) },
+            onWindowDragStart = { panel -> dragPanel = panel },
+            onWindowDrag = { panel, dx, dy -> moveWindow(panel, dx, dy) },
+            onWindowDragEnd = { panel -> finishMove(panel) },
+            onWindowResize = { panel, dw, dh -> resizeWindow(panel, dw, dh) },
+            onWindowResizeEnd = { finishResize() },
+            onWindowMinimize = { panel -> minimizeWindow(panel) },
+            onWindowMaximize = { panel -> toggleMaximize(panel) },
+            onWindowClose = { panel -> closeWindow(panel) },
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 54.dp, bottom = 80.dp)
+                .zIndex(1f),
+        )
+
         if (menuOpen) {
             // Scrim: a tap anywhere outside the menu closes it.
             Box(
@@ -363,6 +544,10 @@ internal fun DesktopScreen(
                 onOpenSearch = {
                     menuOpen = false
                     searchOpen = true
+                },
+                onOpenPanel = { panel ->
+                    menuOpen = false
+                    openPanel(panel)
                 },
                 onDismiss = { menuOpen = false },
                 modifier = Modifier
@@ -774,6 +959,7 @@ private fun DesktopLauncherMenu(
     onOpenTab: (LynTab?) -> Unit,
     onOpenApps: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -798,30 +984,36 @@ private fun DesktopLauncherMenu(
             onDismiss()
             onOpenSearch()
         }
-        val items = listOf(
-            LynTab.MEDIA to "MEDIA",
-            LynTab.SYS to "SYS",
-            LynTab.GAME to "GAME",
-            LynTab.CONFIG to "SETTINGS",
-        )
-        items.forEach { (tab, label) ->
-            DesktopMenuRow(label = label) {
+        DesktopMenuDivider()
+        // LYN panels open as desktop windows.
+        DesktopPanels.ALL.forEach { panel ->
+            DesktopMenuRow(label = DesktopPanels.label(panel)) {
                 onDismiss()
-                onOpenTab(tab)
+                onOpenPanel(panel)
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .height(1.dp)
-                .background(palette.surfaceSecondary.copy(alpha = 0.3f)),
-        )
+        DesktopMenuDivider()
+        DesktopMenuRow(label = "SYS") {
+            onDismiss()
+            onOpenTab(LynTab.SYS)
+        }
         DesktopMenuRow(label = "TURN OFF DESKTOP MODE", accent = palette.accentAmber) {
             onDismiss()
             onOpenTab(null)
         }
     }
+}
+
+@Composable
+private fun DesktopMenuDivider() {
+    val palette = LocalLynPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .height(1.dp)
+            .background(palette.surfaceSecondary.copy(alpha = 0.3f)),
+    )
 }
 
 @Composable
@@ -2383,5 +2575,420 @@ private fun MediaControlChip(
         contentAlignment = Alignment.Center,
     ) {
         content(palette.textOnDark)
+    }
+}
+
+// ---- desktop windows ----
+
+private const val SNAP_EDGE = 0.018f
+
+private enum class SnapHint { LEFT, RIGHT, TOP }
+
+private fun panelTab(panel: String): LynTab? = when (DesktopPanels.clean(panel)) {
+    DesktopPanels.SETTINGS -> LynTab.CONFIG
+    DesktopPanels.MEDIA -> LynTab.MEDIA
+    DesktopPanels.WIDGETS -> LynTab.HOME
+    DesktopPanels.GAMES -> LynTab.GAME
+    else -> null
+}
+
+/**
+ * Window layer over the desktop grid. Each window is positioned with graphicsLayer translation and
+ * scale, so a drag or a snap does not relayout the desktop. A snap preview shows the edge target.
+ */
+@Composable
+private fun DesktopWindowLayer(
+    windows: List<DesktopWindow>,
+    panelContent: @Composable (LynTab) -> Unit,
+    focusedPanel: String?,
+    snapHint: SnapHint?,
+    dragging: Boolean,
+    focusRequesters: Map<String, FocusRequester>,
+    onFocusWindow: (String) -> Unit,
+    onWindowDragStart: (String) -> Unit,
+    onWindowDrag: (String, Float, Float) -> Unit,
+    onWindowDragEnd: (String) -> Unit,
+    onWindowResize: (String, Float, Float) -> Unit,
+    onWindowResizeEnd: () -> Unit,
+    onWindowMinimize: (String) -> Unit,
+    onWindowMaximize: (String) -> Unit,
+    onWindowClose: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val dockDropPx = with(density) { 34.dp.toPx() }
+        if (snapHint != null && dragging) {
+            var px = 0f
+            var py = 0f
+            var pw = 1f
+            var ph = 1f
+            when (snapHint) {
+                SnapHint.LEFT -> {
+                    px = 0f
+                    py = 0f
+                    pw = 0.5f
+                    ph = 1f
+                }
+                SnapHint.RIGHT -> {
+                    px = 0.5f
+                    py = 0f
+                    pw = 0.5f
+                    ph = 1f
+                }
+                SnapHint.TOP -> {
+                    px = 0f
+                    py = 0f
+                    pw = 1f
+                    ph = 1f
+                }
+            }
+            val previewShape = RoundedCornerShape(16.dp)
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = with(density) { (pw * widthPx).toDp() },
+                        height = with(density) { (ph * heightPx).toDp() },
+                    )
+                    .graphicsLayer {
+                        translationX = px * widthPx
+                        translationY = py * heightPx
+                    }
+                    .clip(previewShape)
+                    .background(palette.accentAmber.copy(alpha = 0.14f))
+                    .border(1.5.dp, palette.accentAmber.copy(alpha = 0.6f), previewShape),
+            )
+        }
+        windows.forEach { win ->
+            val panel = DesktopPanels.clean(win.panel) ?: return@forEach
+            val tab = panelTab(panel) ?: return@forEach
+            key(panel) {
+                DesktopWindowFrame(
+                    window = win,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    dockDropPx = dockDropPx,
+                    focused = panel == focusedPanel,
+                    focusRequester = focusRequesters[panel],
+                    onFocus = { onFocusWindow(panel) },
+                    onDragStart = { onWindowDragStart(panel) },
+                    onDrag = { dragX, dragY -> onWindowDrag(panel, dragX / widthPx, dragY / heightPx) },
+                    onDragEnd = { onWindowDragEnd(panel) },
+                    onResize = { deltaW, deltaH -> onWindowResize(panel, deltaW / widthPx, deltaH / heightPx) },
+                    onResizeEnd = onWindowResizeEnd,
+                    onMinimize = { onWindowMinimize(panel) },
+                    onMaximize = { onWindowMaximize(panel) },
+                    onClose = { onWindowClose(panel) },
+                    content = { panelContent(tab) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One window. The title bar drags the window, the bottom-right grip resizes it. Minimize fades and
+ * shrinks the window toward the dock, and restore grows it back to the saved bounds.
+ * Panels are LYN's own screens. Other apps' windows cannot be controlled by a normal app.
+ */
+@Composable
+private fun DesktopWindowFrame(
+    window: DesktopWindow,
+    widthPx: Float,
+    heightPx: Float,
+    dockDropPx: Float,
+    focused: Boolean,
+    focusRequester: FocusRequester?,
+    onFocus: () -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onResize: (Float, Float) -> Unit,
+    onResizeEnd: () -> Unit,
+    onMinimize: () -> Unit,
+    onMaximize: () -> Unit,
+    onClose: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
+    val density = LocalDensity.current
+    val feedback = LocalLynFeedback.current
+    val scope = rememberCoroutineScope()
+    // Reduced motion and performance levels skip the enter and minimize motion.
+    val noMotion = effects.reducedMotion || effects.performance
+    val appear = remember { Animatable(if (noMotion) 1f else 0f) }
+    val vanish = remember { Animatable(0f) }
+    var minimizing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (appear.value < 1f) {
+            runCatching {
+                appear.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+            }
+            if (appear.value < 1f) runCatching { appear.snapTo(1f) }
+        }
+    }
+    val bx = if (window.maximized) 0f else window.x
+    val by = if (window.maximized) 0f else window.y
+    val bw = if (window.maximized) 1f else window.w
+    val bh = if (window.maximized) 1f else window.h
+    val frameW = with(density) { (bw * widthPx).toDp() }
+    val frameH = with(density) { (bh * heightPx).toDp() }
+    // Dock point below the window layer, in layer pixels.
+    val dockDx = widthPx / 2f - (bx + bw / 2f) * widthPx
+    val dockDy = (heightPx + dockDropPx) - (by + bh / 2f) * heightPx
+    // t = 0 at the saved bounds, 1 at the dock.
+    val t = if (vanish.value > 0f) vanish.value else (1f - appear.value)
+    val startMinimize: () -> Unit = {
+        if (!minimizing) {
+            minimizing = true
+            feedback?.dockTap()
+            if (noMotion) {
+                onMinimize()
+            } else {
+                scope.launch {
+                    runCatching { vanish.animateTo(1f, tween(durationMillis = 220)) }
+                    onMinimize()
+                }
+            }
+        }
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = Modifier
+            .size(frameW, frameH)
+            .zIndex(window.z.toFloat() + if (minimizing) 2f else 0f)
+            .graphicsLayer {
+                translationX = bx * widthPx + dockDx * t
+                translationY = by * heightPx + dockDy * t
+                val scale = 1f - 0.92f * t
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - 0.82f * t
+            }
+            .pointerInput(window.panel) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) onFocus()
+                    }
+                }
+            }
+            .clip(shape)
+            .glass(palette.surfaceContrast, shape, elevation = 22.dp)
+            .then(
+                if (focused) {
+                    Modifier.border(1.2.dp, palette.accentCoral.copy(alpha = 0.55f), shape)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.24f))
+                    .then(
+                        if (focusRequester != null) {
+                            Modifier
+                                .focusRequester(focusRequester)
+                                .navFocus(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                .focusable()
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        if (window.maximized) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(window.panel) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        onFocus()
+                                        onDragStart()
+                                    },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        onDrag(delta.x, delta.y)
+                                    },
+                                    onDragEnd = { onDragEnd() },
+                                    onDragCancel = { onDragEnd() },
+                                )
+                            }
+                        },
+                    )
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.accentCoral.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = DesktopPanels.label(window.panel).take(1),
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                    )
+                }
+                Text(
+                    text = DesktopPanels.label(window.panel),
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.9.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                WindowControl(label = "Minimize", onClick = startMinimize) { tint ->
+                    MinimizeGlyph(tint = tint, iconSize = 12.dp)
+                }
+                WindowControl(
+                    label = if (window.maximized) "Restore" else "Maximize",
+                    onClick = {
+                        feedback?.dockTap()
+                        onMaximize()
+                    },
+                ) { tint ->
+                    if (window.maximized) {
+                        RestoreGlyph(tint = tint, iconSize = 12.dp)
+                    } else {
+                        MaximizeGlyph(tint = tint, iconSize = 12.dp)
+                    }
+                }
+                WindowControl(
+                    label = "Close",
+                    onClick = {
+                        feedback?.dockTap()
+                        onClose()
+                    },
+                ) { tint -> CloseGlyph(tint = tint, iconSize = 11.dp) }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                // The panel sits on the window glass, so it skips a second blur pass.
+                CompositionLocalProvider(LocalLynGlassDepth provides 1) {
+                    content()
+                }
+            }
+        }
+        if (!window.maximized) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(26.dp)
+                    .zIndex(2f)
+                    .navFocus(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.5f))
+                    .pointerInput(window.panel) {
+                        detectDragGestures(
+                            onDragStart = { onFocus() },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                onResize(delta.x, delta.y)
+                            },
+                            onDragEnd = { onResizeEnd() },
+                            onDragCancel = { onResizeEnd() },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ResizeGlyph(tint = palette.textOnDark, iconSize = 13.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindowControl(
+    label: String,
+    onClick: () -> Unit,
+    content: @Composable (Color) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+            .navClickable(onClickLabel = label) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        content(palette.textOnDark)
+    }
+}
+
+/** Minimized windows sit in a small glass tray above the dock. Tap one to restore it. */
+@Composable
+private fun DesktopMinimizedTray(
+    windows: List<DesktopWindow>,
+    onRestore: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = modifier
+            .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 14.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = "MINIMIZED",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        windows.forEach { win ->
+            val panel = DesktopPanels.clean(win.panel) ?: return@forEach
+            val shape = RoundedCornerShape(999.dp)
+            Row(
+                modifier = Modifier
+                    .navFocus(shape)
+                    .clip(shape)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.24f))
+                    .navClickable(onClickLabel = "Restore ${DesktopPanels.label(panel)}") { onRestore(panel) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = DesktopPanels.label(panel).take(1),
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                )
+                Text(
+                    text = DesktopPanels.label(panel),
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+        }
     }
 }

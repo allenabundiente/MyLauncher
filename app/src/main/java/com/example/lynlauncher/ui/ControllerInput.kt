@@ -55,8 +55,11 @@ val LocalKeyMappings = staticCompositionLocalOf { KeyMappings.DEFAULT }
 class ControllerBridge {
     private var backOwner: Any? = null
     private var contextOwner: Any? = null
+    private var desktopBackOwner: Any? = null
     var backHandler: (() -> Boolean)? = null
     var contextHandler: (() -> Boolean)? = null
+    /** Desktop shell BACK handler: overlays, folders and windows. Kept apart from panel handlers. */
+    var desktopBackHandler: (() -> Boolean)? = null
     /** True while HOME edit mode is open, so PREV/NEXT page keys resize the selected card. */
     var editing: Boolean by mutableStateOf(false)
     /** True while the desktop search overlay is open and handles its own keys. */
@@ -67,7 +70,21 @@ class ControllerBridge {
     var editResize: ((Int, Int) -> Boolean)? = null
 
     fun handleBack(): Boolean = backHandler?.invoke() ?: false
+    fun handleDesktopBack(): Boolean = desktopBackHandler?.invoke() ?: false
     fun handleContext(): Boolean = contextHandler?.invoke() ?: false
+
+    /** Sets the desktop shell BACK handler for [owner]. Null clears it only while [owner] holds it. */
+    fun setDesktopBack(owner: Any, handler: (() -> Boolean)?) {
+        if (handler == null) {
+            if (desktopBackOwner === owner) {
+                desktopBackHandler = null
+                desktopBackOwner = null
+            }
+        } else {
+            desktopBackHandler = handler
+            desktopBackOwner = owner
+        }
+    }
 
     /** Sets the BACK handler for [owner]. A null handler clears it only while [owner] holds it. */
     fun setBack(owner: Any, handler: (() -> Boolean)?) {

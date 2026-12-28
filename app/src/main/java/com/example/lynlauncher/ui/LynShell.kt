@@ -520,9 +520,11 @@ fun LynShell(
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
         val backStep: () -> Boolean = back@{
-            // Desktop Mode: close its menu or folder first, then leave desktop mode.
+            // Desktop Mode: panel dialogs first, then desktop overlays, folders and windows,
+            // then leave desktop mode.
             if (desktopOn) {
                 if (bridge.handleBack()) return@back true
+                if (bridge.handleDesktopBack()) return@back true
                 launcherViewModel.setDesktopEnabled(false)
                 return@back true
             }
@@ -844,6 +846,51 @@ fun LynShell(
                         onTogglePlay = onTogglePlay,
                         onNext = onNext,
                         searchTick = desktopSearchTick,
+                        panelContent = { tab ->
+                            TabBody(
+                                tab = tab,
+                                viewModel = viewModel,
+                                apps = displayApps,
+                                bentoVariant = bentoVariant,
+                                launcherState = launcherState,
+                                launcherViewModel = launcherViewModel,
+                                musicState = musicState,
+                                media = media,
+                                searchFocusRequest = 0,
+                                openNoteId = null,
+                                openNoteTick = 0,
+                                onNoteRequestDone = {},
+                                webAppEditId = null,
+                                webAppEditTick = 0,
+                                onWebAppEditDone = {},
+                                configSectionId = null,
+                                configSectionTick = 0,
+                                onConfigSectionDone = {},
+                                onPrev = onPrev,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onSelectSession = onSelectSession,
+                                onSelectMusicApp = onSelectMusicApp,
+                                onPickArt = onPickArt,
+                                onPickWallpaper = onPickWallpaper,
+                                onImportPack = onImportPack,
+                                onExportBackup = onExportBackup,
+                                onImportBackup = onImportBackup,
+                                onPickIntroVideo = onPickIntroVideo,
+                                onExportPack = onExportPack,
+                                onLaunchApp = launchApp,
+                                onAppLongPress = { appMenuTarget = it },
+                                onSelectTab = { next ->
+                                    // Dock tabs inside the shell keep working: close desktop mode first.
+                                    launcherViewModel.setDesktopEnabled(false)
+                                    selectTab(next)
+                                },
+                                onSearch = { desktopSearchTick += 1 },
+                                onBack = { goBackPage() },
+                                onOpenFolder = openFolderStep,
+                                showWallpaperPrompt = wallpaper.customMissing,
+                            )
+                        },
                         firstFocusRequester = desktopFocus,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1023,9 +1070,10 @@ fun LynShell(
     }
 }
 
+/** One panel body: HOME, APPS, MEDIA, SYS, GAME or CONFIG. Shared by the tab shell and desktop windows. */
 @Composable
-private fun TabContent(
-    activeTab: LynTab,
+internal fun TabBody(
+    tab: LynTab,
     viewModel: AppListViewModel,
     apps: List<AppEntry>,
     bentoVariant: String,
@@ -1063,43 +1111,7 @@ private fun TabContent(
     onOpenFolder: (FolderSpec) -> Unit,
     showWallpaperPrompt: Boolean,
 ) {
-    val effects = LocalLynEffects.current
     val design = launcherState.design
-    val savedEffect = PageTransitions.cleanEffect(design.pageTransitionEffect)
-    val transitionEffect = when {
-        effects.superPerformance -> PageTransitions.NONE
-        effects.reducedMotion -> PageTransitions.NONE
-        savedEffect == PageTransitions.NONE -> PageTransitions.NONE
-        effects.performance -> PageTransitions.FADE
-        else -> savedEffect
-    }
-    val transitionQuality = if (effects.performance) {
-        PageTransitions.QUALITY_LOW
-    } else {
-        PageTransitions.cleanQuality(design.pageTransitionQuality)
-    }
-    val transitionMs = if (effects.performance) {
-        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).coerceAtMost(140f).roundToInt()
-    } else {
-        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).roundToInt()
-    }
-    AnimatedContent(
-        targetState = activeTab,
-        transitionSpec = {
-            if (transitionEffect == PageTransitions.NONE) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                pageTransition(
-                    effect = transitionEffect,
-                    quality = transitionQuality,
-                    durationMs = transitionMs,
-                    forward = targetState.ordinal >= initialState.ordinal,
-                )
-            }
-        },
-        label = "dockPageTransition",
-        modifier = Modifier.fillMaxSize(),
-    ) { tab ->
     Box(modifier = Modifier.fillMaxSize()) {
     when (tab) {
         LynTab.HOME -> BentoHomeScreen(
@@ -1183,6 +1195,125 @@ private fun TabContent(
         )
     }
     }
+}
+
+/** Tab shell: shows one panel at a time with the saved page transition. */
+@Composable
+private fun TabContent(
+    activeTab: LynTab,
+    viewModel: AppListViewModel,
+    apps: List<AppEntry>,
+    bentoVariant: String,
+    launcherState: LauncherUiState,
+    launcherViewModel: LauncherViewModel,
+    musicState: NowPlayingState,
+    media: MediaUiState,
+    searchFocusRequest: Int,
+    openNoteId: String?,
+    openNoteTick: Int,
+    onNoteRequestDone: () -> Unit,
+    webAppEditId: String?,
+    webAppEditTick: Int,
+    onWebAppEditDone: () -> Unit,
+    configSectionId: String?,
+    configSectionTick: Int,
+    onConfigSectionDone: () -> Unit,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onSelectSession: (String) -> Unit,
+    onSelectMusicApp: (String, String) -> Unit,
+    onPickArt: (String?) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onImportPack: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onPickIntroVideo: () -> Unit,
+    onExportPack: (String) -> Unit,
+    onLaunchApp: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
+    onSelectTab: (LynTab) -> Unit,
+    onSearch: () -> Unit,
+    onBack: () -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
+    showWallpaperPrompt: Boolean,
+) {
+    val effects = LocalLynEffects.current
+    val design = launcherState.design
+    val savedEffect = PageTransitions.cleanEffect(design.pageTransitionEffect)
+    val transitionEffect = when {
+        effects.superPerformance -> PageTransitions.NONE
+        effects.reducedMotion -> PageTransitions.NONE
+        savedEffect == PageTransitions.NONE -> PageTransitions.NONE
+        effects.performance -> PageTransitions.FADE
+        else -> savedEffect
+    }
+    val transitionQuality = if (effects.performance) {
+        PageTransitions.QUALITY_LOW
+    } else {
+        PageTransitions.cleanQuality(design.pageTransitionQuality)
+    }
+    val transitionMs = if (effects.performance) {
+        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).coerceAtMost(140f).roundToInt()
+    } else {
+        PageTransitions.cleanSpeed(design.pageTransitionSpeedMs).roundToInt()
+    }
+    AnimatedContent(
+        targetState = activeTab,
+        transitionSpec = {
+            if (transitionEffect == PageTransitions.NONE) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                pageTransition(
+                    effect = transitionEffect,
+                    quality = transitionQuality,
+                    durationMs = transitionMs,
+                    forward = targetState.ordinal >= initialState.ordinal,
+                )
+            }
+        },
+        label = "dockPageTransition",
+        modifier = Modifier.fillMaxSize(),
+    ) { tab ->
+        TabBody(
+            tab = tab,
+            viewModel = viewModel,
+            apps = apps,
+            bentoVariant = bentoVariant,
+            launcherState = launcherState,
+            launcherViewModel = launcherViewModel,
+            musicState = musicState,
+            media = media,
+            searchFocusRequest = searchFocusRequest,
+            openNoteId = openNoteId,
+            openNoteTick = openNoteTick,
+            onNoteRequestDone = onNoteRequestDone,
+            webAppEditId = webAppEditId,
+            webAppEditTick = webAppEditTick,
+            onWebAppEditDone = onWebAppEditDone,
+            configSectionId = configSectionId,
+            configSectionTick = configSectionTick,
+            onConfigSectionDone = onConfigSectionDone,
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onSelectSession = onSelectSession,
+            onSelectMusicApp = onSelectMusicApp,
+            onPickArt = onPickArt,
+            onPickWallpaper = onPickWallpaper,
+            onImportPack = onImportPack,
+            onExportBackup = onExportBackup,
+            onImportBackup = onImportBackup,
+            onPickIntroVideo = onPickIntroVideo,
+            onExportPack = onExportPack,
+            onLaunchApp = onLaunchApp,
+            onAppLongPress = onAppLongPress,
+            onSelectTab = onSelectTab,
+            onSearch = onSearch,
+            onBack = onBack,
+            onOpenFolder = onOpenFolder,
+            showWallpaperPrompt = showWallpaperPrompt,
+        )
     }
 }
 

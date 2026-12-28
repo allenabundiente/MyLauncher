@@ -308,6 +308,55 @@ fun ChevronGlyph(down: Boolean, tint: Color, modifier: Modifier = Modifier, icon
 }
 
 /** Simple folder outline for desktop folder tiles. */
+/** Window control: minimize, a short line low in the square. */
+@Composable
+fun MinimizeGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 12.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.14f).coerceAtLeast(1.3.dp.toPx())
+        drawLine(tint, Offset(s * 0.20f, s * 0.72f), Offset(s * 0.80f, s * 0.72f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Window control: maximize, an open square outline. */
+@Composable
+fun MaximizeGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 12.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.12f).coerceAtLeast(1.2.dp.toPx())
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.18f, s * 0.18f),
+            size = Size(s * 0.64f, s * 0.64f),
+            cornerRadius = CornerRadius(s * 0.12f, s * 0.12f),
+            style = Stroke(width = stroke),
+        )
+    }
+}
+
+/** Window control: restore from maximized, two overlapping square outlines. */
+@Composable
+fun RestoreGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 12.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.11f).coerceAtLeast(1.1.dp.toPx())
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.14f, s * 0.34f),
+            size = Size(s * 0.52f, s * 0.52f),
+            cornerRadius = CornerRadius(s * 0.10f, s * 0.10f),
+            style = Stroke(width = stroke),
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(s * 0.34f, s * 0.14f),
+            size = Size(s * 0.52f, s * 0.52f),
+            cornerRadius = CornerRadius(s * 0.10f, s * 0.10f),
+            style = Stroke(width = stroke),
+        )
+    }
+}
+
 /** Three slider lines: opens the desktop quick controls. */
 @Composable
 fun ControlsGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 14.dp) {

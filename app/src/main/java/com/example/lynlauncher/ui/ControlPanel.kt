@@ -112,7 +112,7 @@ private fun readPanelState(context: Context): PanelState {
     )
 }
 
-private fun openSystemScreen(context: Context, action: String, uri: Uri? = null) {
+internal fun openSystemScreen(context: Context, action: String, uri: Uri? = null) {
     val intent = if (uri != null) {
         Intent(action, uri)
     } else {

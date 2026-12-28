@@ -16,6 +16,7 @@ object ControlActions {
     const val MOVE_DOWN = "move_down"
     const val MOVE_LEFT = "move_left"
     const val MOVE_RIGHT = "move_right"
+    const val DESKTOP = "desktop"
 
     val ALL: List<String> = listOf(
         CONFIRM,
@@ -29,6 +30,7 @@ object ControlActions {
         MOVE_DOWN,
         MOVE_LEFT,
         MOVE_RIGHT,
+        DESKTOP,
     )
 
     fun label(action: String): String = when (action) {
@@ -43,6 +45,7 @@ object ControlActions {
         MOVE_DOWN -> "MOVE DOWN"
         MOVE_LEFT -> "MOVE LEFT"
         MOVE_RIGHT -> "MOVE RIGHT"
+        DESKTOP -> "DESKTOP MODE"
         else -> action.uppercase()
     }
 
@@ -53,6 +56,7 @@ object ControlActions {
         SEARCH -> "Open APPS and focus the search field"
         PREV_PAGE, NEXT_PAGE -> "Change HOME page"
         SETTINGS -> "Open the CONFIG tab"
+        DESKTOP -> "Switch between desktop mode and the normal launcher"
         else -> "Move focus or the selected card"
     }
 
@@ -68,6 +72,7 @@ object ControlActions {
         MOVE_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
         MOVE_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
         MOVE_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+        DESKTOP -> KeyEvent.KEYCODE_BUTTON_SELECT
         else -> KeyEvent.KEYCODE_UNKNOWN
     }
 

@@ -245,16 +245,23 @@ fun LynShell(
         activeTabId = LynTab.APPS.id
         searchFocusRequest += 1
     }
-    val launchApp: (AppEntry) -> Unit = { viewModel.launch(it) }
-    // HOME pressed while the launcher is open: go back to the HOME tab and clear page history.
+    // Every launch from LYN goes into the desktop recent list. No Usage access is needed.
+    val launchApp: (AppEntry) -> Unit = { app ->
+        viewModel.launch(app)
+        launcherViewModel.recordRecentApp(app.packageName, app.activityName)
+    }
+    // HOME pressed while the launcher is open: leave desktop mode, go to HOME and clear history.
     LaunchedEffect(homeRequest) {
-        if (homeRequest > 0 && (activeTabId != LynTab.HOME.id || openFolderId != null)) {
-            openFolderId = null
-            if (activeTabId != LynTab.HOME.id) {
-                focusDockOnTab = true
-                activeTabId = LynTab.HOME.id
+        if (homeRequest > 0) {
+            if (launcherState.desktop.enabled) launcherViewModel.setDesktopEnabled(false)
+            if (activeTabId != LynTab.HOME.id || openFolderId != null) {
+                openFolderId = null
+                if (activeTabId != LynTab.HOME.id) {
+                    focusDockOnTab = true
+                    activeTabId = LynTab.HOME.id
+                }
+                backStack.clear()
             }
-            backStack.clear()
         }
     }
     // External lyn:// links: start an app, open search or switch tab.
@@ -310,6 +317,8 @@ fun LynShell(
         appMenuTarget = app
     }
     val keyMappings = launcherState.keyMappings
+    val desktopOn = launcherState.desktop.enabled
+    val desktopFocus = remember { FocusRequester() }
     val backKeyLabel = remember(keyMappings) { keyMappings.actionLabel(ControlActions.BACK) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
@@ -325,9 +334,27 @@ fun LynShell(
     LaunchedEffect(dockFocusTick, activeTabId) {
         if (dockFocusTick > 0) runCatching { dockFocus.requestFocus() }
     }
+    // Desktop Mode takes focus itself. Leaving it starts again on the active dock button.
+    var desktopWasOn by remember { mutableStateOf(desktopOn) }
+    LaunchedEffect(desktopOn) {
+        val wasOn = desktopWasOn
+        desktopWasOn = desktopOn
+        if (desktopOn) {
+            runCatching { focusManager.clearFocus() }
+            runCatching { rootFocus.requestFocus() }
+        } else if (wasOn) {
+            if (activeTab != LynTab.GAME) {
+                dockFocusTick += 1
+            } else {
+                runCatching { rootFocus.requestFocus() }
+            }
+        }
+    }
     val focusDock: () -> Unit = { dockFocusTick += 1 }
     val navMove: (FocusDirection) -> Boolean = { direction ->
-        if (rootFocused) {
+        if (desktopOn) {
+            focusManager.moveFocus(direction)
+        } else if (rootFocused) {
             focusDock()
             true
         } else {
@@ -481,6 +508,12 @@ fun LynShell(
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
         val backStep: () -> Boolean = back@{
+            // Desktop Mode: close its menu or folder first, then leave desktop mode.
+            if (desktopOn) {
+                if (bridge.handleBack()) return@back true
+                launcherViewModel.setDesktopEnabled(false)
+                return@back true
+            }
             if (bridge.handleBack()) return@back true
             while (backStack.isNotEmpty()) {
                 val step = backStack.removeAt(backStack.lastIndex)
@@ -528,10 +561,28 @@ fun LynShell(
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val native = event.nativeKeyEvent
                         val repeat = native.repeatCount
+                        // Desktop Mode toggle: Ctrl+Alt+D while LYN has window focus.
+                        if (native.keyCode == android.view.KeyEvent.KEYCODE_D &&
+                            native.isCtrlPressed && native.isAltPressed
+                        ) {
+                            if (repeat == 0) {
+                                feedback?.dockTap()
+                                launcherViewModel.toggleDesktopMode()
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         val action = keyMappings.actionFor(native.keyCode)
+                        // A remapped controller key toggles Desktop Mode on every screen, including GAME.
+                        if (action == ControlActions.DESKTOP) {
+                            if (repeat == 0) {
+                                feedback?.dockTap()
+                                launcherViewModel.toggleDesktopMode()
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         // GAME mode handles movement, pages, search, context and back itself.
                         // SELECT still uses the shell path, so it clicks whatever item has focus.
-                        if (activeTab == LynTab.GAME && action != ControlActions.CONFIRM) {
+                        if (!desktopOn && activeTab == LynTab.GAME && action != ControlActions.CONFIRM) {
                             return@onPreviewKeyEvent false
                         }
                         if (action == null) {
@@ -559,7 +610,8 @@ fun LynShell(
                                 true
                             }
                             ControlActions.SEARCH -> {
-                                if (repeat == 0) openCommand()
+                                // The desktop search overlay comes in a later update. Stay in desktop mode.
+                                if (repeat == 0 && !desktopOn) openCommand()
                                 true
                             }
                             ControlActions.CONTEXT -> {
@@ -584,7 +636,7 @@ fun LynShell(
                             }
                             ControlActions.MOVE_UP, ControlActions.MOVE_DOWN,
                             ControlActions.MOVE_LEFT, ControlActions.MOVE_RIGHT -> {
-                                if (activeTab == LynTab.GAME) return@onPreviewKeyEvent false
+                                if (!desktopOn && activeTab == LynTab.GAME) return@onPreviewKeyEvent false
                                 val dx = when (action) {
                                     ControlActions.MOVE_LEFT -> -1
                                     ControlActions.MOVE_RIGHT -> 1
@@ -607,7 +659,19 @@ fun LynShell(
                                     ControlActions.MOVE_LEFT -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
                                     else -> native.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
                                 }
-                                if (bridge.editing) {
+                                if (desktopOn) {
+                                    if (rootFocused) {
+                                        // No focused desktop item yet: start on the launcher menu button.
+                                        if (repeat == 0) runCatching { desktopFocus.requestFocus() }
+                                        true
+                                    } else if (isRawDpad) {
+                                        // Let Compose move focus between desktop items.
+                                        false
+                                    } else {
+                                        if (repeat == 0) focusManager.moveFocus(direction)
+                                        true
+                                    }
+                                } else if (bridge.editing) {
                                     if (repeat > 0) {
                                         true
                                     } else if (bridge.editMove?.invoke(dx, dy) == true) {
@@ -634,6 +698,7 @@ fun LynShell(
                             }
                             ControlActions.SETTINGS -> {
                                 if (repeat == 0) {
+                                    if (desktopOn) launcherViewModel.setDesktopEnabled(false)
                                     selectTab(LynTab.CONFIG)
                                 }
                                 true
@@ -642,6 +707,11 @@ fun LynShell(
                                 // Every screen uses the same path: click the focused item if it handled
                                 // the click, otherwise let the mapped key fall through to the screen.
                                 if (repeat > 0) return@onPreviewKeyEvent true
+                                if (desktopOn && rootFocused) {
+                                    // No focused desktop item yet: start on the launcher menu button.
+                                    runCatching { desktopFocus.requestFocus() }
+                                    return@onPreviewKeyEvent true
+                                }
                                 when (native.keyCode) {
                                     android.view.KeyEvent.KEYCODE_DPAD_CENTER,
                                     android.view.KeyEvent.KEYCODE_ENTER,
@@ -667,7 +737,7 @@ fun LynShell(
                         if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK) {
                             return@pointerInteropFilter false
                         }
-                        if (activeTab == LynTab.GAME) return@pointerInteropFilter false
+                        if (!desktopOn && activeTab == LynTab.GAME) return@pointerInteropFilter false
                         if (event.actionMasked != MotionEvent.ACTION_MOVE && event.actionMasked != MotionEvent.ACTION_DOWN) {
                             return@pointerInteropFilter true
                         }
@@ -708,6 +778,24 @@ fun LynShell(
                     .navigationBarsPadding()
                     .padding(horizontal = if (isTablet) 16.dp else 10.dp, vertical = 8.dp),
             ) {
+                if (desktopOn) {
+                    DesktopScreen(
+                        state = launcherState,
+                        apps = displayApps,
+                        launcherViewModel = launcherViewModel,
+                        onLaunchApp = launchApp,
+                        onAppLongPress = { appMenuTarget = it },
+                        onOpenTab = { tab ->
+                            launcherViewModel.setDesktopEnabled(false)
+                            if (tab != null) {
+                                openFolderId = null
+                                selectTab(tab)
+                            }
+                        },
+                        firstFocusRequester = desktopFocus,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
                 LynTopBar(onSearch = openCommand, backHint = backHint, backKey = backKeyLabel)
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -796,6 +884,7 @@ fun LynShell(
                         selectedFocusRequester = dockFocus,
                         iconSize = dockIconDp,
                     )
+                }
                 }
             }
             openFolderSpec?.let { folder ->

@@ -32,6 +32,8 @@ import com.example.lynlauncher.plugin.CardOverride
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
+import com.example.lynlauncher.plugin.DesktopItem
+import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
@@ -116,12 +118,28 @@ data class DockUiState(
     val iconDp: Float = DockSettings.DEFAULT_ICON_DP,
 )
 
+/**
+ * Desktop Mode: a second layout with its own dock, desktop grid and recent apps.
+ * Stored apart from the normal launcher prefs, so toggling never changes the normal layout.
+ */
+@Immutable
+data class DesktopUiState(
+    val enabled: Boolean = false,
+    /** Null means the default dock: favorite apps, then the first apps. */
+    val dockPins: List<String>? = null,
+    /** Apps that LYN launched, newest first. Launcher-tracked: no Usage access needed. */
+    val recents: List<String> = emptyList(),
+    /** Null means the default desktop grid: folders, then apps. */
+    val grid: List<DesktopItem>? = null,
+)
+
 /** Launcher state, split by area so each screen reads only what it needs. */
 @Immutable
 data class LauncherUiState(
     val theme: ThemeUiState = ThemeUiState(),
     val home: HomeUiState = HomeUiState(),
     val dock: DockUiState = DockUiState(),
+    val desktop: DesktopUiState = DesktopUiState(),
     val keyMappings: KeyMappings = KeyMappings(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     /** Per-app rules from the active layout pack, keyed by package name. User overrides win. */
@@ -217,6 +235,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val customThemes = ThemeProfiles.decodePrefs(prefs.getString(KEY_THEMES, null))
         val design = readDesign(loaded, customThemes)
         val gameIntro = readGameIntro()
+        val desktop = DesktopUiState(
+            enabled = prefs.getBoolean(KEY_DESKTOP_ON, false),
+            dockPins = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_DOCK, null), DesktopSettings.MAX_DOCK),
+            recents = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_RECENTS, null), DesktopSettings.MAX_DOCK)
+                ?: emptyList(),
+            grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
+        )
 
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
         feedback.setVolume(volume)
@@ -252,6 +277,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 hidden = DockSettings.cleanHidden(readDockHidden()),
                 iconDp = DockSettings.cleanIcon(prefFloat(KEY_DOCK_ICON, DockSettings.DEFAULT_ICON_DP)),
             ),
+            desktop = desktop,
             keyMappings = keyMappings,
             appOverrides = appOverrides,
             packApps = loaded.appRules,
@@ -1033,6 +1059,85 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun readDockHidden(): Set<String> =
         prefs.getString(KEY_DOCK_HIDDEN, null)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
 
+    // ---- desktop mode ----
+
+    /** Turns Desktop Mode on or off and remembers the choice across restarts. */
+    fun setDesktopEnabled(on: Boolean, message: String? = null) {
+        val current = _uiState.value.desktop
+        if (current.enabled == on) {
+            if (message != null) _uiState.update { it.copy(message = message) }
+            return
+        }
+        prefs.edit().putBoolean(KEY_DESKTOP_ON, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(enabled = on),
+                message = message ?: if (on) "DESKTOP MODE: ON" else "DESKTOP MODE: OFF",
+            )
+        }
+    }
+
+    /** Switches between the desktop layout and the normal launcher. */
+    fun toggleDesktopMode() {
+        setDesktopEnabled(!_uiState.value.desktop.enabled)
+    }
+
+    /** Saves the desktop dock pins, in order. Null puts the default pins back. */
+    fun saveDesktopDock(keys: List<String>?) {
+        val clean = keys?.let { DesktopSettings.cleanKeyList(it, DesktopSettings.MAX_DOCK) }
+        prefs.edit().apply {
+            if (clean == null) {
+                remove(KEY_DESKTOP_DOCK)
+            } else {
+                putString(KEY_DESKTOP_DOCK, DesktopSettings.encodeKeyList(clean))
+            }
+        }.apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(dockPins = clean)) }
+    }
+
+    /** Saves the desktop recent apps, newest first. */
+    fun saveDesktopRecents(keys: List<String>) {
+        val clean = DesktopSettings.cleanKeyList(keys, DesktopSettings.MAX_DOCK)
+        prefs.edit().putString(KEY_DESKTOP_RECENTS, DesktopSettings.encodeKeyList(clean)).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(recents = clean)) }
+    }
+
+    /** Puts a launched app at the front of the desktop recent list. */
+    fun recordRecentApp(packageName: String, activityName: String) {
+        val key = DesktopSettings.cleanAppKey(AppOverrides.key(packageName, activityName)) ?: return
+        val current = _uiState.value.desktop.recents
+        if (current.firstOrNull() == key) return
+        saveDesktopRecents(listOf(key) + current.filterNot { it == key })
+    }
+
+    /** Saves the desktop grid cells, validated and clamped. Null puts the default grid back. */
+    fun saveDesktopGrid(items: List<DesktopItem>?) {
+        val clean = items?.let { DesktopSettings.cleanGrid(it) }
+        prefs.edit().apply {
+            if (clean == null) {
+                remove(KEY_DESKTOP_GRID)
+            } else {
+                putString(KEY_DESKTOP_GRID, DesktopSettings.encodeGrid(clean))
+            }
+        }.apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(grid = clean)) }
+    }
+
+    /** Puts the desktop dock, grid and recent apps back to defaults. Desktop on or off stays. */
+    fun resetDesktopLayout() {
+        prefs.edit()
+            .remove(KEY_DESKTOP_DOCK)
+            .remove(KEY_DESKTOP_RECENTS)
+            .remove(KEY_DESKTOP_GRID)
+            .apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockPins = null, recents = emptyList(), grid = null),
+                message = "DESKTOP LAYOUT RESET",
+            )
+        }
+    }
+
     // ---- sound ----
 
     fun setVolume(value: Float) {
@@ -1296,6 +1401,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_PAGE_TRANSITION_EFFECT)
                 .remove(KEY_PAGE_TRANSITION_SPEED)
                 .remove(KEY_PAGE_TRANSITION_QUALITY)
+                .remove(KEY_DESKTOP_ON)
+                .remove(KEY_DESKTOP_DOCK)
+                .remove(KEY_DESKTOP_RECENTS)
+                .remove(KEY_DESKTOP_GRID)
                 .apply()
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
@@ -1319,6 +1428,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     theme = it.theme.copy(customThemes = emptyList()),
                     gameIntro = LynGameIntro(),
                     dock = it.dock.copy(order = emptyList(), hidden = emptySet(), iconDp = DockSettings.DEFAULT_ICON_DP),
+                    desktop = DesktopUiState(),
                 )
             }
             publish(loaded, readDesign(loaded), message = "RESET TO DEFAULTS", status = status)
@@ -2457,6 +2567,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DOCK_ORDER = "dock_order"
         const val KEY_DOCK_HIDDEN = "dock_hidden"
         const val KEY_DOCK_ICON = "dock_icon_dp"
+        const val KEY_DESKTOP_ON = "desktop_mode_on"
+        const val KEY_DESKTOP_DOCK = "desktop_dock_pins"
+        const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
+        const val KEY_DESKTOP_GRID = "desktop_grid_items"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

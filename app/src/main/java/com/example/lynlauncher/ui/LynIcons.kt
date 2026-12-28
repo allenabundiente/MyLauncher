@@ -242,3 +242,87 @@ fun BatteryGlyph(
         }
     }
 }
+
+/** Wi-Fi arcs over a dot, for the desktop menu bar. */
+@Composable
+fun WifiGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 14.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.12f).coerceAtLeast(1.2.dp.toPx())
+        val st = Stroke(width = stroke, cap = StrokeCap.Round)
+        val center = Offset(s * 0.5f, s * 0.80f)
+        for (i in 1..3) {
+            val r = s * (0.16f + i * 0.17f)
+            drawArc(
+                color = tint,
+                startAngle = 225f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = st,
+            )
+        }
+        drawCircle(tint, radius = s * 0.075f, center = center)
+    }
+}
+
+/** Bluetooth rune drawn from lines, for the desktop menu bar. */
+@Composable
+fun BluetoothGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 13.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.12f).coerceAtLeast(1.2.dp.toPx())
+        val st = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(s * 0.22f, s * 0.32f)
+            lineTo(s * 0.78f, s * 0.68f)
+            lineTo(s * 0.50f, s * 0.90f)
+            lineTo(s * 0.50f, s * 0.10f)
+            lineTo(s * 0.78f, s * 0.32f)
+            lineTo(s * 0.22f, s * 0.68f)
+        }
+        drawPath(path, tint, style = st)
+    }
+}
+
+/** Small chevron for menu buttons. */
+@Composable
+fun ChevronGlyph(down: Boolean, tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 10.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.18f).coerceAtLeast(1.2.dp.toPx())
+        val path = Path().apply {
+            if (down) {
+                moveTo(s * 0.15f, s * 0.32f)
+                lineTo(s * 0.50f, s * 0.68f)
+                lineTo(s * 0.85f, s * 0.32f)
+            } else {
+                moveTo(s * 0.15f, s * 0.68f)
+                lineTo(s * 0.50f, s * 0.32f)
+                lineTo(s * 0.85f, s * 0.68f)
+            }
+        }
+        drawPath(path, tint, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** Simple folder outline for desktop folder tiles. */
+@Composable
+fun FolderGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 24.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.09f).coerceAtLeast(1.2.dp.toPx())
+        val st = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(s * 0.12f, s * 0.28f)
+            lineTo(s * 0.42f, s * 0.28f)
+            lineTo(s * 0.52f, s * 0.40f)
+            lineTo(s * 0.88f, s * 0.40f)
+            lineTo(s * 0.88f, s * 0.80f)
+            lineTo(s * 0.12f, s * 0.80f)
+            close()
+        }
+        drawPath(path, tint, style = st)
+    }
+}

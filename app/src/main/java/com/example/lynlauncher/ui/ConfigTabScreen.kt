@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -194,6 +196,7 @@ fun ConfigTabScreen(
 
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmDesktopReset by remember { mutableStateOf(false) }
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
     var selectedSection by rememberSaveable { mutableStateOf("effects") }
@@ -336,6 +339,82 @@ fun ConfigTabScreen(
                 radiusDp = geometry.cardRadiusDp,
                 onClick = { openSystemSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             )
+            }
+
+            ConfigSection(
+                id = "desktop",
+                title = "DESKTOP MODE",
+                subtitle = "A second layout with a top menu bar, floating dock and desktop grid.",
+                activeId = activeSectionId,
+            ) {
+                val freeformSupported = remember(context) {
+                    runCatching {
+                        context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
+                    }.getOrDefault(false)
+                }
+                ConfigCard {
+                    FieldLabel("DESKTOP MODE")
+                    Text(
+                        text = "Desktop mode is a second layout over the wallpaper. Your normal launcher, HOME pages and folders stay as they are. The state is saved.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.enabled) {
+                            viewModel.setDesktopEnabled(true)
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.enabled) {
+                            viewModel.setDesktopEnabled(false)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "SHORTCUTS: CTRL+ALT+D WHILE LYN HAS FOCUS, OR THE ${state.keyMappings.actionLabel(ControlActions.DESKTOP)} KEY. REMAP IT IN KEY MAPPING.",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("THIS TABLET")
+                    Text(
+                        text = "ANDROID ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "FREEFORM WINDOWS: " + if (freeformSupported) "SUPPORTED" else "NOT AVAILABLE",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Windows inside LYN will open as panels in a later update. Other apps cannot be moved, closed or resized by a normal app. The Wi-Fi and Bluetooth items open the Android panels.",
+                        color = palette.mutedText,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigRow(
+                    title = "RESET DESKTOP LAYOUT",
+                    description = "Put the desktop dock, grid and recent apps back to defaults. Desktop on or off stays.",
+                    actionLabel = "RESET",
+                    radiusDp = geometry.cardRadiusDp,
+                    onClick = { confirmDesktopReset = true },
+                )
             }
 
             ConfigSection(
@@ -1765,6 +1844,19 @@ fun ConfigTabScreen(
                 onConfirm = {
                     confirmReset = false
                     viewModel.resetToDefaults()
+                },
+            )
+        }
+
+        if (confirmDesktopReset) {
+            ConfirmDialog(
+                title = "RESET DESKTOP LAYOUT?",
+                body = "The desktop dock, grid positions and recent apps go back to defaults. Desktop mode on or off stays the same.",
+                confirmLabel = "RESET",
+                onDismiss = { confirmDesktopReset = false },
+                onConfirm = {
+                    confirmDesktopReset = false
+                    viewModel.resetDesktopLayout()
                 },
             )
         }
@@ -3882,6 +3974,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
+    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
@@ -3920,6 +4013,7 @@ private val ConfigSidebarLabels = mapOf(
     "effects" to "Effects",
     "page_transitions" to "Page transitions",
     "system" to "System links",
+    "desktop" to "Desktop mode",
     "palette" to "Palette & theme",
     "glass_layout" to "Shape & glass",
     "home_pages" to "Home pages",
@@ -4272,6 +4366,18 @@ private fun SectionGlyph(
                     style = style,
                 )
                 drawCircle(tint, radius = s * 0.10f, center = c)
+            }
+            "desktop" -> {
+                // Screen with a stand.
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(c.x - s * 0.38f, c.y - s * 0.34f),
+                    size = Size(s * 0.76f, s * 0.46f),
+                    cornerRadius = CornerRadius(s * 0.10f, s * 0.10f),
+                    style = style,
+                )
+                drawLine(tint, Offset(c.x, c.y + s * 0.12f), Offset(c.x, c.y + s * 0.32f), stroke, StrokeCap.Round)
+                drawLine(tint, Offset(c.x - s * 0.20f, c.y + s * 0.32f), Offset(c.x + s * 0.20f, c.y + s * 0.32f), stroke, StrokeCap.Round)
             }
             "folders", "glass_icons" -> {
                 // Grid of four tiles.

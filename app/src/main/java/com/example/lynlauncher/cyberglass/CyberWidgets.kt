@@ -42,11 +42,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -253,52 +256,73 @@ fun CyberWidgetCard(
     modifier: Modifier = Modifier,
 ) {
     val variant = CyberWidgets.cleanVariant(widget.type, widget.variant)
-    when (widget.type) {
-        CyberWidgets.CG_MUSIC -> CyberMusicCard(
-            state = musicState,
-            variant = variant,
-            onPrev = onPrev,
-            onTogglePlay = onTogglePlay,
-            onNext = onNext,
-            onSeek = onSeek,
-            onLongPress = onLongPress,
-            modifier = modifier,
-        )
-        CyberWidgets.CG_NOTES -> CyberNotesCard(
-            widget = widget,
-            variant = variant,
-            onNote = onNote,
-            onToggleItem = onToggleNoteItem,
-            onLongPress = onLongPress,
-            modifier = modifier,
-        )
-        CyberWidgets.CG_CLOCK -> {
-            val now = rememberClockTick(1000L)
-            CyberClockCard(
+    // Controls inside the widget read this handler. Tap runs the control, long press opens options.
+    CompositionLocalProvider(LocalCyberWidgetLongPress provides onLongPress) {
+        when (widget.type) {
+            CyberWidgets.CG_MUSIC -> CyberMusicCard(
+                state = musicState,
                 variant = variant,
-                now = now,
+                onPrev = onPrev,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onSeek = onSeek,
                 onLongPress = onLongPress,
                 modifier = modifier,
             )
-        }
-        CyberWidgets.CG_ALARM -> {
-            val now = rememberClockTick(1000L)
-            CyberAlarmCard(
+            CyberWidgets.CG_NOTES -> CyberNotesCard(
                 widget = widget,
                 variant = variant,
-                now = now,
-                onAlarm = onAlarm,
+                onNote = onNote,
+                onToggleItem = onToggleNoteItem,
                 onLongPress = onLongPress,
                 modifier = modifier,
             )
+            CyberWidgets.CG_CLOCK -> {
+                val now = rememberClockTick(1000L)
+                CyberClockCard(
+                    variant = variant,
+                    now = now,
+                    onLongPress = onLongPress,
+                    modifier = modifier,
+                )
+            }
+            CyberWidgets.CG_ALARM -> {
+                val now = rememberClockTick(1000L)
+                CyberAlarmCard(
+                    widget = widget,
+                    variant = variant,
+                    now = now,
+                    onAlarm = onAlarm,
+                    onLongPress = onLongPress,
+                    modifier = modifier,
+                )
+            }
+            CyberWidgets.CG_HUD -> CyberHudCard(
+                variant = variant,
+                onLongPress = onLongPress,
+                modifier = modifier,
+            )
+            else -> Box(modifier.fillMaxSize())
         }
-        CyberWidgets.CG_HUD -> CyberHudCard(
-            variant = variant,
-            onLongPress = onLongPress,
-            modifier = modifier,
-        )
-        else -> Box(modifier.fillMaxSize())
     }
+}
+
+/** Long press handler of the Cyber widget that hosts a control. Opens the widget options. */
+private val LocalCyberWidgetLongPress = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Tap runs the control; long press opens the widget options. */
+@Composable
+private fun Modifier.cyberControlClickable(
+    onClickLabel: String?,
+    onClick: () -> Unit,
+): Modifier {
+    val longPress = LocalCyberWidgetLongPress.current
+    return this.navCombinedClickable(
+        onClickLabel = onClickLabel,
+        onLongClickLabel = "Widget options",
+        onLongClick = { longPress() },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -327,7 +351,7 @@ private fun CyberControlButton(
             .navFocus(shape)
             .clip(shape)
             .background(palette.surfaceSecondary.copy(alpha = 0.18f))
-            .navClickable(onClickLabel = label) { onClick() },
+            .cyberControlClickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -361,6 +385,7 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
     val position = rememberPlayPosition(state)
+    val currentLongPress by rememberUpdatedState(LocalCyberWidgetLongPress.current)
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: (position.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     val shownMs = if (dragging != null) (state.durationMs * fraction).toLong() else position
@@ -381,10 +406,13 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
                 .weight(1f)
                 .height(18.dp)
                 .pointerInput(state.durationMs, onSeek) {
-                    detectTapGestures { offset ->
-                        val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onSeek(f)
-                    }
+                    detectTapGestures(
+                        onLongPress = { currentLongPress() },
+                        onTap = { offset ->
+                            val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            onSeek(f)
+                        },
+                    )
                 }
                 .pointerInput(state.durationMs, onSeek) {
                     detectDragGestures(
@@ -676,7 +704,7 @@ private fun CyberNotesCard(
                         .fillMaxWidth()
                         .heightIn(min = 22.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .navClickable(onClickLabel = "Toggle ${item.text}") { onToggleItem(index) },
+                        .cyberControlClickable(onClickLabel = "Toggle ${item.text}") { onToggleItem(index) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -922,7 +950,7 @@ private fun CyberMiniChip(label: String, onClick: () -> Unit) {
             .navFocus(shape)
             .clip(shape)
             .background(palette.surfaceSecondary.copy(alpha = 0.18f))
-            .navClickable(onClickLabel = label) { onClick() }
+            .cyberControlClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 7.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -985,14 +1013,14 @@ private fun CyberHudCard(
                 value = if (battery.charging) "$batText CHARGING" else batText,
                 fraction = batFraction,
                 accent = accent,
-                modifier = Modifier.navClickable(onClickLabel = "Battery settings") { openBattery() },
+                modifier = Modifier.cyberControlClickable(onClickLabel = "Battery settings") { openBattery() },
             )
             HudBarRow(
                 label = "STORAGE",
                 value = "$storage%",
                 fraction = storeFraction,
                 accent = palette.accentAmber,
-                modifier = Modifier.navClickable(onClickLabel = "Storage settings") { openStorage() },
+                modifier = Modifier.cyberControlClickable(onClickLabel = "Storage settings") { openStorage() },
             )
             HudExtraRow(memory = memory, network = network, uptime = uptime)
         }
@@ -1076,7 +1104,7 @@ private fun HudArc(
     Box(
         modifier = modifier
             .height(80.dp)
-            .navClickable(onClickLabel = "$label settings") { onClick() },
+            .cyberControlClickable(onClickLabel = "$label settings") { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

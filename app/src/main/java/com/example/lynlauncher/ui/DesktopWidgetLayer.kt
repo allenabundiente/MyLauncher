@@ -1,5 +1,6 @@
 package com.example.lynlauncher.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -175,7 +177,17 @@ private fun DesktopWidgetItem(
     val radius = (widget.cornerRadiusDp ?: geometry.cardRadiusDp).coerceIn(0f, 40f)
     val shape = RoundedCornerShape(radius.dp)
     val fill = bentoCardFill(card)
-    val longPress: () -> Unit = { if (!editMode) onOptions() }
+    // A long press on a child control and on the card root can land together. Open options once.
+    var lastLongPressAt by remember(widget.id) { mutableLongStateOf(0L) }
+    val longPress: () -> Unit = {
+        if (!editMode) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastLongPressAt > 350L) {
+                lastLongPressAt = now
+                onOptions()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier

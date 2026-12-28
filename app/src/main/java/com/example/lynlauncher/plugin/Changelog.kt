@@ -11,6 +11,13 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.21.2",
+            title = "CYBER WIDGET LONG PRESS",
+            items = listOf(
+                "LONG PRESS ANYWHERE ON A CYBER WIDGET NOW OPENS THE WIDGET OPTIONS, EVEN OVER THE MUSIC BUTTONS, THE SEEK BAR, THE NOTE CHECKLIST ROWS, THE ALARM CHIPS OR THE HUD ROWS. NORMAL TAPS, THE SEEK DRAG AND THE CHECKLIST TOGGLES STILL WORK AS BEFORE.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.21.1",
             title = "DEX HOME BUTTON",
             items = listOf(

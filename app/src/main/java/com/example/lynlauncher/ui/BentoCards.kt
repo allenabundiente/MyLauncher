@@ -72,6 +72,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lynlauncher.cyberglass.CyberWidgets
+import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
+import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
@@ -114,6 +119,17 @@ data class NowPlayingState(
 fun bentoCardFill(card: BentoCard): Color {
     val palette = LocalLynPalette.current
     val overrides = LocalLynCardOverrides.current
+    // On HOME, a Cyber widget keeps the Cyber panel fill when only the desktop add-on is on.
+    val cyber = LocalCyberGlass.current
+    if (!LocalCyberDesktopScope.current && cyber.desktopOn && !cyber.themeOn && CyberWidgets.isType(card.type)) {
+        val homeCyber = cyberPalette(
+            palette,
+            cyber.accent,
+            desktop = false,
+            accentOverride = LocalCyberAutoAccent.current,
+        )
+        return homeCyber.surfaceContrast
+    }
     return when (card.type) {
         BentoCardTypes.HERO -> overrides["art_widget"]?.bg ?: palette.surfacePrimary
         BentoCardTypes.MUSIC -> overrides["music_widget"]?.bg ?: palette.surfaceContrast

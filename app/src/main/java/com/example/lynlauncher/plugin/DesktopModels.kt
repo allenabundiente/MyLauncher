@@ -388,6 +388,8 @@ object DesktopWidgets {
         cornerRadiusDp = widget.cornerRadiusDp,
         controls = widget.controls,
         note = widget.note,
+        alarm = widget.alarm,
+        alarmOn = widget.alarmOn,
     )
 
     /**

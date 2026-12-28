@@ -131,6 +131,9 @@ object CyberWidgets {
 
     fun isType(type: String?): Boolean = type?.trim()?.lowercase()?.let { it in TYPES } == true
 
+    /** Unique key for a Cyber widget on a HOME page. Keeps its style and alarm apart from desktop widgets. */
+    fun homeKey(layoutVariant: String, cardId: String): String = "home:$layoutVariant:$cardId"
+
     fun label(type: String): String = when (type) {
         CG_MUSIC -> "CYBER MUSIC"
         CG_NOTES -> "CYBER NOTES"
@@ -253,11 +256,16 @@ fun CyberWidgetCard(
     onAlarm: (String, Boolean) -> Unit,
     onSeek: (Float) -> Unit = {},
     onToggleNoteItem: (Int) -> Unit = {},
+    editMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val variant = CyberWidgets.cleanVariant(widget.type, widget.variant)
     // Controls inside the widget read this handler. Tap runs the control, long press opens options.
-    CompositionLocalProvider(LocalCyberWidgetLongPress provides onLongPress) {
+    // In HOME edit mode the gestures turn off so the grid can drag and resize the card.
+    CompositionLocalProvider(
+        LocalCyberWidgetLongPress provides onLongPress,
+        LocalCyberWidgetEditing provides editMode,
+    ) {
         when (widget.type) {
             CyberWidgets.CG_MUSIC -> CyberMusicCard(
                 state = musicState,
@@ -310,12 +318,16 @@ fun CyberWidgetCard(
 /** Long press handler of the Cyber widget that hosts a control. Opens the widget options. */
 private val LocalCyberWidgetLongPress = staticCompositionLocalOf<() -> Unit> { {} }
 
+/** True while the card sits in a HOME edit grid, where controls must not take touches. */
+private val LocalCyberWidgetEditing = staticCompositionLocalOf { false }
+
 /** Tap runs the control; long press opens the widget options. */
 @Composable
 private fun Modifier.cyberControlClickable(
     onClickLabel: String?,
     onClick: () -> Unit,
 ): Modifier {
+    if (LocalCyberWidgetEditing.current) return this
     val longPress = LocalCyberWidgetLongPress.current
     return this.navCombinedClickable(
         onClickLabel = onClickLabel,
@@ -323,6 +335,30 @@ private fun Modifier.cyberControlClickable(
         onLongClick = { longPress() },
         onClick = onClick,
     )
+}
+
+/** Card root tap and long press. Off in HOME edit mode so the grid owns the gestures. */
+@Composable
+private fun Modifier.cyberCardClicks(
+    onClickLabel: String,
+    onLongPress: () -> Unit,
+    onClick: (() -> Unit)? = null,
+): Modifier {
+    if (LocalCyberWidgetEditing.current) return this
+    return if (onClick != null) {
+        this.navCombinedClickable(
+            onClickLabel = onClickLabel,
+            onLongClickLabel = "Widget options",
+            onLongClick = onLongPress,
+            onClick = onClick,
+        )
+    } else {
+        this.navCombinedClickable(
+            onClickLabel = onClickLabel,
+            onLongClickLabel = "Widget options",
+            onLongClick = onLongPress,
+        ) {}
+    }
 }
 
 @Composable
@@ -386,6 +422,7 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
     val accent = palette.accentCoral
     val position = rememberPlayPosition(state)
     val currentLongPress by rememberUpdatedState(LocalCyberWidgetLongPress.current)
+    val editing = LocalCyberWidgetEditing.current
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: (position.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     val shownMs = if (dragging != null) (state.durationMs * fraction).toLong() else position
@@ -405,7 +442,8 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
             modifier = Modifier
                 .weight(1f)
                 .height(18.dp)
-                .pointerInput(state.durationMs, onSeek) {
+                .pointerInput(state.durationMs, onSeek, editing) {
+                    if (editing) return@pointerInput
                     detectTapGestures(
                         onLongPress = { currentLongPress() },
                         onTap = { offset ->
@@ -414,7 +452,8 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
                         },
                     )
                 }
-                .pointerInput(state.durationMs, onSeek) {
+                .pointerInput(state.durationMs, onSeek, editing) {
+                    if (editing) return@pointerInput
                     detectDragGestures(
                         onDragStart = { offset ->
                             dragging = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -489,11 +528,7 @@ private fun CyberMusicCard(
     val phase = if (state.isPlaying && !calm) wavePhase else 0f
     val root = modifier
         .fillMaxSize()
-        .navCombinedClickable(
-            onClickLabel = "Music widget",
-            onLongClickLabel = "Widget options",
-            onLongClick = onLongPress,
-        ) {}
+        .cyberCardClicks(onClickLabel = "Music widget", onLongPress = onLongPress)
         .padding(10.dp)
     if (variant == CyberWidgets.VAR_WAVE) {
         Column(modifier = root, verticalArrangement = Arrangement.SpaceBetween) {
@@ -647,12 +682,7 @@ private fun CyberNotesCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .navCombinedClickable(
-                onClickLabel = "Edit note",
-                onLongClickLabel = "Widget options",
-                onLongClick = onLongPress,
-                onClick = onNote,
-            )
+            .cyberCardClicks(onClickLabel = "Edit note", onLongPress = onLongPress, onClick = onNote)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -760,11 +790,7 @@ private fun CyberClockCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .navCombinedClickable(
-                onClickLabel = "Clock widget",
-                onLongClickLabel = "Widget options",
-                onLongClick = onLongPress,
-            ) {}
+            .cyberCardClicks(onClickLabel = "Clock widget", onLongPress = onLongPress)
             .padding(12.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -845,11 +871,7 @@ private fun CyberAlarmCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .navCombinedClickable(
-                onClickLabel = "Alarm widget",
-                onLongClickLabel = "Widget options",
-                onLongClick = onLongPress,
-            ) {}
+            .cyberCardClicks(onClickLabel = "Alarm widget", onLongPress = onLongPress)
             .padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -998,11 +1020,7 @@ private fun CyberHudCard(
     val openStorage = { openCyberSettings(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS) }
     val root = modifier
         .fillMaxSize()
-        .navCombinedClickable(
-            onClickLabel = "Battery and storage widget",
-            onLongClickLabel = "Widget options",
-            onLongClick = onLongPress,
-        ) {}
+        .cyberCardClicks(onClickLabel = "Battery and storage widget", onLongPress = onLongPress)
     if (variant == CyberWidgets.VAR_BARS) {
         Column(
             modifier = root.padding(10.dp),
@@ -1272,13 +1290,14 @@ private fun readStoragePercent(): Int {
 /** Style picker for the variants of a Cyber Glass desktop widget. */
 @Composable
 internal fun CyberWidgetVariantDialog(
-    widget: DesktopWidget,
+    widgetType: String,
+    variant: String?,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
-    val current = CyberWidgets.cleanVariant(widget.type, widget.variant)
+    val current = CyberWidgets.cleanVariant(widgetType, variant)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1293,7 +1312,7 @@ internal fun CyberWidgetVariantDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "STYLE · ${CyberWidgets.label(widget.type)}",
+                    text = "STYLE · ${CyberWidgets.label(widgetType)}",
                     color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -1306,7 +1325,7 @@ internal fun CyberWidgetVariantDialog(
                 CyberDialogChip("CLOSE", onClick = onDismiss)
             }
             Spacer(Modifier.height(8.dp))
-            CyberWidgets.variants(widget.type).forEach { style ->
+            CyberWidgets.variants(widgetType).forEach { style ->
                 val active = style == current
                 Row(
                     modifier = Modifier
@@ -1314,7 +1333,7 @@ internal fun CyberWidgetVariantDialog(
                         .padding(vertical = 1.dp)
                         .navFocus(RoundedCornerShape(14.dp))
                         .clip(RoundedCornerShape(14.dp))
-                        .navClickable(onClickLabel = CyberWidgets.variantLabel(widget.type, style)) {
+                        .navClickable(onClickLabel = CyberWidgets.variantLabel(widgetType, style)) {
                             onPick(style)
                         }
                         .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -1330,7 +1349,7 @@ internal fun CyberWidgetVariantDialog(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = CyberWidgets.variantLabel(widget.type, style) + if (active) " · ACTIVE" else "",
+                            text = CyberWidgets.variantLabel(widgetType, style) + if (active) " · ACTIVE" else "",
                             color = palette.textOnDark,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -1340,7 +1359,7 @@ internal fun CyberWidgetVariantDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = CyberWidgets.variantHint(widget.type, style),
+                            text = CyberWidgets.variantHint(widgetType, style),
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
@@ -1367,7 +1386,7 @@ internal fun CyberWidgetVariantDialog(
  */
 @Composable
 internal fun CyberWidgetStyleDialog(
-    widget: DesktopWidget,
+    widgetType: String,
     style: CyberWidgetStyle,
     global: CyberGlassSettings,
     onSave: (CyberWidgetStyle) -> Unit,
@@ -1391,7 +1410,7 @@ internal fun CyberWidgetStyleDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "CYBER STYLE · ${CyberWidgets.displayName(widget.type)}",
+                    text = "CYBER STYLE · ${CyberWidgets.displayName(widgetType)}",
                     color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,

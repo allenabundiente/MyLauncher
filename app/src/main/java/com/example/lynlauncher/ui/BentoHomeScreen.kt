@@ -1,6 +1,10 @@
 package com.example.lynlauncher.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -44,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -55,12 +61,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.lynlauncher.cyberglass.CyberAccents
+import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
+import com.example.lynlauncher.cyberglass.CyberWidgetCard
+import com.example.lynlauncher.cyberglass.CyberWidgetStyle
+import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
+import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
+import com.example.lynlauncher.cyberglass.CyberWidgets
+import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
+import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.HomeOrientations
@@ -94,6 +111,7 @@ fun BentoHomeScreen(
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Float) -> Unit = {},
     onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
@@ -110,12 +128,25 @@ fun BentoHomeScreen(
     val feedback = LocalLynFeedback.current
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
+    val context = LocalContext.current
+    val cyber = LocalCyberGlass.current
+    val cyberOn = cyber.themeOn || cyber.desktopOn
+    // The system alarm asks for notification access the first time an alarm turns on.
+    val alarmPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    val askAlarmPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 33 && !CyberAlarmScheduler.canPostNotifications(context)) {
+            runCatching { alarmPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
 
     var editMode by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var focusedCardId by remember { mutableStateOf<String?>(null) }
     var showAddCard by remember { mutableStateOf(false) }
     var styleCard by remember { mutableStateOf<BentoCard?>(null) }
+    var cyberStyleCard by remember { mutableStateOf<BentoCard?>(null) }
     var noteCard by remember { mutableStateOf<BentoCard?>(null) }
     var lookCard by remember { mutableStateOf<BentoCard?>(null) }
     var controlsCard by remember { mutableStateOf<BentoCard?>(null) }
@@ -172,6 +203,7 @@ fun BentoHomeScreen(
                     deletePageTarget != null -> { deletePageTarget = null; true }
                     showAddCard -> { showAddCard = false; true }
                     styleCard != null -> { styleCard = null; true }
+                    cyberStyleCard != null -> { cyberStyleCard = null; true }
                     noteCard != null -> { noteCard = null; true }
                     lookCard != null -> { lookCard = null; true }
                     controlsCard != null -> { controlsCard = null; true }
@@ -185,8 +217,9 @@ fun BentoHomeScreen(
         bridge.setContext(
             bridgeOwner,
             context@{
-                if (showAddCard || styleCard != null || noteCard != null || lookCard != null ||
-                    controlsCard != null || optionsCard != null || pageManager || deletePageTarget != null
+                if (showAddCard || styleCard != null || cyberStyleCard != null || noteCard != null ||
+                    lookCard != null || controlsCard != null || optionsCard != null || pageManager ||
+                    deletePageTarget != null
                 ) {
                     return@context false
                 }
@@ -337,8 +370,53 @@ fun BentoHomeScreen(
                             },
                             onOptions = { card -> optionsCard = card },
                             onCardFocus = { id -> focusedCardId = id },
+                            cyberKey = { card ->
+                                if (cyberOn && CyberWidgets.isType(card.type)) {
+                                    CyberWidgets.homeKey(variant, card.id)
+                                } else {
+                                    null
+                                }
+                            },
                         ) { card ->
-                            when (card.type) {
+                            if (CyberWidgets.isType(card.type)) {
+                                val basePalette = LocalLynPalette.current
+                                val contentPalette = if (!cyber.themeOn && cyberOn) {
+                                    cyberPalette(
+                                        basePalette,
+                                        cyber.accent,
+                                        desktop = false,
+                                        accentOverride = LocalCyberAutoAccent.current,
+                                    )
+                                } else {
+                                    basePalette
+                                }
+                                CompositionLocalProvider(LocalLynPalette provides contentPalette) {
+                                CyberWidgetCard(
+                                    widget = card.toCyberWidget(variant),
+                                    musicState = musicState,
+                                    onLongPress = {
+                                        if (!editMode) {
+                                            feedback?.dockTap()
+                                            optionsCard = card
+                                        }
+                                    },
+                                    onNote = { noteCard = card },
+                                    onPrev = onPrev,
+                                    onTogglePlay = onTogglePlay,
+                                    onNext = onNext,
+                                    onAlarm = { time, on ->
+                                        viewModel.setBentoCardAlarm(variant, card.id, time, on)
+                                        if (on) askAlarmPermission()
+                                    },
+                                    onSeek = onSeek,
+                                    onToggleNoteItem = { index ->
+                                        viewModel.toggleBentoCardNoteItem(variant, card.id, index)
+                                    },
+                                    editMode = editMode,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                }
+                            } else when (card.type) {
                                 BentoCardTypes.MUSIC -> BentoMusicCard(
                                     state = musicState,
                                     card = card,
@@ -498,6 +576,7 @@ fun BentoHomeScreen(
                 onDismiss = { showAddCard = false },
                 onAddType = { type, cardVariant ->
                     viewModel.addBentoCard(variant, type, cardVariant = cardVariant)
+                    if (type == CyberWidgets.CG_ALARM) askAlarmPermission()
                     showAddCard = false
                 },
                 onAddFolder = { folder ->
@@ -517,14 +596,26 @@ fun BentoHomeScreen(
         }
 
         styleCard?.let { card ->
-            StyleDialog(
-                card = card,
-                onDismiss = { styleCard = null },
-                onPick = { chosen ->
-                    viewModel.setBentoCardVariant(variant, card.id, chosen)
-                    styleCard = null
-                },
-            )
+            if (CyberWidgets.isType(card.type)) {
+                CyberWidgetVariantDialog(
+                    widgetType = card.type,
+                    variant = card.variant,
+                    onDismiss = { styleCard = null },
+                    onPick = { chosen ->
+                        viewModel.setBentoCardVariant(variant, card.id, chosen)
+                        styleCard = null
+                    },
+                )
+            } else {
+                StyleDialog(
+                    card = card,
+                    onDismiss = { styleCard = null },
+                    onPick = { chosen ->
+                        viewModel.setBentoCardVariant(variant, card.id, chosen)
+                        styleCard = null
+                    },
+                )
+            }
         }
 
         optionsCard?.let { card ->
@@ -535,7 +626,10 @@ fun BentoHomeScreen(
                 onStyle = if (BentoCardTypes.hasVariants(card.type)) {
                     { styleCard = card }
                 } else null,
-                onNote = if (card.type == BentoCardTypes.NOTES) {
+                onCyberStyle = if (CyberWidgets.isType(card.type) && cyberOn) {
+                    { cyberStyleCard = card }
+                } else null,
+                onNote = if (card.type == BentoCardTypes.NOTES || card.type == CyberWidgets.CG_NOTES) {
                     { noteCard = card }
                 } else null,
                 onControls = if (card.type == BentoCardTypes.CONTROL_PANEL) {
@@ -559,6 +653,22 @@ fun BentoHomeScreen(
                 onSave = { borderOn, opacity, radius ->
                     viewModel.setBentoCardLook(variant, card.id, borderOn, opacity, radius)
                     lookCard = null
+                },
+            )
+        }
+
+        cyberStyleCard?.let { card ->
+            val key = CyberWidgets.homeKey(variant, card.id)
+            CyberWidgetStyleDialog(
+                widgetType = card.type,
+                style = cyber.widgetStyles[key] ?: CyberWidgetStyle.NONE,
+                global = cyber,
+                onDismiss = { cyberStyleCard = null },
+                onSave = { style ->
+                    val next = cyber.widgetStyles.toMutableMap()
+                    if (style.isEmpty) next.remove(key) else next[key] = style
+                    viewModel.setCyberGlass(cyber.copy(widgetStyles = next))
+                    cyberStyleCard = null
                 },
             )
         }
@@ -1026,6 +1136,8 @@ private fun AddCardDialog(
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val cyber = LocalCyberGlass.current
+    val cyberOn = cyber.themeOn || cyber.desktopOn
     var pick by remember { mutableStateOf("types") }
     var styleType by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss) {
@@ -1130,11 +1242,12 @@ private fun AddCardDialog(
                                 .heightIn(max = 380.dp)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            BentoCardTypes.ALL.forEach { type ->
+                            BentoCardTypes.ALL.filter { !CyberWidgets.isType(it) || cyberOn }.forEach { type ->
+                                val isCyber = CyberWidgets.isType(type)
                                 DialogRow(
                                     title = BentoCardTypes.label(type),
                                     subtitle = cardTypeHint(type, columns),
-                                    accent = palette.accentAmber,
+                                    accent = if (isCyber) CyberAccents.color(cyber.accent) else palette.accentAmber,
                                 ) {
                                     when {
                                         type == BentoCardTypes.FOLDER -> pick = "folder"
@@ -1152,7 +1265,9 @@ private fun AddCardDialog(
     }
 }
 
-internal fun cardTypeHint(type: String, columns: Int): String = when (type) {
+internal fun cardTypeHint(type: String, columns: Int): String {
+    if (CyberWidgets.isType(type)) return CyberWidgets.hint(type).uppercase()
+    return when (type) {
     BentoCardTypes.MUSIC -> "NOW PLAYING · CLASSIC, RECORD OR WAVES"
     BentoCardTypes.HERO -> "OWN IMAGE PER HERO CARD"
     BentoCardTypes.CLOCK -> "DIGITAL OR ANALOG DIAL"
@@ -1166,7 +1281,27 @@ internal fun cardTypeHint(type: String, columns: Int): String = when (type) {
     BentoCardTypes.MEMORY -> "RAM USED AND FREE SPACE"
     BentoCardTypes.UPTIME -> "TIME SINCE BOOT, WEEK AND DAY OF YEAR"
     else -> "$columns COLUMN GRID"
+    }
 }
+
+/** Desktop widget form of a HOME Cyber card, so the same Cyber card view draws it. */
+private fun BentoCard.toCyberWidget(layoutVariant: String): DesktopWidget = DesktopWidget(
+    id = if (type == CyberWidgets.CG_ALARM) CyberWidgets.homeKey(layoutVariant, id) else id,
+    type = type,
+    x = 0f,
+    y = 0f,
+    w = 1f,
+    h = 1f,
+    variant = variant,
+    text = text,
+    note = note,
+    controls = controls,
+    alarm = alarm,
+    alarmOn = alarmOn,
+    borderEnabled = borderEnabled,
+    borderOpacity = borderOpacity,
+    cornerRadiusDp = cornerRadiusDp,
+)
 
 @Composable
 private fun DialogMessage(text: String) {

@@ -194,6 +194,7 @@ fun CardOptionsDialog(
     onDismiss: () -> Unit,
     onLook: () -> Unit,
     onStyle: (() -> Unit)?,
+    onCyberStyle: (() -> Unit)? = null,
     onNote: (() -> Unit)?,
     onControls: (() -> Unit)?,
     onEnterEdit: () -> Unit,
@@ -228,6 +229,12 @@ fun CardOptionsDialog(
             CardOptionRow("WIDGET LOOK", "Border, border opacity and corner radius", palette.accentAmber) {
                 onDismiss()
                 onLook()
+            }
+            if (onCyberStyle != null) {
+                CardOptionRow("CYBER STYLE", "Accent, corner, border, blur and opacity for this widget", palette.accentCoral) {
+                    onDismiss()
+                    onCyberStyle()
+                }
             }
             if (onStyle != null) {
                 CardOptionRow("STYLE", "Change the style of this widget", palette.accentCoral) {

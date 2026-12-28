@@ -1,5 +1,6 @@
 package com.example.lynlauncher.plugin
 
+import com.example.lynlauncher.cyberglass.CyberWidgets
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,28 +40,30 @@ object BentoCardTypes {
         MEMORY,
         UPTIME,
         CONTROL_PANEL,
-    )
+    ) + CyberWidgets.TYPES
 
-    fun label(type: String): String = when (type) {
-        MUSIC -> "MUSIC"
-        HERO -> "HERO IMAGE"
-        CLOCK -> "CLOCK"
-        BATTERY -> "BATTERY"
-        STORAGE -> "STORAGE"
-        FOLDER -> "FOLDER"
-        APP -> "APP SHORTCUT"
-        CALENDAR -> "CALENDAR"
-        NOTES -> "TEXT NOTE"
-        MEMORY -> "MEMORY"
-        UPTIME -> "UPTIME"
-        CONTROL_PANEL -> "CONTROL PANEL"
+    fun label(type: String): String = when {
+        CyberWidgets.isType(type) -> CyberWidgets.label(type)
+        type == MUSIC -> "MUSIC"
+        type == HERO -> "HERO IMAGE"
+        type == CLOCK -> "CLOCK"
+        type == BATTERY -> "BATTERY"
+        type == STORAGE -> "STORAGE"
+        type == FOLDER -> "FOLDER"
+        type == APP -> "APP SHORTCUT"
+        type == CALENDAR -> "CALENDAR"
+        type == NOTES -> "TEXT NOTE"
+        type == MEMORY -> "MEMORY"
+        type == UPTIME -> "UPTIME"
+        type == CONTROL_PANEL -> "CONTROL PANEL"
         else -> type.uppercase()
     }
 
     /** Style variants for a card type. More than one entry gives the card a STYLE option. */
-    fun variants(type: String): List<String> = when (type) {
-        MUSIC -> listOf(DEFAULT_VARIANT, MUSIC_VINYL, MUSIC_BLOCKY, MUSIC_WAVY)
-        CLOCK -> listOf(DEFAULT_VARIANT, CLOCK_ANALOG)
+    fun variants(type: String): List<String> = when {
+        CyberWidgets.isType(type) -> CyberWidgets.variants(type)
+        type == MUSIC -> listOf(DEFAULT_VARIANT, MUSIC_VINYL, MUSIC_BLOCKY, MUSIC_WAVY)
+        type == CLOCK -> listOf(DEFAULT_VARIANT, CLOCK_ANALOG)
         else -> listOf(DEFAULT_VARIANT)
     }
 
@@ -68,11 +71,13 @@ object BentoCardTypes {
 
     /** Returns a known variant for the type, or the default variant. */
     fun cleanVariant(type: String, raw: String?): String {
+        if (CyberWidgets.isType(type)) return CyberWidgets.cleanVariant(type, raw)
         val value = raw?.trim()?.lowercase().orEmpty()
         return if (value in variants(type)) value else DEFAULT_VARIANT
     }
 
     fun variantLabel(type: String, variant: String?): String {
+        if (CyberWidgets.isType(type)) return CyberWidgets.variantLabel(type, variant)
         val clean = cleanVariant(type, variant)
         return when {
             type == MUSIC && clean == MUSIC_VINYL -> "SPINNING RECORD"
@@ -86,6 +91,7 @@ object BentoCardTypes {
     }
 
     fun variantHint(type: String, variant: String?): String {
+        if (CyberWidgets.isType(type)) return CyberWidgets.variantHint(type, variant)
         val clean = cleanVariant(type, variant)
         return when {
             type == MUSIC && clean == MUSIC_VINYL -> "ALBUM COVER ON A SPINNING RECORD"
@@ -105,22 +111,25 @@ object BentoCardTypes {
     }
 
     fun minRow(type: String): Int = when (type) {
-        MUSIC, HERO, CALENDAR, CONTROL_PANEL -> 2
+        MUSIC, HERO, CALENDAR, CONTROL_PANEL,
+        CyberWidgets.CG_MUSIC, CyberWidgets.CG_NOTES, CyberWidgets.CG_ALARM, CyberWidgets.CG_HUD -> 2
         else -> 1
     }
 
     fun maxCol(type: String): Int = when (type) {
-        MUSIC, HERO, STORAGE, CALENDAR -> 6
-        CLOCK, BATTERY, FOLDER, APP, NOTES, MEMORY, UPTIME, CONTROL_PANEL -> 4
+        MUSIC, HERO, STORAGE, CALENDAR, CyberWidgets.CG_MUSIC, CyberWidgets.CG_HUD -> 6
+        CLOCK, BATTERY, FOLDER, APP, NOTES, MEMORY, UPTIME, CONTROL_PANEL,
+        CyberWidgets.CG_NOTES, CyberWidgets.CG_CLOCK, CyberWidgets.CG_ALARM -> 4
         else -> 6
     }
 
     fun maxRow(type: String): Int = when (type) {
         MUSIC -> 4
+        CyberWidgets.CG_MUSIC, CyberWidgets.CG_NOTES, CyberWidgets.CG_ALARM, CyberWidgets.CG_HUD -> 4
         HERO -> 6
         FOLDER -> 3
         CALENDAR, NOTES, CONTROL_PANEL -> 4
-        CLOCK, BATTERY, STORAGE, APP, MEMORY, UPTIME -> 2
+        CLOCK, BATTERY, STORAGE, APP, MEMORY, UPTIME, CyberWidgets.CG_CLOCK -> 2
         else -> 4
     }
 
@@ -129,6 +138,7 @@ object BentoCardTypes {
         val wantedW = when (type) {
             APP -> 1
             STORAGE -> 4
+            CyberWidgets.CG_HUD -> 4
             else -> 2
         }
         val wantedH = when (type) {
@@ -165,6 +175,10 @@ data class BentoCard(
     val cornerRadiusDp: Float? = null,
     val controls: String? = null,
     val note: String? = null,
+    /** Alarm time "HH:MM" for a Cyber Glass ALARM card. */
+    val alarm: String? = null,
+    /** Alarm on state for a Cyber Glass ALARM card. */
+    val alarmOn: Boolean = false,
 )
 
 /**
@@ -286,7 +300,8 @@ object BentoLayouts {
         val row = card.row.coerceIn(0, (MAX_ROWS - rowSpan).coerceAtLeast(0))
         val variant = BentoCardTypes.cleanVariant(card.type, card.variant)
             .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
-        val text = if (card.type == BentoCardTypes.NOTES) {
+        val isNote = card.type == BentoCardTypes.NOTES || card.type == CyberWidgets.CG_NOTES
+        val text = if (isNote) {
             cleanText(card.text.orEmpty().filterNot { it == '\r' }, BentoCardTypes.MAX_NOTE_CHARS)
         } else {
             null
@@ -298,7 +313,9 @@ object BentoLayouts {
         } else {
             null
         }
-        val note = if (card.type == BentoCardTypes.NOTES) cleanNoteJson(card.note) else null
+        val note = if (isNote) cleanNoteJson(card.note) else null
+        val alarm = if (card.type == CyberWidgets.CG_ALARM) CyberWidgets.cleanAlarm(card.alarm) else null
+        val alarmOn = card.type == CyberWidgets.CG_ALARM && card.alarmOn
         return card.copy(
             col = col,
             row = row,
@@ -310,6 +327,8 @@ object BentoLayouts {
             cornerRadiusDp = radius,
             controls = controls,
             note = note,
+            alarm = alarm,
+            alarmOn = alarmOn,
         )
     }
 
@@ -390,6 +409,8 @@ object BentoLayouts {
         card.cornerRadiusDp?.let { obj.put("cornerRadiusDp", it.toDouble()) }
         card.controls?.let { obj.put("controls", it) }
         card.note?.let { obj.put("note", it) }
+        card.alarm?.let { obj.put("alarm", it) }
+        if (card.alarmOn) obj.put("alarmOn", true)
         return obj
     }
 
@@ -411,7 +432,10 @@ object BentoLayouts {
         } else {
             null
         }
-        val note = if (type == BentoCardTypes.NOTES) cleanNoteJson(obj.optString("note", "")) else null
+        val isNote = type == BentoCardTypes.NOTES || type == CyberWidgets.CG_NOTES
+        val note = if (isNote) cleanNoteJson(obj.optString("note", "")) else null
+        val alarm = obj.optString("alarm", "").ifBlank { null }
+        val alarmOn = obj.optBoolean("alarmOn", false)
         return BentoCard(
             id = obj.optString("id", ""),
             type = type,
@@ -429,6 +453,8 @@ object BentoLayouts {
             cornerRadiusDp = cornerRadiusDp,
             controls = controls,
             note = note,
+            alarm = alarm,
+            alarmOn = alarmOn,
         )
     }
 

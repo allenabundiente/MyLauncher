@@ -502,7 +502,7 @@ fun CyberGlassConfigSection(
                 LaunchedEffect(id) { editingWidget = null }
             } else {
                 CyberWidgetStyleDialog(
-                    widget = widget,
+                    widgetType = widget.type,
                     style = settings.widgetStyles[id] ?: CyberWidgetStyle.NONE,
                     global = settings,
                     onSave = { style ->

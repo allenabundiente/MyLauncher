@@ -169,7 +169,7 @@ data class CyberGlassSettings(
 
     companion object {
         const val MAX_OVERRIDES = 24
-        private const val MAX_ID = 48
+        private const val MAX_ID = 64
         val DEFAULT = CyberGlassSettings()
 
         fun clean(raw: CyberGlassSettings): CyberGlassSettings {

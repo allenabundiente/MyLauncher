@@ -77,6 +77,7 @@ fun BentoGrid(
     optionsLabel: (BentoCard) -> String? = { null },
     onOptions: ((BentoCard) -> Unit)? = null,
     onCardFocus: (String?) -> Unit = {},
+    cyberKey: (BentoCard) -> String? = { null },
     content: @Composable (BentoCard) -> Unit,
 ) {
     val palette = LocalLynPalette.current
@@ -300,6 +301,7 @@ fun BentoGrid(
                             elevation = if (isDragging) 20.dp else 8.dp,
                             showBorder = card.borderEnabled,
                             borderOpacity = card.borderOpacity,
+                            cyberKey = cyberKey(card),
                         )
                         .then(editGestures),
                 ) {

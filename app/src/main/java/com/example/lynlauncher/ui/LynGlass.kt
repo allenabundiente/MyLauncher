@@ -182,7 +182,8 @@ fun Modifier.glass(
     // Cyber Glass add-on: off by default. The theme add-on styles the whole launcher; the
     // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
     val cyber = LocalCyberGlass.current
-    val cyberOn = cyberGlassActive(cyber)
+    val cyberOn = cyberGlassActive(cyber) ||
+        (cyberKey != null && (cyber.themeOn || cyber.desktopOn))
     val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current) else null
     val perf = effects.performance || cyberStyle?.performance == true
     val cyberBlur = cyberStyle?.blur ?: 1f

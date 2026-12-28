@@ -2052,7 +2052,8 @@ internal fun DesktopScreen(
         if (widget != null) {
             if (CyberWidgets.isType(widget.type)) {
                 CyberWidgetVariantDialog(
-                    widget = widget,
+                    widgetType = widget.type,
+                    variant = widget.variant,
                     onDismiss = { widgetStyle = null },
                     onPick = { chosen ->
                         changeWidget(id) { it.copy(variant = chosen) }
@@ -2080,7 +2081,7 @@ internal fun DesktopScreen(
         } else {
             val cyber = state.cyberGlass
             CyberWidgetStyleDialog(
-                widget = widget,
+                widgetType = widget.type,
                 style = cyber.widgetStyles[id] ?: CyberWidgetStyle.NONE,
                 global = cyber,
                 onSave = { style ->

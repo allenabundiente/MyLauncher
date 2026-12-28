@@ -233,7 +233,7 @@ object CyberAlarmScheduler {
         for (i in 0 until minOf(arr.length(), 64)) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id", "").trim()
-            if (id.isEmpty() || id.length > 48) continue
+            if (id.isEmpty() || id.length > 64) continue
             map[id] = CyberWidgets.cleanAlarm(obj.optString("time", ""))
         }
         return map
@@ -245,7 +245,7 @@ class CyberAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val id = intent.getStringExtra(CyberAlarmScheduler.EXTRA_ID)?.trim().orEmpty()
-        if (id.isEmpty() || id.length > 48) return
+        if (id.isEmpty() || id.length > 64) return
         val time = intent.getStringExtra(CyberAlarmScheduler.EXTRA_TIME).orEmpty()
         when (action) {
             CyberAlarmScheduler.ACTION_RING -> CyberAlarmScheduler.onRing(context, id, time)

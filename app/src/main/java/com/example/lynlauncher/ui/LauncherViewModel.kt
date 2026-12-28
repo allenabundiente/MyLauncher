@@ -15,6 +15,7 @@ import com.example.lynlauncher.data.ArtStorage
 import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberGlassSettings
+import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.desktop.DesktopDockService
 import com.example.lynlauncher.feedback.FeedbackEngine
@@ -1229,17 +1230,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 putString(KEY_DESKTOP_WIDGETS, DesktopWidgets.encode(clean))
             }
         }.apply()
-        CyberAlarmScheduler.sync(appContext, clean)
         _uiState.update { it.copy(desktop = it.desktop.copy(widgets = clean)) }
+        syncCyberAlarms()
     }
 
     /** Removes every desktop widget. */
     fun clearDesktopWidgets() {
         prefs.edit().remove(KEY_DESKTOP_WIDGETS).apply()
-        CyberAlarmScheduler.sync(appContext, emptyList())
         _uiState.update {
             it.copy(desktop = it.desktop.copy(widgets = emptyList()), message = "DESKTOP WIDGETS REMOVED")
         }
+        syncCyberAlarms()
+    }
+
+    /**
+     * Arms the system alarm plan for every on Cyber alarm widget, on the desktop and on HOME
+     * pages. HOME keys use the layout variant so they never clash with desktop widget ids.
+     */
+    private fun syncCyberAlarms() {
+        val state = _uiState.value
+        val homeAlarms = state.homePages.flatMap { (layoutVariant, pages) ->
+            pages.flatMap { page ->
+                page.cards.mapNotNull { card ->
+                    if (card.type != CyberWidgets.CG_ALARM) return@mapNotNull null
+                    DesktopWidget(
+                        id = CyberWidgets.homeKey(layoutVariant, card.id),
+                        type = card.type,
+                        x = 0f,
+                        y = 0f,
+                        w = 1f,
+                        h = 1f,
+                        alarm = card.alarm,
+                        alarmOn = card.alarmOn,
+                    )
+                }
+            }
+        }
+        CyberAlarmScheduler.sync(appContext, state.desktop.widgets + homeAlarms)
     }
 
     /** Turns on freeform launch bounds for other apps. Needs Android 11+ and freeform support. */
@@ -1946,6 +1973,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .putString(KEY_HOME_PAGE_INDEX, indexObj.toString())
             .apply()
         _uiState.update { it.copy(home = it.home.copy(homePages = pages, homePageIndex = indices)) }
+        syncCyberAlarms()
     }
 
     /** Saves the cards of the current page of one layout variant. */
@@ -2099,6 +2127,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return false
         }
         val usedIds = BentoPages.allCards(pagesFor(variant))
+        val isCyber = CyberWidgets.isType(type)
+        val variantName = if (isCyber) {
+            BentoCardTypes.cleanVariant(type, cardVariant)
+        } else {
+            BentoCardTypes.cleanVariant(type, cardVariant)
+                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+        }
         val card = BentoCard(
             id = BentoLayouts.newCardId(type, usedIds),
             type = type,
@@ -2109,10 +2144,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             folderId = folderId,
             packageName = packageName,
             activityName = activityName,
-            variant = BentoCardTypes.cleanVariant(type, cardVariant)
-                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT },
-            text = if (type == BentoCardTypes.NOTES) BentoLayouts.cleanNote(text) else null,
+            variant = variantName,
+            text = when (type) {
+                BentoCardTypes.NOTES -> BentoLayouts.cleanNote(text)
+                CyberWidgets.CG_NOTES -> BentoLayouts.cleanNote(text ?: "NEW NOTE")
+                else -> null
+            },
             controls = if (type == BentoCardTypes.CONTROL_PANEL) ControlTiles.encodeList(ControlTiles.DEFAULT) else null,
+            alarm = if (type == CyberWidgets.CG_ALARM) CyberWidgets.DEFAULT_ALARM else null,
+            alarmOn = type == CyberWidgets.CG_ALARM,
         )
         if (BentoLayouts.clamp(card, columns) == null) return false
         saveCurrentCards(variant, current + card)
@@ -2203,13 +2243,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setBentoCardNote(layoutVariant: String, id: String, doc: NoteDoc) {
         val current = bentoCardsFor(layoutVariant)
         val card = current.firstOrNull { it.id == id } ?: return
-        if (card.type != BentoCardTypes.NOTES) return
+        if (card.type != BentoCardTypes.NOTES && card.type != CyberWidgets.CG_NOTES) return
         val clean = NoteDocs.normalize(doc)
         val plain = BentoLayouts.cleanNote(NoteDocs.plain(clean))
         val encoded = if (clean.isEmpty) null else BentoLayouts.cleanNoteJson(NoteDocs.encode(clean))
         val updated = card.copy(text = plain, note = encoded)
         saveCurrentCards(layoutVariant, current.map { if (it.id == id) updated else it })
         _uiState.update { it.copy(message = if (plain == null) "NOTE CLEARED" else "NOTE SAVED") }
+    }
+
+    /** Flips one checklist item of a Cyber Glass note card on HOME. */
+    fun toggleBentoCardNoteItem(layoutVariant: String, id: String, index: Int) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != CyberWidgets.CG_NOTES) return
+        val updated = CyberWidgets.toggleNoteItem(card.note, index) ?: return
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) it.copy(note = updated) else it })
+    }
+
+    /** Saves the time and on state of a Cyber Glass alarm card on HOME. */
+    fun setBentoCardAlarm(layoutVariant: String, id: String, alarm: String, on: Boolean) {
+        val current = bentoCardsFor(layoutVariant)
+        val card = current.firstOrNull { it.id == id } ?: return
+        if (card.type != CyberWidgets.CG_ALARM) return
+        val clean = CyberWidgets.cleanAlarm(alarm)
+        if (clean == card.alarm && on == card.alarmOn) return
+        saveCurrentCards(layoutVariant, current.map { if (it.id == id) it.copy(alarm = clean, alarmOn = on) else it })
     }
 
     /** Saves the chosen tiles and their order for one CONTROL PANEL card. */

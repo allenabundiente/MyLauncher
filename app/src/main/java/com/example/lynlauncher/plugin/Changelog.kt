@@ -11,6 +11,14 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.21.3",
+            title = "BENTO WIDGET LONG PRESS",
+            items = listOf(
+                "LONG PRESS ON CLASSIC BENTO DESKTOP WIDGET CONTROLS NOW OPENS THE WIDGET OPTIONS INSTEAD OF FIRING THE CONTROL. THIS COVERS THE MUSIC RECORD AND PREVIOUS, PLAY AND NEXT BUTTONS, THE CALENDAR MONTH ARROWS AND THE CONTROL PANEL TILES, INCLUDING THE VOLUME TILE.",
+                "NORMAL TAPS STILL RUN THE CONTROLS. ON THE MOBILE HOME SCREEN NOTHING CHANGES, INCLUDING THE CONTROL PANEL VOLUME TILE LONG PRESS THAT LOWERS THE VOLUME.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.21.2",
             title = "CYBER WIDGET LONG PRESS",
             items = listOf(

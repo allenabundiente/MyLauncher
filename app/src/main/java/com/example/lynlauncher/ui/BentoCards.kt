@@ -171,6 +171,36 @@ fun Modifier.bentoCardClicks(
     }
 }
 
+/**
+ * Long press handler for classic desktop widgets. DesktopWidgetLayer provides it to open widget
+ * options. On HOME it stays null so inner controls keep their own behavior.
+ */
+internal val LocalBentoDesktopLongPress = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * Control clickable for classic Bento cards. A tap runs the control. On a desktop widget a long
+ * press opens the widget options; on HOME it stays a plain clickable so nothing changes there.
+ */
+@Composable
+internal fun Modifier.bentoControlClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val desktopLongPress = LocalBentoDesktopLongPress.current
+    return if (desktopLongPress != null) {
+        this.navCombinedClickable(
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            onLongClickLabel = "Widget options",
+            onLongClick = { desktopLongPress() },
+            onClick = onClick,
+        )
+    } else {
+        this.navClickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
+    }
+}
+
 // ---- MUSIC ----
 
 /**
@@ -309,7 +339,7 @@ fun BentoMusicCard(
                             .clip(CircleShape)
                             .background(Color(0xFF0E0C0B))
                             .semantics { contentDescription = "Record: $title" }
-                            .navClickable(enabled = !editMode, onClickLabel = if (state.isPlaying) "Pause" else "Play") {
+                            .bentoControlClickable(enabled = !editMode, onClickLabel = if (state.isPlaying) "Pause" else "Play") {
                                 onTogglePlay()
                             },
                         contentAlignment = Alignment.Center,
@@ -537,7 +567,7 @@ private fun TransportButton(
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .semantics { contentDescription = label }
-            .navClickable(enabled = enabled, onClickLabel = label) { onClick() },
+            .bentoControlClickable(enabled = enabled, onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -1560,7 +1590,7 @@ private fun MonthArrow(glyph: String, label: String, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(palette.surfaceSecondary.copy(alpha = 0.20f))
             .semantics { contentDescription = label }
-            .navClickable(onClickLabel = label) { onClick() },
+            .bentoControlClickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(

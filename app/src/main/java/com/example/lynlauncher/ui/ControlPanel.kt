@@ -383,6 +383,26 @@ private fun ControlTile(
 ) {
     val palette = LocalLynPalette.current
     val shape = RoundedCornerShape(12.dp)
+    // On a desktop widget a long press opens widget options. On HOME the volume tile keeps
+    // its long press to lower the volume.
+    val desktopLongPress = LocalBentoDesktopLongPress.current
+    val clicks = if (desktopLongPress != null) {
+        Modifier.navCombinedClickable(
+            enabled = enabled,
+            onClickLabel = ControlTiles.label(id),
+            onLongClickLabel = "Widget options",
+            onClick = onClick,
+            onLongClick = { desktopLongPress() },
+        )
+    } else {
+        Modifier.navCombinedClickable(
+            enabled = enabled,
+            onClickLabel = ControlTiles.label(id),
+            onLongClickLabel = if (id == ControlTiles.VOLUME) "Lower volume" else null,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    }
     Column(
         modifier = modifier
             .navFocus(shape)
@@ -390,13 +410,7 @@ private fun ControlTile(
             .background(
                 if (active) accent.copy(alpha = 0.24f) else palette.surfaceSecondary.copy(alpha = 0.14f),
             )
-            .navCombinedClickable(
-                enabled = enabled,
-                onClickLabel = ControlTiles.label(id),
-                onLongClickLabel = if (id == ControlTiles.VOLUME) "Lower volume" else null,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
+            .then(clicks)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.Center,
     ) {

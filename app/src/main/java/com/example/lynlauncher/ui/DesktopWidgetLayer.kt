@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -320,6 +321,8 @@ private fun DesktopWidgetItem(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
+                // Classic Bento controls read this to turn a long press into widget options.
+                CompositionLocalProvider(LocalBentoDesktopLongPress provides longPress) {
                 when (widget.type) {
                     BentoCardTypes.MUSIC -> BentoMusicCard(
                         state = musicState,
@@ -416,6 +419,7 @@ private fun DesktopWidgetItem(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
                 }
             }
         }

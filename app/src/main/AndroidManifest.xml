@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Cyber HUD: read the active network type (normal permission). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Cyber Glass system alarm: ring with a notification, restore after reboot, exact when allowed. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Control panel: Do Not Disturb direct toggle, granted by the user in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Optional desktop dock over other apps. LYN asks with an explanation first. -->
@@ -148,6 +152,22 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lyn_card_widget_info" />
+        </receiver>
+
+        <!-- Cyber Glass alarm: rings with a notification and handles stop and snooze. -->
+        <receiver
+            android:name=".cyberglass.CyberAlarmReceiver"
+            android:exported="false" />
+        <!-- Cyber Glass alarm: re-arms saved alarms after a reboot, app update or clock change. -->
+        <receiver
+            android:name=".cyberglass.CyberAlarmBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- Picker shown by the system when a Home Card widget is added. -->

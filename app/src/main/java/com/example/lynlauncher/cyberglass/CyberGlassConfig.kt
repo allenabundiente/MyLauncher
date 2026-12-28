@@ -1,5 +1,13 @@
 package com.example.lynlauncher.cyberglass
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +44,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.lynlauncher.addons.AddonCatalog
 import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
@@ -254,8 +266,46 @@ fun CyberGlassConfigSection(
     settings: CyberGlassSettings,
     widgets: List<DesktopWidget>,
     onUpdate: (CyberGlassSettings) -> Unit,
+    onImportWidgets: (List<DesktopWidget>) -> Unit = {},
 ) {
     var editingWidget by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var profileNote by remember { mutableStateOf<String?>(null) }
+    var statusTick by remember { mutableStateOf(0) }
+    val exportProfile = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            val text = CyberProfile.encode(settings, widgets)
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(text.toByteArray())
+                } != null
+            }.getOrDefault(false)
+            profileNote = if (ok) "PROFILE EXPORTED" else "EXPORT FAILED: NO FILE ACCESS"
+        }
+    }
+    val importProfile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            val imported = CyberProfile.decode(text)
+            if (imported == null) {
+                profileNote = "IMPORT FAILED: NOT A CYBER GLASS PROFILE"
+            } else {
+                onUpdate(imported.first)
+                onImportWidgets(imported.second)
+                profileNote = "PROFILE IMPORTED: SETTINGS AND ${imported.second.size} WIDGETS"
+            }
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { statusTick += 1 }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { statusTick += 1 }
+    val notifyOk = remember(statusTick) { CyberAlarmScheduler.canPostNotifications(context) }
+    val exactOk = remember(statusTick) { CyberAlarmScheduler.canScheduleExact(context) }
     Box {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CyberCard {
@@ -324,6 +374,70 @@ fun CyberGlassConfigSection(
             }
             Spacer(Modifier.height(4.dp))
             CyberGlassPreview(settings)
+        }
+        CyberCard {
+            CyberLabel("SYSTEM ALARM")
+            CyberNote(
+                "Cyber alarm widgets also ring with an Android notification when LYN is in the background or " +
+                    "the screen is off, with STOP and SNOOZE 5 MIN actions. Android 13 and newer need notification " +
+                    "permission; Android 12 and newer need alarm access for exact timing. Without alarm access the " +
+                    "ring can be a few minutes late. LYN does not show a full-screen alarm over the lock screen. " +
+                    "The in-app ring stays as a fallback when notifications are blocked.",
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "NOTIFICATION: ${if (notifyOk) "ALLOWED" else "NOT ALLOWED"} · " +
+                    "EXACT ALARMS: ${if (exactOk) "ALLOWED" else "NOT ALLOWED"}",
+                color = LocalLynPalette.current.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            CyberChips(
+                options = buildList {
+                    add(
+                        (if (Build.VERSION.SDK_INT >= 33 && !notifyOk) "ALLOW NOTIFICATIONS" else "NOTIFICATION SETTINGS") to false,
+                    )
+                    if (Build.VERSION.SDK_INT >= 31) add("ALARM ACCESS" to false)
+                },
+            ) { index ->
+                if (Build.VERSION.SDK_INT >= 33 && !notifyOk && index == 0) {
+                    runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                } else if (index == 0) {
+                    openCyberSystemScreen(context, Settings.ACTION_APP_NOTIFICATION_SETTINGS, context.packageName)
+                } else {
+                    openCyberSystemScreen(context, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, context.packageName)
+                }
+            }
+        }
+        CyberCard {
+            CyberLabel("ADD-ON PROFILE")
+            CyberNote(
+                "Export or import the add-on settings, per-widget styles and desktop widget layout in one JSON " +
+                    "file. Import replaces the add-on settings and the desktop widgets. A file that is not a " +
+                    "Cyber Glass profile is refused.",
+            )
+            Spacer(Modifier.height(8.dp))
+            CyberChips(listOf("EXPORT PROFILE" to false, "IMPORT PROFILE" to false)) { index ->
+                if (index == 0) {
+                    exportProfile.launch("lyn_cyber_glass_profile.json")
+                } else {
+                    importProfile.launch(arrayOf("application/json", "*/*"))
+                }
+            }
+            profileNote?.let { note ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = note,
+                    color = LocalLynPalette.current.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
         }
         CyberCard {
             CyberLabel("PER-WIDGET STYLE")
@@ -395,6 +509,54 @@ fun CyberGlassConfigSection(
                     onDismiss = { editingWidget = null },
                 )
             }
+        }
+    }
+}
+
+/** CONFIG > ADD-ONS: the list of optional built-in add-ons with their on/off chips. */
+@Composable
+fun AddonsConfigSection(
+    settings: CyberGlassSettings,
+    onUpdate: (CyberGlassSettings) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CyberCard {
+            CyberLabel("ADD-ONS")
+            CyberNote(
+                "Add-ons are optional extras built into LYN, not separate apps. Each add-on has its own " +
+                    "on/off chips and its own settings section in CONFIG. While an add-on is off it does not " +
+                    "change the launcher. New add-ons can use the same theme and desktop slots in later builds.",
+            )
+            Spacer(Modifier.height(10.dp))
+            AddonCatalog.ALL.forEach { addon ->
+                CyberLabel("${addon.name} · INSTALLED")
+                CyberNote(addon.summary)
+                Spacer(Modifier.height(8.dp))
+                if (addon.id == AddonCatalog.CYBER_GLASS) {
+                    CyberToggleRow(label = "THEME ADD-ON", value = settings.themeOn) { on ->
+                        onUpdate(settings.copy(themeOn = on))
+                    }
+                    CyberToggleRow(label = "DESKTOP ADD-ON", value = settings.desktopOn) { on ->
+                        onUpdate(settings.copy(desktopOn = on))
+                    }
+                    CyberNote("DETAILED SETTINGS ARE IN THE CYBER GLASS SECTION IN CONFIG.")
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+private fun openCyberSystemScreen(context: Context, action: String, packageName: String) {
+    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    } else {
+        intent.data = Uri.parse("package:$packageName")
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

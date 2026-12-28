@@ -801,6 +801,8 @@ private fun CyberAlarmCard(
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
     val feedback = LocalLynFeedback.current
+    val context = LocalContext.current
+    val systemAlarm = remember { CyberAlarmScheduler.canPostNotifications(context) }
     val time = CyberWidgets.cleanAlarm(widget.alarm)
     // ASCII digits for the compare, so the alarm also fires in locales with other digit shapes.
     val minuteKey = remember(now) { now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)) }
@@ -809,8 +811,8 @@ private fun CyberAlarmCard(
     var silencedKey by remember(widget.id) { mutableStateOf("") }
     val ringing = fires && silencedKey != minuteKey
     LaunchedEffect(ringing) {
-        // The alarm sound and haptic always fire. Performance mode only reduces motion.
-        if (ringing) feedback?.toggle()
+        // With notification permission the system alarm note rings. Without it the widget rings.
+        if (ringing && !systemAlarm) feedback?.toggle()
     }
     Column(
         modifier = modifier
@@ -900,7 +902,10 @@ private fun CyberAlarmCard(
                         letterSpacing = 0.8.sp,
                         modifier = Modifier.weight(1f),
                     )
-                    CyberMiniChip("STOP") { silencedKey = minuteKey }
+                    CyberMiniChip("STOP") {
+                        silencedKey = minuteKey
+                        CyberAlarmScheduler.dismiss(context, widget.id)
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.example.lynlauncher.ui
 
 import android.bluetooth.BluetoothAdapter
+import android.Manifest
 import android.content.Context
 import android.media.AudioManager
 import android.net.wifi.WifiManager
@@ -99,6 +100,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberDesktopBar
 import com.example.lynlauncher.cyberglass.CyberRadialItem
 import com.example.lynlauncher.cyberglass.CyberRadialMenu
@@ -188,6 +192,15 @@ internal fun DesktopScreen(
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
     val context = LocalContext.current
+    // The system alarm needs the notification permission on Android 13+. Ask only when an alarm turns on.
+    val alarmPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    val askAlarmPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 33 && !CyberAlarmScheduler.canPostNotifications(context)) {
+            runCatching { alarmPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
     val desktop = state.desktop
     val folders = state.folders
     val appByKey = remember(apps) { apps.associateBy { appKey(it) } }
@@ -879,6 +892,7 @@ internal fun DesktopScreen(
     val addWidget: (String) -> Boolean = addW@{ type ->
         val next = DesktopWidgets.added(desktop.widgets, type) ?: return@addW false
         launcherViewModel.saveDesktopWidgets(next)
+        if (DesktopWidgets.cleanType(type) == CyberWidgets.CG_ALARM) askAlarmPermission()
         feedback?.dockTap()
         true
     }
@@ -1019,6 +1033,7 @@ internal fun DesktopScreen(
                     onMove = moveWidget,
                     onResize = resizeWidget,
                     onUpdate = { updated ->
+                        if (updated.type == CyberWidgets.CG_ALARM && updated.alarmOn) askAlarmPermission()
                         launcherViewModel.saveDesktopWidgets(
                             desktop.widgets.map { if (it.id == updated.id) updated else it },
                         )

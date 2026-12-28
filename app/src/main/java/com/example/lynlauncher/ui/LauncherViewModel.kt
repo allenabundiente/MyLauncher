@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.ArtStorage
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberGlassSettings
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.desktop.DesktopDockService
@@ -1228,12 +1229,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 putString(KEY_DESKTOP_WIDGETS, DesktopWidgets.encode(clean))
             }
         }.apply()
+        CyberAlarmScheduler.sync(appContext, clean)
         _uiState.update { it.copy(desktop = it.desktop.copy(widgets = clean)) }
     }
 
     /** Removes every desktop widget. */
     fun clearDesktopWidgets() {
         prefs.edit().remove(KEY_DESKTOP_WIDGETS).apply()
+        CyberAlarmScheduler.sync(appContext, emptyList())
         _uiState.update {
             it.copy(desktop = it.desktop.copy(widgets = emptyList()), message = "DESKTOP WIDGETS REMOVED")
         }
@@ -1869,6 +1872,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_THEME)
                 .remove(KEY_CYBER_GLASS)
                 .apply()
+            CyberAlarmScheduler.sync(appContext, emptyList())
             DesktopDockService.stop(appContext)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }

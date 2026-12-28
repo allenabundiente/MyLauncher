@@ -103,7 +103,6 @@ import androidx.compose.ui.zIndex
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
-import com.example.lynlauncher.cyberglass.CyberDesktopBar
 import com.example.lynlauncher.cyberglass.CyberRadialItem
 import com.example.lynlauncher.cyberglass.CyberRadialPage
 import com.example.lynlauncher.cyberglass.CyberRadialMenu
@@ -184,6 +183,7 @@ internal fun DesktopScreen(
     finderTick: Int = 0,
     appsTick: Int = 0,
     panelTick: Int = 0,
+    radialTick: Int = 0,
     firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -536,10 +536,36 @@ internal fun DesktopScreen(
             }
         }
     }
+    // Radial shortcut (Ctrl+R or the mapped key): opens or closes the overlay when the add-on is on.
+    var lastRadialTick by remember { mutableIntStateOf(radialTick) }
+    LaunchedEffect(radialTick) {
+        if (radialTick > lastRadialTick) {
+            lastRadialTick = radialTick
+            if (state.cyberGlass.desktopOn) {
+                if (radialOpen) {
+                    radialOpen = false
+                    refocusDesktop()
+                } else {
+                    menuOpen = false
+                    quickOpen = false
+                    appGridOpen = false
+                    searchOpen = false
+                    finderOpen = false
+                    widgetAddOpen = false
+                    windowOverviewOpen = false
+                    openFolderId = null
+                    openDockFolder = null
+                    closePile()
+                    radialOpen = true
+                }
+            }
+        }
+    }
     // BACK closes the topmost desktop overlay, then the focused window. The shell then leaves
     // desktop mode. Panel handlers (CONFIG search, HOME edit mode) run before this handler.
     SideEffect {
         bridge.desktopSearchKeys = searchOpen
+        bridge.desktopRadialOpen = radialOpen
         bridge.setDesktopBack(bridgeOwner) {
             when {
                 radialOpen -> {
@@ -961,6 +987,10 @@ internal fun DesktopScreen(
         if (!DesktopNavService.recents()) navPrompt = true
     }
     val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
+    val keyMappingsNow = LocalKeyMappings.current
+    val radialShortcut = remember(keyMappingsNow) {
+        "CTRL+R · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
+    }
 
     Box(
         modifier = modifier
@@ -968,58 +998,8 @@ internal fun DesktopScreen(
             .onGloballyPositioned { dragSpace.rootOrigin = it.positionInRoot() },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (state.cyberGlass.desktopOn) {
-                // Cyber Glass top menu bar: name, active window title, quick actions and clock.
-                CyberDesktopBar(
-                    title = focusedPanel?.let { DesktopPanels.label(it) } ?: "DESKTOP",
-                    onApps = {
-                        menuOpen = false
-                        finderOpen = false
-                        windowOverviewOpen = false
-                        appGridOpen = true
-                    },
-                    onSearch = {
-                        menuOpen = false
-                        searchOpen = true
-                    },
-                    onWindows = {
-                        menuOpen = false
-                        finderOpen = false
-                        appGridOpen = false
-                        searchOpen = false
-                        openFolderId = null
-                        openDockFolder = null
-                        closePile()
-                        windowOverviewOpen = true
-                    },
-                    onAddWidget = {
-                        menuOpen = false
-                        widgetAddOpen = true
-                    },
-                    onRadial = {
-                        menuOpen = false
-                        quickOpen = false
-                        finderOpen = false
-                        searchOpen = false
-                        windowOverviewOpen = false
-                        appGridOpen = false
-                        widgetAddOpen = false
-                        openFolderId = null
-                        openDockFolder = null
-                        closePile()
-                        radialOpen = true
-                    },
-                    onQuickControls = {
-                        menuOpen = false
-                        quickOpen = true
-                        refocusDesktop()
-                    },
-                )
-                Spacer(Modifier.height(6.dp))
-            } else {
-                // No top bar: the LYN button in the dock opens the panel instead.
-                Spacer(Modifier.height(12.dp))
-            }
+            // No top bar: the LYN button in the dock opens the panel instead.
+            Spacer(Modifier.height(12.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1063,7 +1043,10 @@ internal fun DesktopScreen(
                     onSeek = onSeek,
                     modifier = Modifier
                         .matchParentSize()
-                        .zIndex(if (widgetEdit) 2f else 0f),
+                        // The grid layer has a full-size right-click handler, so it takes touch
+                        // events over the widgets. On the Cyber desktop the widget layer sits
+                        // above the grid: long press, options and edit drags then work on touch.
+                        .zIndex(if (widgetEdit) 2f else if (state.cyberGlass.desktopOn) 1.5f else 0f),
                 )
             }
             DesktopGrid(
@@ -1309,6 +1292,12 @@ internal fun DesktopScreen(
                     menuOpen = false
                     widgetAddOpen = true
                 },
+                onOpenRadial = {
+                    menuOpen = false
+                    radialOpen = true
+                },
+                cyberDesktopOn = state.cyberGlass.desktopOn,
+                radialShortcut = radialShortcut,
                 onToggleWidgetEdit = {
                     menuOpen = false
                     widgetEdit = !widgetEdit
@@ -1570,8 +1559,9 @@ internal fun DesktopScreen(
             )
         }
 
-        // Cyber Glass radial shortcut menu: pinned dock apps and desktop actions. Touch and
-        // controller both work. It closes at once if the desktop add-on is turned off.
+        // Cyber Glass radial shortcut menu: pinned dock apps, recents and desktop actions.
+        // Open it with Ctrl+R, the mapped RADIAL key (default R3) or the dock panel row.
+        // It closes at once if the desktop add-on is turned off.
         if (!state.cyberGlass.desktopOn) {
             LaunchedEffect(Unit) { radialOpen = false }
         }
@@ -2331,6 +2321,9 @@ private fun DesktopDockPanel(
     onOpenControls: () -> Unit,
     onOpenWindows: () -> Unit,
     onOpenAddWidget: () -> Unit,
+    onOpenRadial: () -> Unit,
+    cyberDesktopOn: Boolean,
+    radialShortcut: String,
     onToggleWidgetEdit: () -> Unit,
     onClearRecents: () -> Unit,
     onNativeHome: () -> Unit,
@@ -2494,6 +2487,12 @@ private fun DesktopDockPanel(
         DesktopMenuRow(label = "ADD WIDGET", accent = palette.accentAmber) {
             onDismiss()
             onOpenAddWidget()
+        }
+        if (cyberDesktopOn) {
+            DesktopMenuRow(label = "RADIAL MENU  $radialShortcut", accent = palette.accentAmber) {
+                onDismiss()
+                onOpenRadial()
+            }
         }
         if (hasWidgets) {
             DesktopMenuRow(label = if (widgetEdit) "DONE WIDGET EDIT" else "EDIT WIDGETS") {

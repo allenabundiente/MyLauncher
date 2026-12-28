@@ -64,6 +64,8 @@ class ControllerBridge {
     var editing: Boolean by mutableStateOf(false)
     /** True while the desktop search overlay is open and handles its own keys. */
     var desktopSearchKeys: Boolean by mutableStateOf(false)
+    /** True while the desktop radial menu is open and handles direction and confirm keys. */
+    var desktopRadialOpen: Boolean by mutableStateOf(false)
     /** Moves the edited card by grid cells (dx, dy). Returns true when a card was found. */
     var editMove: ((Int, Int) -> Boolean)? = null
     /** Resizes the edited card by cells (dw, dh). Returns true when a card was found. */

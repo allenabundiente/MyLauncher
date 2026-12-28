@@ -353,6 +353,8 @@ fun LynShell(
     val desktopFocus = remember { FocusRequester() }
     // Each bump opens the desktop center search overlay and focuses its field.
     var desktopSearchTick by remember { mutableIntStateOf(0) }
+    // Each bump opens or closes the Cyber Glass radial menu.
+    var desktopRadialTick by remember { mutableIntStateOf(0) }
     // Each bump opens or closes the desktop app finder card.
     var desktopFinderTick by remember { mutableIntStateOf(0) }
     // Desktop shortcuts sent by the activity work even when no Compose item has focus.
@@ -654,6 +656,17 @@ fun LynShell(
                             }
                             return@onPreviewKeyEvent true
                         }
+                        // Desktop radial menu: Ctrl+R while LYN has focus. It opens, or closes when open.
+                        if (desktopOn && launcherState.cyberGlass.desktopOn &&
+                            native.keyCode == android.view.KeyEvent.KEYCODE_R &&
+                            native.isCtrlPressed && !native.isAltPressed
+                        ) {
+                            if (repeat == 0) {
+                                feedback?.dockTap()
+                                desktopRadialTick += 1
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         // App finder popup card: Ctrl + the chosen key (default Ctrl+F).
                         if (desktopOn && launcherState.desktop.finder &&
                             native.isCtrlPressed && !native.isAltPressed &&
@@ -676,6 +689,13 @@ fun LynShell(
                         }
                         // GAME mode handles movement, pages, search, context and back itself.
                         // SELECT still uses the shell path, so it clicks whatever item has focus.
+                        // While the Cyber Glass radial menu is open it handles direction, confirm,
+                        // page and context keys itself. BACK and RADIAL still pass through the shell.
+                        if (desktopOn && bridge.desktopRadialOpen &&
+                            action != ControlActions.RADIAL && action != ControlActions.BACK
+                        ) {
+                            return@onPreviewKeyEvent false
+                        }
                         if (!desktopOn && activeTab == LynTab.GAME && action != ControlActions.CONFIRM) {
                             return@onPreviewKeyEvent false
                         }
@@ -813,6 +833,14 @@ fun LynShell(
                                 }
                                 true
                             }
+                            ControlActions.RADIAL -> {
+                                if (!desktopOn) return@onPreviewKeyEvent false
+                                if (repeat == 0 && launcherState.cyberGlass.desktopOn) {
+                                    feedback?.dockTap()
+                                    desktopRadialTick += 1
+                                }
+                                true
+                            }
                             ControlActions.CONFIRM -> {
                                 // The desktop search overlay takes CONFIRM itself and opens the chosen result.
                                 if (desktopSearchActive) return@onPreviewKeyEvent false
@@ -929,6 +957,7 @@ fun LynShell(
                         finderTick = desktopFinderTick,
                         appsTick = appsShortcutTick,
                         panelTick = panelShortcutTick,
+                        radialTick = desktopRadialTick,
                         panelContent = { tab ->
                             TabBody(
                                 tab = tab,

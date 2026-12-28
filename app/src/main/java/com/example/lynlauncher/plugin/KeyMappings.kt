@@ -17,6 +17,7 @@ object ControlActions {
     const val MOVE_LEFT = "move_left"
     const val MOVE_RIGHT = "move_right"
     const val DESKTOP = "desktop"
+    const val RADIAL = "radial"
 
     val ALL: List<String> = listOf(
         CONFIRM,
@@ -31,6 +32,7 @@ object ControlActions {
         MOVE_LEFT,
         MOVE_RIGHT,
         DESKTOP,
+        RADIAL,
     )
 
     fun label(action: String): String = when (action) {
@@ -46,6 +48,7 @@ object ControlActions {
         MOVE_LEFT -> "MOVE LEFT"
         MOVE_RIGHT -> "MOVE RIGHT"
         DESKTOP -> "DESKTOP MODE"
+        RADIAL -> "RADIAL MENU"
         else -> action.uppercase()
     }
 
@@ -57,6 +60,7 @@ object ControlActions {
         PREV_PAGE, NEXT_PAGE -> "Change HOME page"
         SETTINGS -> "Open the CONFIG tab"
         DESKTOP -> "Switch between desktop mode and the normal launcher"
+        RADIAL -> "Open or close the desktop radial menu (desktop mode with the Cyber Glass desktop add-on)"
         else -> "Move focus or the selected card"
     }
 
@@ -73,6 +77,7 @@ object ControlActions {
         MOVE_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
         MOVE_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
         DESKTOP -> KeyEvent.KEYCODE_BUTTON_SELECT
+        RADIAL -> KeyEvent.KEYCODE_BUTTON_THUMBR
         else -> KeyEvent.KEYCODE_UNKNOWN
     }
 

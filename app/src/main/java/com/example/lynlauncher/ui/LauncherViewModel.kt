@@ -38,6 +38,7 @@ import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopSettings
+import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DesktopWindow
 import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.DockPin
@@ -151,6 +152,8 @@ data class DesktopUiState(
     val finder: Boolean = false,
     /** Key code combined with Ctrl to open or close the finder card. Default F. */
     val finderKey: Int = KeyEvent.KEYCODE_F,
+    /** Dex (desktop mode) theme id, or DesktopTheme.FOLLOW for the active launcher theme. */
+    val theme: String = DesktopTheme.FOLLOW,
 )
 
 /** Launcher state, split by area so each screen reads only what it needs. */
@@ -267,6 +270,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
             finder = prefs.getBoolean(KEY_DESKTOP_FINDER, false),
             finderKey = readDesktopFinderKey(),
+            theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
@@ -1215,6 +1219,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Sets the Dex theme id, or FOLLOW to follow the active launcher theme. Bad ids fall back to FOLLOW. */
+    fun setDesktopTheme(id: String) {
+        val clean = DesktopTheme.clean(id, _uiState.value.customThemes)
+        prefs.edit().apply {
+            if (clean == DesktopTheme.FOLLOW) {
+                remove(KEY_DESKTOP_THEME)
+            } else {
+                putString(KEY_DESKTOP_THEME, clean)
+            }
+        }.apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(theme = clean),
+                message = if (clean == DesktopTheme.FOLLOW) "DEX THEME: FOLLOW LAUNCHER" else "DEX THEME SET",
+            )
+        }
+        // The dock over other apps follows the Dex theme. A start re-reads the theme and restyles it.
+        if (_uiState.value.desktop.overlayDock) DesktopDockService.start(appContext)
+    }
+
     /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
     fun setDesktopFinderKey(keyCode: Int): String {
         if (!isDesktopFinderKey(keyCode)) return "KEY NOT ALLOWED FOR THE APP FINDER"
@@ -1630,6 +1654,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_USAGE)
                 .remove(KEY_DESKTOP_FINDER)
                 .remove(KEY_DESKTOP_FINDER_KEY)
+                .remove(KEY_DESKTOP_THEME)
                 .apply()
             DesktopDockService.stop(appContext)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
@@ -2803,6 +2828,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_USAGE = "desktop_usage_recents"
         const val KEY_DESKTOP_FINDER = "desktop_finder"
         const val KEY_DESKTOP_FINDER_KEY = "desktop_finder_key"
+        const val KEY_DESKTOP_THEME = "desktop_theme"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

@@ -1680,66 +1680,74 @@ private fun DesktopDock(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .pointerInput(magnify) {
-                    if (!magnify) return@pointerInput
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            when (event.type) {
-                                PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
-                                    hoverX = event.changes.lastOrNull()?.position?.x
+        Box {
+            // The glass sits on its own layer behind the icons, so the clip and border stay on
+            // the dock bar. A magnified icon draws over the border instead of being cut by it.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .glass(palette.surfaceContrast, RoundedCornerShape(26.dp), elevation = 20.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .pointerInput(magnify) {
+                        if (!magnify) return@pointerInput
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                when (event.type) {
+                                    PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
+                                        hoverX = event.changes.lastOrNull()?.position?.x
+                                    }
+                                    PointerEventType.Release, PointerEventType.Exit -> hoverX = null
+                                    else -> Unit
                                 }
-                                PointerEventType.Release, PointerEventType.Exit -> hoverX = null
-                                else -> Unit
                             }
                         }
                     }
+                    .onSecondaryClick { onEditDock() }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (shownPins.isNotEmpty()) {
+                    DockGroup(
+                        keys = shownPins,
+                        recent = false,
+                        appByKey = appByKey,
+                        iconSize = iconSize,
+                        slotWidth = slotWidth,
+                        slotStepPx = slotStepPx,
+                        startIndex = 0,
+                        scaleAt = scaleAt,
+                        onLaunch = onLaunch,
+                        onLongPress = { key -> onLongPress(key, false) },
+                        onReorder = onReorderPinned,
+                    )
                 }
-                .onSecondaryClick { onEditDock() }
-                .glass(palette.surfaceContrast, RoundedCornerShape(26.dp), elevation = 20.dp)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (shownPins.isNotEmpty()) {
-                DockGroup(
-                    keys = shownPins,
-                    recent = false,
-                    appByKey = appByKey,
-                    iconSize = iconSize,
-                    slotWidth = slotWidth,
-                    slotStepPx = slotStepPx,
-                    startIndex = 0,
-                    scaleAt = scaleAt,
-                    onLaunch = onLaunch,
-                    onLongPress = { key -> onLongPress(key, false) },
-                    onReorder = onReorderPinned,
-                )
-            }
-            if (shownPins.isNotEmpty() && shownRecents.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(38.dp)
-                        .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
-                )
-            }
-            if (shownRecents.isNotEmpty()) {
-                DockGroup(
-                    keys = shownRecents,
-                    recent = true,
-                    appByKey = appByKey,
-                    iconSize = iconSize,
-                    slotWidth = slotWidth,
-                    slotStepPx = slotStepPx,
-                    startIndex = shownPins.size,
-                    scaleAt = scaleAt,
-                    onLaunch = onLaunch,
-                    onLongPress = { key -> onLongPress(key, true) },
-                    onReorder = onReorderRecent,
-                )
+                if (shownPins.isNotEmpty() && shownRecents.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(38.dp)
+                            .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
+                    )
+                }
+                if (shownRecents.isNotEmpty()) {
+                    DockGroup(
+                        keys = shownRecents,
+                        recent = true,
+                        appByKey = appByKey,
+                        iconSize = iconSize,
+                        slotWidth = slotWidth,
+                        slotStepPx = slotStepPx,
+                        startIndex = shownPins.size,
+                        scaleAt = scaleAt,
+                        onLaunch = onLaunch,
+                        onLongPress = { key -> onLongPress(key, true) },
+                        onReorder = onReorderRecent,
+                    )
+                }
             }
         }
     }

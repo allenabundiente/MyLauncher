@@ -80,6 +80,7 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.HomePageThemes
@@ -344,7 +345,6 @@ fun LynShell(
     var desktopSearchTick by remember { mutableIntStateOf(0) }
     // Each bump opens or closes the desktop app finder card.
     var desktopFinderTick by remember { mutableIntStateOf(0) }
-    val backKeyLabel = remember(keyMappings) { keyMappings.actionLabel(ControlActions.BACK) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
         if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0
@@ -445,6 +445,22 @@ fun LynShell(
     }
     // The theme also sets the design style. A page or tab with its own theme uses that style.
     val tabStyle = ThemeProfiles.styleFor(themeId ?: launcherState.design.preset, launcherState.customThemes)
+    // Dex (desktop mode) can have its own theme, apart from the launcher tabs and HOME pages.
+    val dexThemeId = remember(launcherState.desktop.theme, launcherState.customThemes) {
+        DesktopTheme.clean(launcherState.desktop.theme, launcherState.customThemes)
+    }
+    val dexPalette = remember(palette, dexThemeId, launcherState.packPalette, launcherState.customThemes, systemDark) {
+        if (dexThemeId == DesktopTheme.FOLLOW) {
+            palette
+        } else {
+            ThemeProfiles.paletteFor(dexThemeId, launcherState.packPalette, launcherState.customThemes, systemDark)
+        }
+    }
+    val dexStyle = if (dexThemeId == DesktopTheme.FOLLOW) {
+        tabStyle
+    } else {
+        ThemeProfiles.styleFor(dexThemeId, launcherState.customThemes)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -510,25 +526,6 @@ fun LynShell(
         }
         val dockIconDp = launcherState.dockIconDp.dp
         val windowShape = RoundedCornerShape(if (isTablet) 30.dp else 26.dp)
-
-        // Tells the user where BACK goes next: the tab, folder, page or edit mode it returns to.
-        val backHint: String? = when {
-            bridge.editing -> "FINISH EDIT"
-            else -> {
-                val top = backStack.lastOrNull()
-                when {
-                    top != null && top.folderId != null -> "FOLDER"
-                    top != null && top.tabId != activeTabId -> LynTab.fromId(top.tabId).label
-                    top != null && top.homePages[bentoVariant] != launcherState.homePageIndex[bentoVariant] ->
-                        "PAGE ${(top.homePages[bentoVariant] ?: 0) + 1}"
-                    top != null -> "PREVIOUS"
-                    activeTabId != LynTab.HOME.id -> LynTab.HOME.label
-                    (launcherState.homePageIndex[bentoVariant] ?: 0) > 0 ->
-                        "PAGE ${launcherState.homePageIndex[bentoVariant] ?: 0}"
-                    else -> null
-                }
-            }
-        }
 
         // BACK goes one page back: topmost dialog or edit mode first, then the page history,
         // then HOME, then the previous HOME page. It never jumps straight to HOME.
@@ -849,6 +846,7 @@ fun LynShell(
                     .padding(horizontal = if (isTablet) 16.dp else 10.dp, vertical = 8.dp),
             ) {
                 if (desktopOn) {
+                    LynPaletteScope(dexPalette, dexStyle) {
                     DesktopScreen(
                         state = launcherState,
                         apps = displayApps,
@@ -918,9 +916,8 @@ fun LynShell(
                         firstFocusRequester = desktopFocus,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    }
                 } else {
-                LynTopBar(onSearch = openCommand, backHint = backHint, backKey = backKeyLabel)
-                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

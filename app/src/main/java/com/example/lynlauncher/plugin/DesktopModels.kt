@@ -3,6 +3,18 @@ package com.example.lynlauncher.plugin
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Desktop Mode (Dex) theme choice. FOLLOW uses the active launcher theme. */
+object DesktopTheme {
+    const val FOLLOW = "follow"
+
+    /** Returns a valid theme id, or [FOLLOW] when the value is empty, bad or unknown. */
+    fun clean(raw: String?, themes: List<CustomTheme>): String {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value == FOLLOW) return FOLLOW
+        return ThemeProfiles.cleanSelectedId(value, themes, fallback = FOLLOW)
+    }
+}
+
 /** One icon on the desktop grid: an app shortcut or a HOME folder. */
 data class DesktopItem(
     val kind: String,

@@ -114,6 +114,7 @@ import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.ControlActions
+import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
@@ -481,6 +482,43 @@ fun ConfigTabScreen(
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("DEX THEME")
+                    Text(
+                        text = "Give desktop mode its own look, apart from the mobile launcher and its tabs. FOLLOW LAUNCHER uses the active theme. A preset or a custom theme changes the colors and glass style of desktop mode: the menu bar, dock, grid, finder card, windows and the dock over other apps. The wallpaper, layout, effects and normal launcher keep their own settings.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val dexPresets = remember {
+                        listOf(LynPalettes.PACK to "PACK") + LynPalettes.PRESETS.map { it.id to it.label }
+                    }
+                    val dexThemes = state.customThemes
+                    val dexTheme = DesktopTheme.clean(state.desktop.theme, dexThemes)
+                    ChipRow {
+                        PillChip(label = "FOLLOW LAUNCHER", selected = dexTheme == DesktopTheme.FOLLOW) {
+                            viewModel.setDesktopTheme(DesktopTheme.FOLLOW)
+                        }
+                        dexPresets.forEach { (id, label) ->
+                            PillChip(
+                                label = styledThemeLabel(label, id, dexThemes),
+                                selected = dexTheme == id,
+                            ) {
+                                viewModel.setDesktopTheme(id)
+                            }
+                        }
+                        dexThemes.forEach { custom ->
+                            PillChip(
+                                label = styledThemeLabel(custom.name, custom.id, dexThemes),
+                                selected = dexTheme == custom.id,
+                            ) {
+                                viewModel.setDesktopTheme(custom.id)
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
@@ -4329,7 +4367,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay",
+    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

@@ -33,11 +33,13 @@ import com.example.lynlauncher.R
 import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.DesktopSettings
+import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.LauncherPackLoader
 import com.example.lynlauncher.plugin.LoadedPacks
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.ThemeProfiles
+import com.example.lynlauncher.plugin.ThemeStyles
 
 /**
  * Optional persistent dock over other apps. It starts only after the user allows drawing over
@@ -49,9 +51,16 @@ class DesktopDockService : Service() {
 
     private var windowManager: WindowManager? = null
     private var dockView: View? = null
+    private var dockStrip: LinearLayout? = null
+    private var dockBackground: GradientDrawable? = null
+    private var dockDivider: View? = null
+    private var dockClose: TextView? = null
     private var added = false
     private var pendingAdd = false
     @Volatile private var destroyed = false
+
+    /** Palette and design style for the strip, from the Dex theme or the launcher theme. */
+    private data class StripTheme(val palette: LynPalette, val style: String)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,37 +79,69 @@ class DesktopDockService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!added && !pendingAdd) {
+        if (!pendingAdd) {
             // The palette comes from pack files, so read it off the main thread.
+            // A start while the strip is shown re-reads the theme, so color changes apply at once.
             pendingAdd = true
             val main = Handler(Looper.getMainLooper())
             Thread {
-                val palette = resolvePalette()
+                val theme = resolveTheme()
                 main.post {
                     pendingAdd = false
-                    if (!destroyed && !added && DesktopExtras.overlayGranted(this)) {
-                        addDock(palette)
-                    }
+                    if (destroyed || !DesktopExtras.overlayGranted(this)) return@post
+                    if (added) applyTheme(theme) else addDock(theme)
                 }
             }.start()
         }
         return START_NOT_STICKY
     }
 
-    /** Active launcher palette: design preset, custom themes, pack palette and system dark mode. */
-    private fun resolvePalette(): LynPalette {
+    /**
+     * Active strip theme: the Dex theme when one is chosen, else the launcher theme.
+     * Uses the design preset, custom themes, pack palette and system dark mode.
+     */
+    private fun resolveTheme(): StripTheme {
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val loaded = runCatching { LauncherPackLoader(this).load() }.getOrNull() ?: LoadedPacks()
         val themes = runCatching {
             ThemeProfiles.decodePrefs(prefs.getString("custom_themes", null))
         }.getOrDefault(emptyList())
         val fallback = LynPalettes.cleanPreset(loaded.defaultDesign.preset)
-        val preset = ThemeProfiles.cleanSelectedId(prefs.getString("design_preset", null), themes, fallback)
+        val launcherPreset = ThemeProfiles.cleanSelectedId(prefs.getString("design_preset", null), themes, fallback)
+        // The strip belongs to desktop mode, so it follows the Dex theme when one is chosen.
+        val dexTheme = DesktopTheme.clean(prefs.getString("desktop_theme", null), themes)
+        val preset = if (dexTheme == DesktopTheme.FOLLOW) launcherPreset else dexTheme
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        return runCatching {
+        val palette = runCatching {
             ThemeProfiles.paletteFor(preset, loaded.palette, themes, systemDark)
         }.getOrDefault(loaded.palette)
+        val style = runCatching { ThemeProfiles.styleFor(preset, themes) }
+            .getOrDefault(ThemeStyles.GLASS)
+        return StripTheme(palette, style)
+    }
+
+    /** Strip fill, border color and border width in pixels for the theme style. */
+    private fun stripColors(theme: StripTheme, dp: (Int) -> Int): Triple<Int, Int, Int> {
+        val palette = theme.palette
+        return when (ThemeStyles.clean(theme.style)) {
+            ThemeStyles.FLAT -> Triple(palette.surfaceContrast.toArgb(), palette.surfaceContrast.toArgb(), 0)
+            ThemeStyles.OUTLINE -> Triple(
+                palette.surfaceContrast.copy(alpha = 0.40f).toArgb(),
+                palette.accentCoral.copy(alpha = 0.85f).toArgb(),
+                dp(2),
+            )
+            ThemeStyles.NEO -> Triple(
+                palette.surfaceContrast.copy(alpha = 0.96f).toArgb(),
+                palette.textOnDark.copy(alpha = 0.30f).toArgb(),
+                dp(1),
+            )
+            else -> Triple(
+                palette.surfaceContrast.copy(alpha = 0.90f).toArgb(),
+                palette.textOnDark.copy(alpha = 0.22f).toArgb(),
+                dp(1),
+            )
+        }
     }
 
     private fun showNotification(): Boolean {
@@ -140,7 +181,7 @@ class DesktopDockService : Service() {
         }.isSuccess
     }
 
-    private fun addDock(palette: LynPalette) {
+    private fun addDock(theme: StripTheme) {
         val wm = windowManager ?: return
         if (!DesktopExtras.overlayGranted(this)) return
         val dp: (Int) -> Int = { value ->
@@ -150,22 +191,24 @@ class DesktopDockService : Service() {
                 resources.displayMetrics,
             ).toInt()
         }
-        // Palette colors from the active launcher theme, so the strip matches the launcher.
-        val surface = palette.surfaceContrast.copy(alpha = 0.90f).toArgb()
-        val border = palette.textOnDark.copy(alpha = 0.22f).toArgb()
+        val palette = theme.palette
+        // Colors and shape follow the Dex theme (or the launcher theme when Dex follows it).
+        val (surface, border, borderWidth) = stripColors(theme, dp)
         val dividerColor = palette.surfaceSecondary.copy(alpha = 0.35f).toArgb()
         val closeTint = palette.accentAmber.toArgb()
+        val stripBackground = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(22).toFloat()
+            setColor(surface)
+            setStroke(borderWidth, border)
+        }
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
-                setColor(surface)
-                setStroke(dp(1), border)
-            }
+            background = stripBackground
         }
+        var dividerView: View? = null
         val entries = dockApps().take(MAX_STRIP)
         entries.forEach { entry ->
             val image = ImageView(this).apply {
@@ -179,6 +222,7 @@ class DesktopDockService : Service() {
         }
         if (entries.isNotEmpty()) {
             val divider = View(this).apply { setBackgroundColor(dividerColor) }
+            dividerView = divider
             strip.addView(
                 divider,
                 LinearLayout.LayoutParams(dp(26), dp(1)).apply {
@@ -213,8 +257,33 @@ class DesktopDockService : Service() {
         val ok = runCatching { wm.addView(strip, params) }.isSuccess
         if (ok) {
             dockView = strip
+            dockStrip = strip
+            dockBackground = stripBackground
+            dockDivider = dividerView
+            dockClose = close
             added = true
         }
+    }
+
+    /** Updates the live strip colors and shape when the Dex theme or launcher theme changes. */
+    private fun applyTheme(theme: StripTheme) {
+        val strip = dockStrip ?: return
+        val dp: (Int) -> Int = { value ->
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                value.toFloat(),
+                resources.displayMetrics,
+            ).toInt()
+        }
+        val palette = theme.palette
+        val (surface, border, borderWidth) = stripColors(theme, dp)
+        dockBackground?.let { background ->
+            background.setColor(surface)
+            background.setStroke(borderWidth, border)
+        }
+        dockDivider?.setBackgroundColor(palette.surfaceSecondary.copy(alpha = 0.35f).toArgb())
+        dockClose?.setTextColor(palette.accentAmber.toArgb())
+        strip.invalidate()
     }
 
     private data class DockEntry(val key: String, val label: String, val intent: Intent, val icon: Drawable?)
@@ -325,6 +394,10 @@ class DesktopDockService : Service() {
         destroyed = true
         dockView?.let { view -> runCatching { windowManager?.removeView(view) } }
         dockView = null
+        dockStrip = null
+        dockBackground = null
+        dockDivider = null
+        dockClose = null
         added = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()

@@ -1,5 +1,6 @@
 package com.example.lynlauncher.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -43,11 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.ControlTiles
 import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.plugin.DesktopWidgets
+import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -76,11 +79,15 @@ internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): Des
 internal fun DesktopWidgetLayer(
     widgets: List<DesktopWidget>,
     editMode: Boolean,
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
     musicState: NowPlayingState,
     onMove: (DesktopWidget, Float, Float) -> Unit,
     onResize: (DesktopWidget, Float, Float) -> Unit,
     onOptions: (DesktopWidget) -> Unit,
     onNote: (DesktopWidget) -> Unit,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -97,11 +104,15 @@ internal fun DesktopWidgetLayer(
                     editMode = editMode,
                     areaW = widthPx,
                     areaH = heightPx,
+                    apps = apps,
+                    folders = folders,
                     musicState = musicState,
                     onMove = { nx, ny -> onMove(widget, nx, ny) },
                     onResize = { nw, nh -> onResize(widget, nw, nh) },
                     onOptions = { onOptions(widget) },
                     onNote = { onNote(widget) },
+                    onLaunch = onLaunch,
+                    onOpenFolder = onOpenFolder,
                     onPrev = onPrev,
                     onTogglePlay = onTogglePlay,
                     onNext = onNext,
@@ -117,11 +128,15 @@ private fun DesktopWidgetItem(
     editMode: Boolean,
     areaW: Float,
     areaH: Float,
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
     musicState: NowPlayingState,
     onMove: (Float, Float) -> Unit,
     onResize: (Float, Float) -> Unit,
     onOptions: () -> Unit,
     onNote: () -> Unit,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -130,6 +145,7 @@ private fun DesktopWidgetItem(
     val geometry = LocalLynGeometry.current
     val density = LocalDensity.current
     val card = remember(widget) { DesktopWidgets.toCard(widget) }
+    val folder = remember(widget.folderId, folders) { folders.firstOrNull { it.id == widget.folderId } }
     val baseW = (widget.w * areaW).coerceAtLeast(1f)
     val baseH = (widget.h * areaH).coerceAtLeast(1f)
     val minW = DesktopWidgets.MIN_W * areaW
@@ -331,21 +347,58 @@ private fun DesktopWidgetItem(
                         onLongPress = longPress,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    BentoCardTypes.FOLDER -> BentoFolderCard(
+                        folder = folder,
+                        apps = apps,
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        onOpen = onOpenFolder,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.APP -> BentoAppCard(
+                        card = card,
+                        apps = apps,
+                        editMode = false,
+                        onLongPress = longPress,
+                        onLaunch = onLaunch,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
     }
 }
 
-/** Picker for a new desktop widget. Shows a note when the desktop has no room left. */
+/**
+ * Picker for a new desktop widget. APP SHORTCUT and FOLDER first ask for an app or a HOME folder.
+ * Shows a note when the desktop has no room left.
+ */
 @Composable
 internal fun DesktopWidgetAddDialog(
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
     onAdd: (String) -> Boolean,
+    onAddApp: (AppEntry) -> Boolean,
+    onAddFolder: (FolderSpec) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    val iconShape = rememberIconShape()
     var note by remember { mutableStateOf<String?>(null) }
+    var pick by remember { mutableStateOf<String?>(null) }
+    val title = when (pick) {
+        "app" -> "APP SHORTCUT"
+        "folder" -> "FOLDER"
+        else -> "ADD WIDGET"
+    }
+    val subtitle = when (pick) {
+        "app" -> "PICK AN APP FOR THIS SHORTCUT. THE SHORTCUT OPENS THE APP."
+        "folder" -> "PICK A HOME FOLDER FOR THIS WIDGET. THE WIDGET OPENS THE FOLDER APPS."
+        else -> "PICK A LYN WIDGET FOR THE DESKTOP. YOU CAN MOVE, RESIZE AND CHANGE ITS LOOK AFTER YOU ADD IT. UP TO ${DesktopWidgets.MAX_WIDGETS} WIDGETS."
+    }
+    val noRoom = "NO ROOM FOR ANOTHER WIDGET. MOVE OR REMOVE ONE FIRST."
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -356,22 +409,31 @@ internal fun DesktopWidgetAddDialog(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "ADD WIDGET",
+                    text = title,
                     color = palette.accentAmber,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                WidgetDialogClose(onDismiss)
+                if (pick != null) {
+                    WidgetDialogChip("BACK") {
+                        note = null
+                        pick = null
+                    }
+                }
+                WidgetDialogChip("CLOSE", onDismiss)
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "PICK A LYN WIDGET FOR THE DESKTOP. YOU CAN MOVE, RESIZE AND CHANGE ITS LOOK AFTER YOU ADD IT. UP TO ${DesktopWidgets.MAX_WIDGETS} WIDGETS.",
+                text = subtitle,
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
@@ -396,17 +458,143 @@ internal fun DesktopWidgetAddDialog(
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                DesktopWidgets.TYPES.forEach { type ->
-                    WidgetOptionRow(
-                        title = BentoCardTypes.label(type),
-                        subtitle = cardTypeHint(type, 4),
-                        accent = palette.accentCoral,
-                        symbol = "+",
-                    ) {
-                        if (onAdd(type)) {
-                            onDismiss()
-                        } else {
-                            note = "NO ROOM FOR ANOTHER WIDGET. MOVE OR REMOVE ONE FIRST."
+                when (pick) {
+                    "app" -> {
+                        if (apps.isEmpty()) {
+                            Text(
+                                text = "NO APPS FOUND.",
+                                color = palette.mutedText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                        apps.forEach { app ->
+                            val shape = RoundedCornerShape(12.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navFocus(shape)
+                                    .clip(shape)
+                                    .navClickable(onClickLabel = "Add ${app.label}") {
+                                        if (onAddApp(app)) onDismiss() else note = noRoom
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                val icon = rememberAppIcon(app)
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(iconShape)
+                                        .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (icon != null) {
+                                        Image(
+                                            bitmap = icon,
+                                            contentDescription = app.label,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(iconShape),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = app.label.take(1).uppercase(),
+                                            color = palette.textOnDark,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = app.label,
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    "folder" -> {
+                        if (folders.isEmpty()) {
+                            Text(
+                                text = "NO HOME FOLDERS. MAKE A FOLDER ON HOME FIRST.",
+                                color = palette.mutedText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                        folders.forEach { folder ->
+                            val shape = RoundedCornerShape(12.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navFocus(shape)
+                                    .clip(shape)
+                                    .navClickable(onClickLabel = "Add ${folder.title}") {
+                                        if (onAddFolder(folder)) onDismiss() else note = noRoom
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(iconShape)
+                                        .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = folder.title.take(1).uppercase(),
+                                        color = palette.accentAmber,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = folder.title,
+                                        color = palette.textOnDark,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${folder.packages.size} APPS",
+                                        color = palette.mutedText,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 8.sp,
+                                        letterSpacing = 0.6.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> DesktopWidgets.TYPES.forEach { type ->
+                        WidgetOptionRow(
+                            title = BentoCardTypes.label(type),
+                            subtitle = cardTypeHint(type, 4),
+                            accent = palette.accentCoral,
+                            symbol = "+",
+                        ) {
+                            note = null
+                            when (type) {
+                                BentoCardTypes.APP -> pick = "app"
+                                BentoCardTypes.FOLDER -> pick = "folder"
+                                else -> if (onAdd(type)) onDismiss() else note = noRoom
+                            }
                         }
                     }
                 }
@@ -453,7 +641,7 @@ internal fun DesktopWidgetOptionsDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                WidgetDialogClose(onDismiss)
+                WidgetDialogChip("CLOSE", onDismiss)
             }
             Spacer(Modifier.height(8.dp))
             WidgetOptionRow(
@@ -572,7 +760,7 @@ private fun WidgetOptionRow(
 }
 
 @Composable
-private fun WidgetDialogClose(onDismiss: () -> Unit) {
+private fun WidgetDialogChip(label: String, onClick: () -> Unit) {
     val palette = LocalLynPalette.current
     val shape = RoundedCornerShape(999.dp)
     Box(
@@ -580,12 +768,12 @@ private fun WidgetDialogClose(onDismiss: () -> Unit) {
             .navFocus(shape)
             .clip(shape)
             .background(palette.surfaceSecondary.copy(alpha = 0.22f))
-            .navClickable(onClickLabel = "Close") { onDismiss() }
+            .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "CLOSE",
+            text = label,
             color = palette.textOnDark,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,

@@ -862,6 +862,31 @@ internal fun DesktopScreen(
         feedback?.dockTap()
         true
     }
+    val addAppWidget: (AppEntry) -> Boolean = { app ->
+        val next = DesktopWidgets.added(
+            desktop.widgets,
+            BentoCardTypes.APP,
+            packageName = app.packageName,
+            activityName = app.activityName,
+        )
+        if (next == null) {
+            false
+        } else {
+            launcherViewModel.saveDesktopWidgets(next)
+            feedback?.dockTap()
+            true
+        }
+    }
+    val addFolderWidget: (FolderSpec) -> Boolean = { folder ->
+        val next = DesktopWidgets.added(desktop.widgets, BentoCardTypes.FOLDER, folderId = folder.id)
+        if (next == null) {
+            false
+        } else {
+            launcherViewModel.saveDesktopWidgets(next)
+            feedback?.dockTap()
+            true
+        }
+    }
     val moveWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nx, ny ->
         launcherViewModel.saveDesktopWidgets(
             desktop.widgets.map { if (it.id == widget.id) it.copy(x = nx, y = ny) else it },
@@ -944,6 +969,8 @@ internal fun DesktopScreen(
                 DesktopWidgetLayer(
                     widgets = desktop.widgets,
                     editMode = widgetEdit,
+                    apps = apps,
+                    folders = folders,
                     musicState = musicState,
                     onMove = moveWidget,
                     onResize = resizeWidget,
@@ -954,6 +981,11 @@ internal fun DesktopScreen(
                     onNote = { widget ->
                         feedback?.dockTap()
                         widgetNote = widget.id
+                    },
+                    onLaunch = launch,
+                    onOpenFolder = { folder ->
+                        feedback?.folderOpen()
+                        openFolderId = folder.id
                     },
                     onPrev = onPrev,
                     onTogglePlay = onTogglePlay,
@@ -1626,7 +1658,11 @@ internal fun DesktopScreen(
 
     if (widgetAddOpen) {
         DesktopWidgetAddDialog(
+            apps = apps,
+            folders = folders,
             onAdd = addWidget,
+            onAddApp = addAppWidget,
+            onAddFolder = addFolderWidget,
             onDismiss = { widgetAddOpen = false },
         )
     }

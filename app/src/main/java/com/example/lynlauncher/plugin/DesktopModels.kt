@@ -201,7 +201,8 @@ object DesktopWindows {
 /**
  * One LYN widget placed on the desktop (Dex) surface. Position and size are fractions of the
  * desktop area, so a layout stays inside the screen after a rotation or a size change.
- * [variant] is a style for MUSIC or CLOCK; [text], [note] and [controls] hold the widget data.
+ * [variant] is a style for MUSIC or CLOCK; [text], [note] and [controls] hold the widget data;
+ * [folderId], [packageName] and [activityName] pick the folder or app of a FOLDER or APP widget.
  */
 data class DesktopWidget(
     val id: String,
@@ -211,6 +212,9 @@ data class DesktopWidget(
     val w: Float,
     val h: Float,
     val variant: String? = null,
+    val folderId: String? = null,
+    val packageName: String? = null,
+    val activityName: String? = null,
     val text: String? = null,
     val note: String? = null,
     val controls: String? = null,
@@ -221,8 +225,9 @@ data class DesktopWidget(
 
 /**
  * Rules and JSON codec for desktop widgets. A desktop widget is one of LYN's own HOME widget
- * types that needs no app, folder or image pick. Bad ids, unknown types and out-of-range bounds
- * are dropped or clamped, so damaged saved data falls back to safe values and never crashes.
+ * types. APP SHORTCUT and FOLDER hold a picked app or HOME folder; HERO IMAGE stays on HOME.
+ * Bad ids, unknown types, missing picks and out-of-range bounds are dropped or clamped, so
+ * damaged saved data falls back to safe values and never crashes.
  */
 object DesktopWidgets {
     const val MAX_WIDGETS = 8
@@ -230,7 +235,7 @@ object DesktopWidgets {
     const val MIN_H = 0.14f
     private const val MAX_ID = 40
 
-    /** Types a desktop widget can use. APP, FOLDER and HERO cards need HOME data and stay there. */
+    /** Types a desktop widget can use. HERO IMAGE needs HOME image data and stays there. */
     val TYPES: List<String> = listOf(
         BentoCardTypes.CLOCK,
         BentoCardTypes.BATTERY,
@@ -241,6 +246,8 @@ object DesktopWidgets {
         BentoCardTypes.NOTES,
         BentoCardTypes.CONTROL_PANEL,
         BentoCardTypes.MUSIC,
+        BentoCardTypes.FOLDER,
+        BentoCardTypes.APP,
     )
 
     fun cleanType(raw: String?): String? =
@@ -254,6 +261,8 @@ object DesktopWidgets {
         BentoCardTypes.CONTROL_PANEL -> 0.34f to 0.32f
         BentoCardTypes.STORAGE -> 0.30f to 0.20f
         BentoCardTypes.CLOCK -> 0.26f to 0.24f
+        BentoCardTypes.FOLDER -> 0.28f to 0.24f
+        BentoCardTypes.APP -> 0.16f to 0.16f
         else -> 0.24f to 0.18f
     }
 
@@ -262,6 +271,21 @@ object DesktopWidgets {
         if (!id.all { it.isLetterOrDigit() || it == '_' || it == '-' }) return null
         return id
     }
+
+    private fun cleanPackage(raw: String?): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 } ?: return null
+        if (!value.all { it.isLetterOrDigit() || it == '.' || it == '_' }) return null
+        return value
+    }
+
+    private fun cleanActivity(raw: String?): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 } ?: return null
+        if (value.any { it.isISOControl() }) return null
+        return value
+    }
+
+    private fun cleanFolderId(raw: String?): String? =
+        raw?.filterNot { it.isISOControl() }?.trim()?.take(80)?.ifEmpty { null }
 
     /** Desktop widgets with unique ids, known types and clamped bounds. Extras are dropped. */
     fun clean(raw: List<DesktopWidget>): List<DesktopWidget> {
@@ -290,6 +314,11 @@ object DesktopWidgets {
             val maxY = (1f - h).coerceAtLeast(0f)
             val x = item.x.takeIf { it.isFinite() }?.coerceIn(0f, maxX) ?: 0.03f.coerceAtMost(maxX)
             val y = item.y.takeIf { it.isFinite() }?.coerceIn(0f, maxY) ?: 0.03f.coerceAtMost(maxY)
+            val folderId = if (type == BentoCardTypes.FOLDER) cleanFolderId(item.folderId) else null
+            if (type == BentoCardTypes.FOLDER && folderId == null) return@forEach
+            val packageName = if (type == BentoCardTypes.APP) cleanPackage(item.packageName) else null
+            val activityName = if (type == BentoCardTypes.APP) cleanActivity(item.activityName) else null
+            if (type == BentoCardTypes.APP && (packageName == null || activityName == null)) return@forEach
             val variant = BentoCardTypes.cleanVariant(type, item.variant)
                 .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
             out.add(
@@ -301,6 +330,9 @@ object DesktopWidgets {
                     w = w,
                     h = h,
                     variant = variant,
+                    folderId = folderId,
+                    packageName = packageName,
+                    activityName = activityName,
                     text = BentoLayouts.cleanNote(item.text),
                     note = BentoLayouts.cleanNoteJson(item.note),
                     controls = if (type == BentoCardTypes.CONTROL_PANEL) {
@@ -326,6 +358,9 @@ object DesktopWidgets {
         colSpan = 1,
         rowSpan = 1,
         variant = widget.variant,
+        folderId = widget.folderId,
+        packageName = widget.packageName,
+        activityName = widget.activityName,
         text = widget.text,
         borderEnabled = widget.borderEnabled,
         borderOpacity = widget.borderOpacity,
@@ -335,11 +370,21 @@ object DesktopWidgets {
     )
 
     /**
-     * Adds one widget of [type] at the first free spot on a coarse step grid. Returns null when
-     * the list is full, the type is unknown or no free spot is left.
+     * Adds one widget of [type] at the first free spot on a coarse step grid. A FOLDER widget
+     * needs [folderId]; an APP widget needs [packageName] and [activityName]. Returns null when
+     * the list is full, the type or pick is bad, or no free spot is left.
      */
-    fun added(current: List<DesktopWidget>, type: String): List<DesktopWidget>? {
+    fun added(
+        current: List<DesktopWidget>,
+        type: String,
+        folderId: String? = null,
+        packageName: String? = null,
+        activityName: String? = null,
+    ): List<DesktopWidget>? {
         val cleanType = cleanType(type) ?: return null
+        val folder = if (cleanType == BentoCardTypes.FOLDER) cleanFolderId(folderId) ?: return null else null
+        val pkg = if (cleanType == BentoCardTypes.APP) cleanPackage(packageName) ?: return null else null
+        val act = if (cleanType == BentoCardTypes.APP) cleanActivity(activityName) ?: return null else null
         val base = clean(current)
         if (base.size >= MAX_WIDGETS) return null
         val (w, h) = defaultSize(cleanType)
@@ -358,6 +403,9 @@ object DesktopWidgets {
             y = spot.second,
             w = w,
             h = h,
+            folderId = folder,
+            packageName = pkg,
+            activityName = act,
             text = if (cleanType == BentoCardTypes.NOTES) "NEW NOTE" else null,
             controls = if (cleanType == BentoCardTypes.CONTROL_PANEL) {
                 ControlTiles.encodeList(ControlTiles.DEFAULT)
@@ -394,6 +442,9 @@ object DesktopWidgets {
             obj.put("w", win.w.toDouble())
             obj.put("h", win.h.toDouble())
             if (win.variant != null) obj.put("variant", win.variant)
+            if (win.folderId != null) obj.put("folderId", win.folderId)
+            if (win.packageName != null) obj.put("packageName", win.packageName)
+            if (win.activityName != null) obj.put("activityName", win.activityName)
             if (win.text != null) obj.put("text", win.text)
             if (win.note != null) obj.put("note", win.note)
             if (win.controls != null) obj.put("controls", win.controls)
@@ -422,6 +473,9 @@ object DesktopWidgets {
                     w = obj.optDouble("w", Double.NaN).toFloat(),
                     h = obj.optDouble("h", Double.NaN).toFloat(),
                     variant = obj.optString("variant", "").ifBlank { null },
+                    folderId = obj.optString("folderId", "").ifBlank { null },
+                    packageName = obj.optString("packageName", "").ifBlank { null },
+                    activityName = obj.optString("activityName", "").ifBlank { null },
                     text = obj.optString("text", "").ifBlank { null },
                     note = obj.optString("note", "").ifBlank { null },
                     controls = obj.optString("controls", "").ifBlank { null },

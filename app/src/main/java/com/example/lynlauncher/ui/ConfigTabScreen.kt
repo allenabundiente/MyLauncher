@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
@@ -95,9 +96,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.BrowserChoice
+import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
@@ -201,6 +205,10 @@ fun ConfigTabScreen(
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmDesktopReset by remember { mutableStateOf(false) }
+    // Optional desktop permission screens: state is re-read when the launcher resumes.
+    var pendingDesktopPermission by remember { mutableStateOf<String?>(null) }
+    var desktopResumeTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { desktopResumeTick += 1 }
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
     var selectedSection by rememberSaveable { mutableStateOf("effects") }
@@ -365,11 +373,10 @@ fun ConfigTabScreen(
                 subtitle = "A second layout with a top menu bar, floating dock, desktop grid, app grid and search.",
                 activeId = activeSectionId,
             ) {
-                val freeformSupported = remember(context) {
-                    runCatching {
-                        context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
-                    }.getOrDefault(false)
-                }
+                val freeformSupported = remember(context) { DesktopExtras.freeformSupported(context) }
+                val canLaunchBounds = remember(context) { DesktopExtras.canSetLaunchBounds(context) }
+                val overlayGranted = remember(desktopResumeTick) { DesktopExtras.overlayGranted(context) }
+                val usageGranted = remember(desktopResumeTick) { DesktopExtras.usageGranted(context) }
                 ConfigCard {
                     FieldLabel("DESKTOP MODE")
                     Text(
@@ -432,6 +439,126 @@ fun ConfigTabScreen(
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("OTHER APPS")
+                    Text(
+                        text = "These options are optional. CONFIG explains each permission before LYN asks for it. All other desktop functions work if you refuse.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "OPEN APPS IN WINDOWS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Ask Android to open other apps in a freeform window at a set size, centered on the screen. This needs Android 11 or newer and freeform window support. A normal app cannot force this, and Android may ignore the size. No permission is needed.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (canLaunchBounds) "FREEFORM SUPPORT: AVAILABLE" else "FREEFORM SUPPORT: NOT AVAILABLE ON THIS TABLET",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.freeformBounds && canLaunchBounds) {
+                            viewModel.setDesktopFreeformBounds(true)
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.freeformBounds) {
+                            viewModel.setDesktopFreeformBounds(false)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "DOCK OVER OTHER APPS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Show a small dock with your pinned apps on the left edge over other apps. Android needs the 'display over other apps' permission for this. While the dock shows, LYN runs a foreground service with a notification. Tap the X on the dock to turn it off.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "OVERLAY PERMISSION: " + if (overlayGranted) "ALLOWED" else "NOT ALLOWED",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.overlayDock && overlayGranted) {
+                            if (overlayGranted) {
+                                viewModel.setDesktopOverlayDock(true)
+                            } else {
+                                pendingDesktopPermission = "overlay"
+                            }
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.overlayDock) {
+                            viewModel.setDesktopOverlayDock(false)
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "RECENT APPS FROM USAGE ACCESS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Android usage access lets LYN read which apps you used last and show them in the desktop dock recents. Android needs 'usage access' permission for this. If you refuse, the dock still shows the apps that LYN launched.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "USAGE ACCESS PERMISSION: " + if (usageGranted) "ALLOWED" else "NOT ALLOWED",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.usageRecents && usageGranted) {
+                            if (usageGranted) {
+                                viewModel.setDesktopUsageRecents(true)
+                            } else {
+                                pendingDesktopPermission = "usage"
+                            }
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.usageRecents) {
+                            viewModel.setDesktopUsageRecents(false)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigRow(
@@ -1877,12 +2004,30 @@ fun ConfigTabScreen(
         if (confirmDesktopReset) {
             ConfirmDialog(
                 title = "RESET DESKTOP LAYOUT?",
-                body = "The desktop dock, grid positions and recent apps go back to defaults. Desktop mode on or off stays the same.",
+                body = "The desktop dock, grid positions, recent apps and windows go back to defaults. Desktop mode on or off stays the same.",
                 confirmLabel = "RESET",
                 onDismiss = { confirmDesktopReset = false },
                 onConfirm = {
                     confirmDesktopReset = false
                     viewModel.resetDesktopLayout()
+                },
+            )
+        }
+
+        pendingDesktopPermission?.let { which ->
+            val isOverlay = which == "overlay"
+            ConfirmDialog(
+                title = if (isOverlay) "DOCK OVER OTHER APPS?" else "RECENT APPS FROM USAGE ACCESS?",
+                body = if (isOverlay) {
+                    "LYN shows a small dock with your pinned apps on the left edge over other apps. Android needs the 'display over other apps' permission for this. While the dock shows, LYN runs a foreground service with a notification. Tap ALLOW to open the Android screen and turn on the permission. If you refuse, all other LYN functions still work."
+                } else {
+                    "Android usage access lets LYN read which apps you used last and show them in the desktop dock recents. Tap ALLOW to open the Android screen and turn on usage access for LYN. If you refuse, the dock still shows the apps that LYN launched."
+                },
+                confirmLabel = "ALLOW",
+                onDismiss = { pendingDesktopPermission = null },
+                onConfirm = {
+                    pendingDesktopPermission = null
+                    openDesktopPermission(context, isOverlay)
                 },
             )
         }
@@ -4000,7 +4145,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray",
+    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
@@ -4702,6 +4847,24 @@ private fun ConfigRow(
                 fontSize = 11.sp,
                 letterSpacing = 1.sp,
             )
+        }
+    }
+}
+
+/**
+ * Opens the Android permission screen for an optional desktop extra: draw over other apps,
+ * or usage access. Falls back to the top-level settings page.
+ */
+private fun openDesktopPermission(context: Context, overlay: Boolean) {
+    val intent = if (overlay) {
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+    } else {
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+    }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val opened = runCatching { context.startActivity(intent) }.isSuccess
+    if (!opened) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

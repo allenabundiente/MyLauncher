@@ -72,6 +72,7 @@ import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.AppShortcuts
+import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppOverrides
@@ -256,8 +257,18 @@ fun LynShell(
         configSectionTick += 1
     }
     // Every launch from LYN goes into the desktop recent list. No Usage access is needed.
+    // In desktop mode, with the option on and freeform supported, Android gets launch bounds.
     val launchApp: (AppEntry) -> Unit = { app ->
-        viewModel.launch(app)
+        val bounds = if (launcherState.desktop.enabled &&
+            launcherState.desktop.freeformBounds &&
+            DesktopExtras.canSetLaunchBounds(context)
+        ) {
+            val (screenW, screenH) = DesktopExtras.screenSize(context)
+            DesktopExtras.launchBounds(screenW, screenH)
+        } else {
+            null
+        }
+        viewModel.launch(app, bounds)
         launcherViewModel.recordRecentApp(app.packageName, app.activityName)
     }
     // HOME pressed while the launcher is open: leave desktop mode, go to HOME and clear history.

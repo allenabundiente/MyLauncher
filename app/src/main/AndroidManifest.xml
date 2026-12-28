@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Tactile ticks on dock and folder taps. No INTERNET permission by design. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -7,6 +8,15 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Control panel: Do Not Disturb direct toggle, granted by the user in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Optional desktop dock over other apps. LYN asks with an explanation first. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Foreground service that keeps the optional overlay dock alive, with a notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Optional desktop recents from Usage access. LYN asks with an explanation first. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Android 11+ package visibility, needed to list launchable apps. -->
     <queries>
@@ -76,6 +86,16 @@
             android:grantUriPermissions="false"
             android:label="@string/app_name"
             android:syncable="false" />
+
+        <!-- Optional persistent dock over other apps. Starts only after the user allows it. -->
+        <service
+            android:name=".desktop.DesktopDockService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent desktop dock over other apps, turned on by the user in LYN settings" />
+        </service>
 
         <!-- Empty listener: lets the launcher read the active media session. -->
         <service

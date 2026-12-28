@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Rect
 import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -125,9 +126,12 @@ class AppRepository(context: Context) {
 
     /**
      * Starts [packageName] on the home task.
+     * When [bounds] is set and freeform support was checked by the caller, Android is asked to
+     * open the app in a freeform window at those bounds. A refused request falls back to a
+     * normal launch.
      * Returns false if the app is gone or does not accept a launch intent.
      */
-    fun launch(app: AppEntry): Boolean {
+    fun launch(app: AppEntry, bounds: Rect? = null): Boolean {
         if (app.isWebApp) return launchWebApp(app)
         val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
             ?: Intent(Intent.ACTION_MAIN).apply {
@@ -138,7 +142,9 @@ class AppRepository(context: Context) {
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
         )
         return try {
-            appContext.startActivity(launchIntent)
+            // Bounds are used only when the caller checked Android 11+ and freeform support.
+            val placed = bounds != null && DesktopExtras.startWithBounds(appContext, launchIntent, bounds)
+            if (!placed) appContext.startActivity(launchIntent)
             true
         } catch (e: RuntimeException) {
             // ActivityNotFoundException, SecurityException and similar failures.

@@ -3,6 +3,7 @@ package com.example.lynlauncher.ui
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Rect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.AppEntry
@@ -100,8 +101,8 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
         repository.refresh()
     }
 
-    /** Launches [app]. Must be called from the main thread. */
-    fun launch(app: AppEntry): Boolean = repository.launch(app)
+    /** Launches [app]. Optional freeform [bounds] are used only when the caller checked support. */
+    fun launch(app: AppEntry, bounds: Rect? = null): Boolean = repository.launch(app, bounds)
 
     /** Starts an installed app by package name, for example from a lyn://app/ link. */
     fun launchPackage(packageName: String): Boolean = repository.launchPackage(packageName)

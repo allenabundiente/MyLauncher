@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.lynlauncher.data.ArtStorage
+import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.data.WebApps
+import com.example.lynlauncher.desktop.DesktopDockService
 import com.example.lynlauncher.feedback.FeedbackEngine
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverride
@@ -135,6 +137,14 @@ data class DesktopUiState(
     val grid: List<DesktopItem>? = null,
     /** Desktop windows: open state, minimized, bounds, maximized and focus order. */
     val windows: List<DesktopWindow> = DesktopWindows.defaults(),
+    /** Optional: ask Android for freeform launch bounds, only on tablets that support it. */
+    val freeformBounds: Boolean = false,
+    /** Optional: small persistent dock over other apps. Needs the overlay permission. */
+    val overlayDock: Boolean = false,
+    /** Optional: read recent apps with Usage access. Off: recents are the apps LYN launched. */
+    val usageRecents: Boolean = false,
+    /** Package names from Usage access, newest first. Empty when access is missing. */
+    val usageRecentPackages: List<String> = emptyList(),
 )
 
 /** Launcher state, split by area so each screen reads only what it needs. */
@@ -246,6 +256,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?: emptyList(),
             grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
             windows = DesktopWindows.decode(prefs.getString(KEY_DESKTOP_WINDOWS, null)),
+            freeformBounds = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false),
+            overlayDock = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false),
+            usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
         )
 
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
@@ -1135,6 +1148,128 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(windows = clean)) }
     }
 
+    /** Turns on freeform launch bounds for other apps. Needs Android 11+ and freeform support. */
+    fun setDesktopFreeformBounds(on: Boolean) {
+        val allowed = on && DesktopExtras.canSetLaunchBounds(appContext)
+        if (on && !allowed) {
+            _uiState.update { it.copy(message = "FREEFORM WINDOWS NOT AVAILABLE") }
+            return
+        }
+        prefs.edit().putBoolean(KEY_DESKTOP_FREEFORM, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(freeformBounds = allowed),
+                message = if (allowed) "OPEN APPS IN WINDOWS: ON" else "OPEN APPS IN WINDOWS: OFF",
+            )
+        }
+    }
+
+    /** Turns the optional dock over other apps on or off. Starts only with the overlay permission. */
+    fun setDesktopOverlayDock(on: Boolean) {
+        if (on && !DesktopExtras.overlayGranted(appContext)) {
+            prefs.edit().putBoolean(KEY_DESKTOP_OVERLAY, false).apply()
+            DesktopDockService.stop(appContext)
+            _uiState.update {
+                it.copy(
+                    desktop = it.desktop.copy(overlayDock = false),
+                    message = "OVERLAY PERMISSION NOT GRANTED",
+                )
+            }
+            return
+        }
+        prefs.edit().putBoolean(KEY_DESKTOP_OVERLAY, on).apply()
+        if (on) DesktopDockService.start(appContext) else DesktopDockService.stop(appContext)
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(overlayDock = on),
+                message = if (on) "DOCK OVER OTHER APPS: ON" else "DOCK OVER OTHER APPS: OFF",
+            )
+        }
+    }
+
+    /** Turns optional recent apps from Usage access on or off. Works only with usage access. */
+    fun setDesktopUsageRecents(on: Boolean) {
+        if (on && !DesktopExtras.usageGranted(appContext)) {
+            prefs.edit().putBoolean(KEY_DESKTOP_USAGE, false).apply()
+            _uiState.update {
+                it.copy(
+                    desktop = it.desktop.copy(usageRecents = false, usageRecentPackages = emptyList()),
+                    message = "USAGE ACCESS NOT GRANTED",
+                )
+            }
+            return
+        }
+        prefs.edit().putBoolean(KEY_DESKTOP_USAGE, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(
+                    usageRecents = on,
+                    usageRecentPackages = if (on) it.desktop.usageRecentPackages else emptyList(),
+                ),
+                message = if (on) "USAGE RECENTS: ON" else "USAGE RECENTS: OFF",
+            )
+        }
+        if (on) refreshUsageRecents()
+    }
+
+    /** Reads recent apps off the main thread. No usage access means an empty list. */
+    fun refreshUsageRecents() {
+        if (!_uiState.value.desktop.usageRecents) return
+        if (!DesktopExtras.usageGranted(appContext)) {
+            _uiState.update { it.copy(desktop = it.desktop.copy(usageRecentPackages = emptyList())) }
+            return
+        }
+        viewModelScope.launch {
+            val packages = withContext(Dispatchers.IO) { DesktopExtras.usageRecentPackages(appContext) }
+            _uiState.update {
+                it.copy(desktop = it.desktop.copy(usageRecentPackages = packages))
+            }
+        }
+    }
+
+    /**
+     * Re-reads the optional desktop extras after the launcher returns to the foreground.
+     * A removed permission or a dock closed from its own X turns the saved option off.
+     */
+    fun refreshDesktopExtras() {
+        val savedFreeform = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false)
+        val freeformOn = savedFreeform && DesktopExtras.canSetLaunchBounds(appContext)
+        val overlayPref = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false)
+        val usagePref = prefs.getBoolean(KEY_DESKTOP_USAGE, false)
+        val overlayOn = overlayPref && DesktopExtras.overlayGranted(appContext)
+        val usageOn = usagePref && DesktopExtras.usageGranted(appContext)
+        val edits = prefs.edit()
+        var dirty = false
+        if (savedFreeform != freeformOn) {
+            edits.putBoolean(KEY_DESKTOP_FREEFORM, freeformOn)
+            dirty = true
+        }
+        if (overlayPref != overlayOn) {
+            edits.putBoolean(KEY_DESKTOP_OVERLAY, overlayOn)
+            dirty = true
+        }
+        if (usagePref != usageOn) {
+            edits.putBoolean(KEY_DESKTOP_USAGE, usageOn)
+            dirty = true
+        }
+        if (dirty) edits.apply()
+        if (overlayOn) DesktopDockService.start(appContext) else DesktopDockService.stop(appContext)
+        val current = _uiState.value.desktop
+        if (current.freeformBounds != freeformOn || current.overlayDock != overlayOn || current.usageRecents != usageOn) {
+            _uiState.update {
+                it.copy(
+                    desktop = it.desktop.copy(
+                        freeformBounds = freeformOn,
+                        overlayDock = overlayOn,
+                        usageRecents = usageOn,
+                        usageRecentPackages = if (usageOn) it.desktop.usageRecentPackages else emptyList(),
+                    ),
+                )
+            }
+        }
+        if (usageOn) refreshUsageRecents()
+    }
+
     /** Puts the desktop dock, grid, recent apps and windows back to defaults. Desktop on or off stays. */
     fun resetDesktopLayout() {
         prefs.edit()
@@ -1424,7 +1559,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
                 .remove(KEY_DESKTOP_WINDOWS)
+                .remove(KEY_DESKTOP_FREEFORM)
+                .remove(KEY_DESKTOP_OVERLAY)
+                .remove(KEY_DESKTOP_USAGE)
                 .apply()
+            DesktopDockService.stop(appContext)
             val loaded = withContext(Dispatchers.IO) { loader.load() }
             val status = withContext(Dispatchers.IO) { loader.packStatus() }
             packs = loaded
@@ -2591,6 +2730,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
         const val KEY_DESKTOP_WINDOWS = "desktop_windows"
+        const val KEY_DESKTOP_FREEFORM = "desktop_freeform_bounds"
+        const val KEY_DESKTOP_OVERLAY = "desktop_overlay_dock"
+        const val KEY_DESKTOP_USAGE = "desktop_usage_recents"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"
         const val KEY_WAVE_COLOR = "media_wave_color"

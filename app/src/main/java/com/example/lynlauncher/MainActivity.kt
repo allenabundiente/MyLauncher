@@ -253,10 +253,11 @@ private fun LynTerminal(
         NowPlayingState()
     }
 
-    // Pick up package changes and notification access grants made while the launcher was away.
+    // Pick up package changes, optional desktop permissions and notification access on resume.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refresh()
         mediaViewModel.onResume()
+        launcherViewModel.refreshDesktopExtras()
     }
 
     LynTheme(

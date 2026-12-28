@@ -119,7 +119,8 @@ import kotlin.math.roundToInt
  * The wallpaper, palette, glass and effect level come from the normal launcher.
  * A normal app cannot move, close or resize other apps' windows. These windows hold only LYN's
  * own panels. Wi-Fi, Bluetooth and brightness items open the Android panels. Volume changes
- * directly. Recent apps are the apps that LYN launched, not Usage access data.
+ * directly. Recent apps are the apps that LYN launched. Optional Usage access recents, the
+ * persistent dock over other apps and freeform launch bounds are opt-in extras in CONFIG.
  */
 @Composable
 internal fun DesktopScreen(
@@ -285,12 +286,30 @@ internal fun DesktopScreen(
         }
     }
 
+    // Optional usage recents refresh when the desktop opens or the option changes.
+    LaunchedEffect(desktop.usageRecents) {
+        if (desktop.usageRecents) launcherViewModel.refreshUsageRecents()
+    }
+
     // Saved dock pins or defaults. Missing apps are left out.
     val pinnedKeys = remember(desktop.dockPins, appByKey) {
         (desktop.dockPins ?: defaultDockPins(apps)).filter { it in appByKey }
     }
-    val recentKeys = remember(desktop.recents, appByKey) {
+    // Launcher launches first, then optional Usage access recents matched to installed apps.
+    val launcherRecentKeys = remember(desktop.recents, appByKey) {
         desktop.recents.filter { it in appByKey }
+    }
+    val usageRecentKeys = remember(desktop.usageRecents, desktop.usageRecentPackages, apps) {
+        if (!desktop.usageRecents) {
+            emptyList()
+        } else {
+            desktop.usageRecentPackages.mapNotNull { pkg ->
+                apps.firstOrNull { it.packageName == pkg }?.let { appKey(it) }
+            }
+        }
+    }
+    val recentKeys = remember(launcherRecentKeys, usageRecentKeys) {
+        (launcherRecentKeys + usageRecentKeys).distinct().take(DesktopSettings.MAX_DOCK)
     }
     val gridItems = remember(desktop.grid, apps, folders) {
         desktop.grid ?: defaultDesktopGrid(apps, folders)

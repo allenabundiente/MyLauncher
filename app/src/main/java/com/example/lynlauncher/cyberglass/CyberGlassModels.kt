@@ -2,6 +2,7 @@ package com.example.lynlauncher.cyberglass
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Accent choices for the Cyber Glass add-on. One accent per theme; the default is lime. */
@@ -83,6 +84,89 @@ object CyberBorders {
     }
 }
 
+/** Actions that can sit on the Cyber Glass radial SHORTCUTS ring, after the pinned dock apps. */
+object CyberRadialSlots {
+    const val APPS = "apps"
+    const val SEARCH = "search"
+    const val WINDOWS = "windows"
+    const val ADD_WIDGET = "add_widget"
+    const val CONTROLS = "controls"
+    const val WIFI = "wifi"
+    const val BLUETOOTH = "bluetooth"
+    const val TORCH = "torch"
+    const val VOLUME = "volume"
+    const val BRIGHTNESS = "brightness"
+
+    const val MAX = 10
+
+    val ALL: List<String> = listOf(
+        APPS,
+        SEARCH,
+        WINDOWS,
+        ADD_WIDGET,
+        CONTROLS,
+        WIFI,
+        BLUETOOTH,
+        TORCH,
+        VOLUME,
+        BRIGHTNESS,
+    )
+    /** The default shortcuts ring actions: the same as before radial slots were configurable. */
+    val DEFAULT: List<String> = listOf(APPS, SEARCH, WINDOWS, ADD_WIDGET)
+
+    fun label(id: String): String = when (id) {
+        APPS -> "APPS"
+        SEARCH -> "SEARCH"
+        WINDOWS -> "WINDOWS"
+        ADD_WIDGET -> "ADD WIDGET"
+        CONTROLS -> "CONTROLS"
+        WIFI -> "WI-FI"
+        BLUETOOTH -> "BLUETOOTH"
+        TORCH -> "TORCH"
+        VOLUME -> "VOLUME"
+        BRIGHTNESS -> "BRIGHTNESS"
+        else -> id.uppercase()
+    }
+
+    fun code(id: String): String = when (id) {
+        APPS -> "AP"
+        SEARCH -> "SE"
+        WINDOWS -> "WN"
+        ADD_WIDGET -> "WG"
+        CONTROLS -> "CT"
+        WIFI -> "WF"
+        BLUETOOTH -> "BT"
+        TORCH -> "TL"
+        VOLUME -> "VL"
+        BRIGHTNESS -> "BR"
+        else -> "??"
+    }
+
+    fun hint(id: String): String = when (id) {
+        APPS -> "Opens the full-screen app grid."
+        SEARCH -> "Opens the center search for apps and settings."
+        WINDOWS -> "Opens the window overview."
+        ADD_WIDGET -> "Opens the Add Widget dialog."
+        CONTROLS -> "Opens the quick-controls panel above the dock."
+        WIFI -> "Shows the Wi-Fi state and opens the Android Wi-Fi panel."
+        BLUETOOTH -> "Shows the Bluetooth state and opens Bluetooth settings."
+        TORCH -> "Toggles the camera flashlight directly and stays on the ring."
+        VOLUME -> "Raises media volume one step; wraps to zero at max."
+        BRIGHTNESS -> "Raises screen brightness one step with write access; otherwise opens display settings."
+        else -> ""
+    }
+
+    /** Drops unknown ids and duplicates and keeps at most [MAX] slots in order. */
+    fun cleanList(raw: List<String>): List<String> {
+        val out = ArrayList<String>()
+        raw.forEach { part ->
+            val id = part.trim().lowercase()
+            if (id in ALL && id !in out && out.size < MAX) out.add(id)
+        }
+        return out
+    }
+}
+
 /**
  * One per-widget Cyber Glass style override. "default" or a negative value follows the global
  * settings. Bad values fall back to the global settings.
@@ -145,6 +229,8 @@ data class CyberGlassSettings(
     /** Turns performance mode on while the battery is low and not charging. */
     val autoPerformance: Boolean = false,
     val widgetStyles: Map<String, CyberWidgetStyle> = emptyMap(),
+    /** Actions on the radial SHORTCUTS ring after the pinned dock apps, in order. */
+    val radialSlots: List<String> = CyberRadialSlots.DEFAULT,
 ) {
     /** Resolves the style for a widget: its own overrides first, then the global values. */
     fun surfaceFor(widgetId: String? = null, autoAccent: Color? = null): CyberSurfaceStyle {
@@ -191,6 +277,7 @@ data class CyberGlassSettings(
                 performance = raw.performance,
                 autoPerformance = raw.autoPerformance,
                 widgetStyles = cleanStyles,
+                radialSlots = CyberRadialSlots.cleanList(raw.radialSlots),
             )
         }
 
@@ -220,6 +307,9 @@ data class CyberGlassSettings(
                 }
                 obj.put("widgetStyles", styles)
             }
+            val slots = JSONArray()
+            clean.radialSlots.forEach { slots.put(it) }
+            obj.put("radialSlots", slots)
             return obj.toString()
         }
 
@@ -240,6 +330,13 @@ data class CyberGlassSettings(
                     )
                 }
             }
+            val slots = ArrayList<String>()
+            obj.optJSONArray("radialSlots")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i)
+                    if (id.isNotBlank()) slots.add(id)
+                }
+            }
             return clean(
                 CyberGlassSettings(
                     themeOn = obj.optBoolean("themeOn", false),
@@ -252,6 +349,7 @@ data class CyberGlassSettings(
                     performance = obj.optBoolean("performance", false),
                     autoPerformance = obj.optBoolean("autoPerformance", false),
                     widgetStyles = styles,
+                    radialSlots = if (obj.has("radialSlots")) slots else CyberRadialSlots.DEFAULT,
                 ),
             )
         }

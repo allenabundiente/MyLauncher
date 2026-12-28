@@ -3,9 +3,13 @@ package com.example.lynlauncher.ui
 import android.bluetooth.BluetoothAdapter
 import android.Manifest
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -106,6 +110,7 @@ import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberRadialItem
 import com.example.lynlauncher.cyberglass.CyberRadialPage
 import com.example.lynlauncher.cyberglass.CyberRadialMenu
+import com.example.lynlauncher.cyberglass.CyberRadialSlots
 import com.example.lynlauncher.cyberglass.CyberWidgetStyle
 import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
 import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
@@ -1652,6 +1657,126 @@ internal fun DesktopScreen(
                 quickOpen = true
                 refocusDesktop()
             }
+
+            // Live state and direct actions for the quick-control slots while the ring is open.
+            var radialPanel by remember { mutableStateOf(readPanelState(context)) }
+            var radialBluetooth by remember { mutableStateOf(readBluetoothEnabled()) }
+            var radialTorchOn by remember { mutableStateOf(false) }
+            var radialTorchId by remember { mutableStateOf<String?>(null) }
+            val radialAudio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+            val radialCamera = remember(context) { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
+            LaunchedEffect(Unit) {
+                while (isActive) {
+                    radialPanel = readPanelState(context)
+                    radialBluetooth = readBluetoothEnabled()
+                    delay(1_500L)
+                }
+            }
+            DisposableEffect(Unit) {
+                val callback = object : CameraManager.TorchCallback() {
+                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                        if (cameraId == radialTorchId) radialTorchOn = enabled
+                    }
+
+                    override fun onTorchModeUnavailable(cameraId: String) {
+                        if (cameraId == radialTorchId) radialTorchOn = false
+                    }
+                }
+                var registered = false
+                if (radialCamera != null) {
+                    runCatching {
+                        var found: String? = null
+                        radialCamera.cameraIdList.forEach { id ->
+                            val chars = runCatching { radialCamera.getCameraCharacteristics(id) }.getOrNull()
+                            if (chars != null && chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true && found == null) {
+                                found = id
+                            }
+                        }
+                        radialTorchId = found
+                        radialCamera.registerTorchCallback(callback, Handler(Looper.getMainLooper()))
+                        registered = true
+                    }
+                }
+                onDispose {
+                    if (registered && radialCamera != null) runCatching { radialCamera.unregisterTorchCallback(callback) }
+                }
+            }
+            val openWifi: () -> Unit = closeFor {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    openSystemScreen(context, Settings.Panel.ACTION_WIFI)
+                } else {
+                    openSystemScreen(context, Settings.ACTION_WIFI_SETTINGS)
+                }
+            }
+            val openBluetooth: () -> Unit = closeFor {
+                openSystemScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+            }
+            val toggleTorch: () -> Unit = {
+                val manager = radialCamera
+                val cameraId = radialTorchId
+                if (manager != null && cameraId != null) {
+                    val next = !radialTorchOn
+                    runCatching { manager.setTorchMode(cameraId, next) }
+                        .onSuccess { radialTorchOn = next }
+                }
+            }
+            val stepVolume: () -> Unit = {
+                val manager = radialAudio
+                if (manager != null) {
+                    val max = runCatching { manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+                    if (max > 0) {
+                        val now = runCatching { manager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+                        val next = if (now >= max) 0 else now + 1
+                        runCatching { manager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0) }
+                        radialPanel = readPanelState(context)
+                    }
+                }
+            }
+            val stepBrightness: () -> Unit = {
+                if (runCatching { Settings.System.canWrite(context) }.getOrDefault(false)) {
+                    val now = runCatching {
+                        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+                    }.getOrDefault(128)
+                    val next = if (now + RADIAL_BRIGHTNESS_STEP > 255) {
+                        RADIAL_BRIGHTNESS_LOW
+                    } else {
+                        now + RADIAL_BRIGHTNESS_STEP
+                    }
+                    runCatching {
+                        Settings.System.putInt(
+                            context.contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                        )
+                        Settings.System.putInt(
+                            context.contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            next.coerceIn(0, 255),
+                        )
+                    }
+                    radialPanel = readPanelState(context)
+                } else {
+                    radialOpen = false
+                    openSystemScreen(context, Settings.ACTION_DISPLAY_SETTINGS)
+                }
+            }
+            val wifiLabel = when (radialPanel.wifi) {
+                true -> "WI-FI · ON"
+                false -> "WI-FI · OFF"
+                else -> "WI-FI"
+            }
+            val bluetoothLabel = when (radialBluetooth) {
+                true -> "BLUETOOTH · ON"
+                false -> "BLUETOOTH · OFF"
+                else -> "BLUETOOTH"
+            }
+            val torchLabel = when {
+                radialTorchId == null -> "TORCH · N/A"
+                radialTorchOn -> "TORCH · ON"
+                else -> "TORCH · OFF"
+            }
+            val volumeLabel = radialPanel.volumePercent?.let { "VOLUME · $it%" } ?: "VOLUME"
+            val brightnessLabel = radialPanel.brightnessPercent?.let { "BRIGHTNESS · $it%" } ?: "BRIGHTNESS"
             val shortcutItems = ArrayList<CyberRadialItem>()
             pinnedKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
                 val app = appByKey[key] ?: return@forEach
@@ -1662,10 +1787,32 @@ internal fun DesktopScreen(
                     },
                 )
             }
-            shortcutItems.add(radialItem("AP", "APPS", openApps))
-            shortcutItems.add(radialItem("SE", "SEARCH", openSearch))
-            shortcutItems.add(radialItem("WN", "WINDOWS", openWindows))
-            shortcutItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
+            val configuredSlots = state.cyberGlass.radialSlots
+            val slots = if (configuredSlots.isEmpty() && pinnedKeys.isEmpty()) {
+                CyberRadialSlots.DEFAULT
+            } else {
+                configuredSlots
+            }
+            slots.forEach { slot ->
+                when (slot) {
+                    CyberRadialSlots.APPS -> shortcutItems.add(radialItem("AP", "APPS", openApps))
+                    CyberRadialSlots.SEARCH -> shortcutItems.add(radialItem("SE", "SEARCH", openSearch))
+                    CyberRadialSlots.WINDOWS -> shortcutItems.add(radialItem("WN", "WINDOWS", openWindows))
+                    CyberRadialSlots.ADD_WIDGET -> shortcutItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
+                    CyberRadialSlots.CONTROLS -> shortcutItems.add(radialItem("CT", "CONTROLS", openControls))
+                    CyberRadialSlots.WIFI -> shortcutItems.add(
+                        CyberRadialItem("WF", wifiLabel, openWifi, active = radialPanel.wifi == true),
+                    )
+                    CyberRadialSlots.BLUETOOTH -> shortcutItems.add(
+                        CyberRadialItem("BT", bluetoothLabel, openBluetooth, active = radialBluetooth == true),
+                    )
+                    CyberRadialSlots.TORCH -> shortcutItems.add(
+                        CyberRadialItem("TL", torchLabel, { toggleTorch() }, active = radialTorchOn),
+                    )
+                    CyberRadialSlots.VOLUME -> shortcutItems.add(radialItem("VL", volumeLabel, stepVolume))
+                    CyberRadialSlots.BRIGHTNESS -> shortcutItems.add(radialItem("BR", brightnessLabel, stepBrightness))
+                }
+            }
             val recentItems = ArrayList<CyberRadialItem>()
             shownRecentKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
                 val app = appByKey[key] ?: return@forEach
@@ -5688,6 +5835,9 @@ private fun DesktopSearchOverlay(
 }
 
 // ---- quick controls ----
+
+private const val RADIAL_BRIGHTNESS_STEP = 26
+private const val RADIAL_BRIGHTNESS_LOW = 16
 
 /**
  * Quick-controls panel from the dock panel. States are real reads from Android.

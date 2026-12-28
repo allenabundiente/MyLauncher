@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.theme.LocalLynPalette
 import kotlin.math.PI
 import kotlin.math.abs
@@ -74,6 +75,8 @@ data class CyberRadialItem(
     val code: String,
     val label: String,
     val onSelect: () -> Unit,
+    /** True for an on-state quick control, such as torch or Wi-Fi on. Draws the node in the accent. */
+    val active: Boolean = false,
 )
 
 /** One ring of the radial menu. A menu can hold several rings, such as shortcuts and recents. */
@@ -90,7 +93,8 @@ data class CyberRadialPage(
  * the node in that direction (a real radial pick). L1, R1 or TAB switch rings; the small chips at
  * the bottom do the same on touch. The menu pops in with a short spring. All the chrome (halo,
  * ticks, rings, selected wedge, pointer ray and center disc) is drawn with Canvas and Compose
- * shapes. Nodes use a short spring when selected and have labels for TalkBack.
+ * shapes. Nodes use a short spring when selected and have labels for TalkBack. Each new node
+ * selection gives a light haptic tick that follows the app HAPTICS setting.
  */
 @Composable
 fun CyberRadialMenu(
@@ -102,6 +106,7 @@ fun CyberRadialMenu(
     if (safePages.isEmpty()) return
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
+    val feedback = LocalLynFeedback.current
     val pageCount = safePages.size
     var page by remember(pageCount) { mutableIntStateOf(0) }
     val currentPage = safePages[page.coerceIn(0, pageCount - 1)]
@@ -126,6 +131,14 @@ fun CyberRadialMenu(
         runCatching { focus.requestFocus() }
     }
 
+    // A new selection gives one light haptic tick. The tick follows the app HAPTICS setting.
+    val selectNode: (Int) -> Unit = { index ->
+        val next = index.coerceIn(0, count - 1)
+        if (next != cursor) {
+            cursor = next
+            feedback?.haptic()
+        }
+    }
     // Select the node closest to a compass direction. 0 degrees is right, 90 is down.
     val pickDirection: (Float) -> Unit = { targetDeg ->
         val sweep = 360f / count
@@ -139,7 +152,7 @@ fun CyberRadialMenu(
                 best = i
             }
         }
-        cursor = best
+        selectNode(best)
     }
     val switchPage: (Int) -> Unit = { delta ->
         if (pageCount > 1) {
@@ -226,7 +239,10 @@ fun CyberRadialMenu(
                                 best = i
                             }
                         }
-                        if (best != cursor) cursor = best
+                        if (best != cursor) {
+                            cursor = best
+                            feedback?.haptic()
+                        }
                     }
                 }
             },
@@ -450,12 +466,17 @@ fun CyberRadialMenu(
                     animationSpec = CyberMotion.springSpec(),
                     label = "cyberRadialNode",
                 )
-                val nodeFill = if (chosen) {
-                    Brush.radialGradient(
+                val nodeFill = when {
+                    chosen -> Brush.radialGradient(
                         colors = listOf(Color.White.copy(alpha = 0.38f), accent),
                     )
-                } else {
-                    Brush.linearGradient(
+                    item.active -> Brush.linearGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.86f),
+                            accent.copy(alpha = 0.58f),
+                        ),
+                    )
+                    else -> Brush.linearGradient(
                         colors = listOf(
                             palette.surfaceSecondary.copy(alpha = 0.94f),
                             palette.surfaceContrast.copy(alpha = 0.98f),
@@ -474,8 +495,16 @@ fun CyberRadialMenu(
                         .clip(CircleShape)
                         .background(brush = nodeFill, shape = CircleShape)
                         .border(
-                            width = if (chosen) 2.6.dp else 1.4.dp,
-                            color = if (chosen) Color.White.copy(alpha = 0.70f) else accent.copy(alpha = 0.55f),
+                            width = when {
+                                chosen -> 2.6.dp
+                                item.active -> 2.dp
+                                else -> 1.4.dp
+                            },
+                            color = when {
+                                chosen -> Color.White.copy(alpha = 0.70f)
+                                item.active -> accent.copy(alpha = 0.95f)
+                                else -> accent.copy(alpha = 0.55f)
+                            },
                             shape = CircleShape,
                         )
                         .semantics {
@@ -483,14 +512,14 @@ fun CyberRadialMenu(
                             selected = chosen
                         }
                         .clickable(onClickLabel = "Open ${item.label}") {
-                            cursor = index
+                            if (cursor != index) selectNode(index) else feedback?.haptic()
                             item.onSelect()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = item.code,
-                        color = if (chosen) palette.textOnLight else palette.textOnDark,
+                        color = if (chosen || item.active) palette.textOnLight else palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 13.sp,

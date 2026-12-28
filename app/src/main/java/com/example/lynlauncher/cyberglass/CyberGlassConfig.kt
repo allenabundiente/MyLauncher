@@ -137,6 +137,36 @@ private fun CyberChips(
 }
 
 @Composable
+private fun CyberSlotChip(
+    label: String,
+    onClickLabel: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+            .navClickable(onClickLabel = onClickLabel) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun CyberToggleRow(
     label: String,
     value: Boolean,
@@ -414,6 +444,109 @@ fun CyberGlassConfigSection(
                     openCyberSystemScreen(context, Settings.ACTION_APP_NOTIFICATION_SETTINGS, context.packageName)
                 } else {
                     openCyberSystemScreen(context, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, context.packageName)
+                }
+            }
+        }
+        CyberCard {
+            CyberLabel("RADIAL MENU SLOTS")
+            CyberNote(
+                "Choose the actions that sit on the radial SHORTCUTS ring. Pinned dock apps come " +
+                    "first, then these slots in order. Wi-Fi and Bluetooth open the Android panels, " +
+                    "because a normal app cannot toggle them. Torch toggles the flashlight and stays " +
+                    "on the ring. Volume raises media volume one step and wraps to zero at max. " +
+                    "Brightness raises screen brightness one step when LYN has write access, else it " +
+                    "opens display settings. Each new selection on the ring gives a light haptic tick.",
+            )
+            Spacer(Modifier.height(10.dp))
+            val palette = LocalLynPalette.current
+            val slots = settings.radialSlots
+            if (slots.isEmpty()) {
+                CyberNote(
+                    "NO SLOTS CHOSEN. THE RING SHOWS PINNED APPS ONLY, OR THE DEFAULT SLOTS WHEN NO APPS ARE PINNED.",
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            slots.forEachIndexed { index, id ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surfaceSecondary.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${index + 1} · ${CyberRadialSlots.label(id)}",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = CyberRadialSlots.hint(id),
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            lineHeight = 11.sp,
+                        )
+                    }
+                    CyberSlotChip("UP", "Move ${CyberRadialSlots.label(id)} up") {
+                        if (index > 0) {
+                            val next = slots.toMutableList()
+                            val moved = next.removeAt(index)
+                            next.add(index - 1, moved)
+                            onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(next)))
+                        }
+                    }
+                    CyberSlotChip("DOWN", "Move ${CyberRadialSlots.label(id)} down") {
+                        if (index < slots.lastIndex) {
+                            val next = slots.toMutableList()
+                            val moved = next.removeAt(index)
+                            next.add(index + 1, moved)
+                            onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(next)))
+                        }
+                    }
+                    CyberSlotChip("X", "Remove ${CyberRadialSlots.label(id)}") {
+                        onUpdate(
+                            settings.copy(
+                                radialSlots = slots.filterIndexed { i, _ -> i != index },
+                            ),
+                        )
+                    }
+                }
+            }
+            val unused = CyberRadialSlots.ALL.filter { it !in slots && slots.size < CyberRadialSlots.MAX }
+            if (unused.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                CyberLabel("ADD SLOT")
+                CyberChips(unused.map { CyberRadialSlots.label(it) to false }) { index ->
+                    val id = unused.getOrNull(index)
+                    if (id != null) {
+                        onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(slots + id)))
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "SLOTS ${slots.size}/${CyberRadialSlots.MAX}",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+                CyberSlotChip("RESET SLOTS", "Reset radial slots to the defaults") {
+                    onUpdate(settings.copy(radialSlots = CyberRadialSlots.DEFAULT))
                 }
             }
         }

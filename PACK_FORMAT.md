@@ -290,7 +290,7 @@ When a JSON file is imported alone, the launcher picks the pack type from its ke
 imported pack files, `launcher_layout_user.json`, all app settings, the desktop grid, desktop
 dock pins, folders and recents, desktop windows and widgets, HOME pages and page positions,
 custom themes, the DEX theme, the wallpaper style and custom wallpaper image, controller and
-desktop key mappings, Cyber Glass settings and per-widget styles, and web apps. The wallpaper
+desktop key mappings, Cyber Glass settings, radial menu slots and per-widget styles, and web apps. The wallpaper
 image is stored in `settings.wallpaperImage` as base64. Hero art, web app icons, imported sound
 files, imported icon files and the intro video stay on the phone.
 

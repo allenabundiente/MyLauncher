@@ -599,7 +599,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("NATIVE HOME & RECENTS")
                     Text(
-                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks. The dock panel also shows HOME (NATIVE) and RECENTS (NATIVE) rows.",
+                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME goes to the Dex desktop home: it closes overlays, leaves widget edit mode and minimizes open LYN windows, and desktop mode stays on. The dock panel also has DEX HOME, MOBILE LYN HOME, TABLET HOME (NATIVE) and RECENTS (NATIVE) rows. TABLET HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,

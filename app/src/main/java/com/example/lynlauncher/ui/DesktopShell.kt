@@ -972,8 +972,42 @@ internal fun DesktopScreen(
         )
         feedback?.dockTap()
     }
-    // Native navigation: HOME opens the tablet home screen (or the LYN HOME tab when LYN is the
-    // default home). RECENTS uses the optional LYN desktop navigation accessibility service.
+    // Dex home: the desktop home surface that stays in desktop mode. It closes every overlay,
+    // leaves widget edit mode and minimizes open LYN panel windows to the tray, like Home on DeX.
+    val dexHome: () -> Unit = {
+        feedback?.dockTap()
+        menuOpen = false
+        quickOpen = false
+        appGridOpen = false
+        searchOpen = false
+        finderOpen = false
+        widgetAddOpen = false
+        windowOverviewOpen = false
+        radialOpen = false
+        gridMenuOpen = false
+        openFolderId = null
+        openDockFolder = null
+        dockOption = null
+        itemOption = null
+        dockFolderOption = null
+        dockPicker = null
+        widgetOptions = null
+        widgetLook = null
+        widgetPick = null
+        widgetStyle = null
+        widgetCyberStyle = null
+        widgetNote = null
+        widgetControls = null
+        widgetEdit = false
+        navPrompt = false
+        closePile()
+        if (localWindows.any { it.open && !it.minimized }) {
+            commitWindows(localWindows.map { w -> if (w.open && !w.minimized) w.copy(minimized = true) else w })
+        }
+        refocusDesktop()
+    }
+    // Native navigation: TABLET HOME opens the tablet home screen (or the LYN HOME tab when LYN is
+    // the default home). RECENTS uses the optional LYN desktop navigation accessibility service.
     val nativeHome: () -> Unit = {
         feedback?.dockTap()
         if (DesktopExtras.homeIsSelf(context)) {
@@ -1212,7 +1246,7 @@ internal fun DesktopScreen(
                 },
                 panelFocus = firstFocusRequester,
                 showNavButtons = desktop.navButtons,
-                onHome = nativeHome,
+                onHome = dexHome,
                 onRecents = nativeRecents,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
@@ -1310,6 +1344,7 @@ internal fun DesktopScreen(
                     clearRecents()
                     refocusDesktop()
                 },
+                onDexHome = dexHome,
                 onNativeHome = nativeHome,
                 onNativeRecents = nativeRecents,
                 onOpenPanel = { panel ->
@@ -2326,6 +2361,7 @@ private fun DesktopDockPanel(
     radialShortcut: String,
     onToggleWidgetEdit: () -> Unit,
     onClearRecents: () -> Unit,
+    onDexHome: () -> Unit,
     onNativeHome: () -> Unit,
     onNativeRecents: () -> Unit,
     onOpenPanel: (String) -> Unit,
@@ -2452,7 +2488,12 @@ private fun DesktopDockPanel(
             )
         }
         DesktopMenuDivider()
-        DesktopMenuRow(label = "HOME") {
+        DesktopMenuRow(label = "DEX HOME", accent = palette.accentAmber) {
+            onDismiss()
+            onDexHome()
+        }
+        // Mobile LYN HOME tab. It leaves desktop mode for the normal launcher.
+        DesktopMenuRow(label = "MOBILE LYN HOME") {
             onDismiss()
             onOpenTab(LynTab.HOME)
         }
@@ -2476,7 +2517,7 @@ private fun DesktopDockPanel(
             onDismiss()
             onOpenWindows()
         }
-        DesktopMenuRow(label = "HOME (NATIVE)") {
+        DesktopMenuRow(label = "TABLET HOME (NATIVE)") {
             onDismiss()
             onNativeHome()
         }
@@ -3292,8 +3333,8 @@ private fun DesktopDock(
                             .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
                     )
                     DockNavButton(
-                        description = "Home",
-                        onClickLabel = "Open home",
+                        description = "Dex home",
+                        onClickLabel = "Go to desktop home",
                         iconSize = iconSize,
                         slotWidth = slotWidth,
                         scale = if (navStart >= 0) scaleAt(navStart) else 1f,

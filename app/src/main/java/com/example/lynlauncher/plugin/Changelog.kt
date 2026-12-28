@@ -11,6 +11,15 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.21.1",
+            title = "DEX HOME BUTTON",
+            items = listOf(
+                "THE DOCK HOME BUTTON NOW GOES TO THE DEX DESKTOP HOME, NOT THE MOBILE LAUNCHER HOME SCREEN. IT CLOSES OVERLAYS, LEAVES WIDGET EDIT MODE AND MINIMIZES OPEN LYN WINDOWS, AND DESKTOP MODE STAYS ON.",
+                "THE LYN DOCK PANEL NOW HAS DEX HOME, MOBILE LYN HOME AND TABLET HOME (NATIVE) ROWS, PLUS RECENTS (NATIVE). TABLET HOME STILL OPENS THE TABLET HOME SCREEN, OR THE LYN HOME TAB WHEN LYN IS THE DEFAULT HOME.",
+                "THE NATIVE HOME & RECENTS TEXT IN CONFIG > DESKTOP MODE DESCRIBES THE NEW HOME BEHAVIOR.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.21.0",
             title = "CYBER DESKTOP UPDATE",
             items = listOf(

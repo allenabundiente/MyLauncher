@@ -115,6 +115,7 @@ import com.example.lynlauncher.plugin.ControllerPromptInput
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopTheme
+import com.example.lynlauncher.plugin.RecentPileStyles
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.DockSettings
 import com.example.lynlauncher.plugin.EffectPresets
@@ -408,7 +409,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
+                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -477,11 +478,71 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Drop an app from the finder card or the desktop grid onto a pinned dock icon to make a dock folder. Tap the folder icon to open its apps. While the folder popup is open, drop an app onto the popup or the folder icon to add it to the folder. Right-click an app in the folder popup to open it or remove it from the folder. Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click a folder icon to open it, move it, remove the folder or remove it from the dock. Right-click the dock bar to edit all pinned apps. Right-click a desktop icon for its options.",
+                        text = "Drop an app from the finder card or the desktop grid onto a pinned dock icon to make a dock folder. Tap the folder icon to open its apps. While the folder popup is open, drop an app onto the popup or the folder icon to add it to the folder. Right-click an app in the folder popup to open it or remove it from the folder. Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click a folder icon to open it, move it, remove the folder or remove it from the dock. Right-click the dock bar to edit all pinned apps. Right-click a desktop icon for its options. While the folder popup is open, drag an app from the desktop grid onto the popup or the folder icon to add it. The dock shows the last 3 recent apps; older ones sit in a stack that pops out when you tap or hover it.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("DOCK RECENTS PILE")
+                    Text(
+                        text = "The dock shows the last 3 recent apps as icons. Older recents sit in a small app stack at the end of the dock. Tap the stack, or point at it with a mouse or trackpad, to pop the apps out. Tap an app there to open it, or right-click it for its options. With Remove animations on or SOLID, the pile opens and closes at once.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "PILE STYLE",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "FAN spreads the apps in an arc. COLUMN lifts them straight up. ROW slides them out in a row.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val pileStyle = RecentPileStyles.clean(state.desktop.pileStyle)
+                    ChipRow {
+                        RecentPileStyles.ALL.forEach { id ->
+                            PillChip(label = RecentPileStyles.label(id), selected = pileStyle == id) {
+                                viewModel.setDesktopPileStyle(id)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "PILE ANIMATION",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Turn off the pop-out animation to open and close the pile at once, even when animations are on elsewhere.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "ON", selected = state.desktop.pileAnimation) {
+                            viewModel.setDesktopPileAnimation(true)
+                        }
+                        PillChip(label = "OFF", selected = !state.desktop.pileAnimation) {
+                            viewModel.setDesktopPileAnimation(false)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
@@ -4367,7 +4428,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

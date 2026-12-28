@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private val pinRequest = mutableStateOf<WebPinRequest?>(null)
     private val pinBusy = mutableStateOf(false)
     private val pinNote = mutableStateOf<String?>(null)
+    private val desktopSearchShortcut = mutableIntStateOf(0)
+    private val desktopFinderShortcut = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 homeRequests.intValue,
                 command.value,
                 commandIds.intValue,
+                desktopSearchShortcut.intValue,
+                desktopFinderShortcut.intValue,
                 pinRequest.value,
                 pinBusy.value,
                 pinNote.value,
@@ -89,6 +94,25 @@ class MainActivity : ComponentActivity() {
             commandIds.intValue += 1
         }
         handlePinIntent(intent)
+    }
+
+    /**
+     * Desktop search and app finder shortcuts. They run before Compose focus, so they still
+     * work after a panel, popup or dialog leaves no focused item behind.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val desktop = launcherViewModel.uiState.value.desktop
+        if (desktop.enabled && event.isCtrlPressed && !event.isAltPressed) {
+            val search = event.keyCode == KeyEvent.KEYCODE_SPACE
+            val finder = desktop.finder && event.keyCode == desktop.finderKey
+            if (search || finder) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (search) desktopSearchShortcut.intValue += 1 else desktopFinderShortcut.intValue += 1
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /** Reads a lyn:// link, ASSIST or SEARCH intent and keeps it for the shell. */
@@ -145,6 +169,8 @@ private fun LynTerminal(
     homeRequest: Int,
     command: LynCommand?,
     commandId: Int,
+    desktopSearchShortcut: Int,
+    desktopFinderShortcut: Int,
     pinRequest: WebPinRequest?,
     pinBusy: Boolean,
     pinNote: String?,
@@ -299,6 +325,8 @@ private fun LynTerminal(
                 homeRequest = homeRequest,
                 command = command,
                 commandId = commandId,
+                searchShortcutTick = desktopSearchShortcut,
+                finderShortcutTick = desktopFinderShortcut,
             )
             if (pinRequest != null) {
                 PinShortcutDialog(

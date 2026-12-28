@@ -15,6 +15,25 @@ object DesktopTheme {
     }
 }
 
+/** How the recent-app pile in the desktop dock pops open. */
+object RecentPileStyles {
+    const val FAN = "fan"
+    const val COLUMN = "column"
+    const val ROW = "row"
+
+    val ALL: List<String> = listOf(FAN, COLUMN, ROW)
+
+    /** Returns a valid style id, or [FAN] when the value is empty, bad or unknown. */
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: FAN
+
+    fun label(id: String): String = when (clean(id)) {
+        COLUMN -> "COLUMN"
+        ROW -> "ROW"
+        else -> "FAN"
+    }
+}
+
 /** One icon on the desktop grid: an app shortcut or a HOME folder. */
 data class DesktopItem(
     val kind: String,
@@ -188,6 +207,8 @@ object DesktopSettings {
     const val KIND_APP = "app"
     const val KIND_FOLDER = "folder"
     const val MAX_DOCK = 8
+    /** Recent apps shown straight in the dock. Older recents sit in the pile. */
+    const val MAX_DOCK_RECENTS = 3
     /** Extra apps inside one dock folder, not counting the anchor app. */
     const val MAX_DOCK_FOLDER_APPS = 7
     const val MAX_GRID_ITEMS = 48

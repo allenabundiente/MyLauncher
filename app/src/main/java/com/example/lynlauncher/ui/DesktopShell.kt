@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -17,9 +18,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -88,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -104,6 +111,7 @@ import com.example.lynlauncher.plugin.DesktopWindow
 import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.KeyNames
+import com.example.lynlauncher.plugin.RecentPileStyles
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -116,7 +124,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Desktop Mode: a second layout over the wallpaper.
@@ -159,6 +169,7 @@ internal fun DesktopScreen(
 ) {
     val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
+    val effects = LocalLynEffects.current
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
     val desktop = state.desktop
@@ -179,6 +190,11 @@ internal fun DesktopScreen(
     var dockFolderOption by remember { mutableStateOf<String?>(null) }
     var dockDropTarget by remember { mutableStateOf<String?>(null) }
     var dockPicker by remember { mutableStateOf<DockPicker?>(null) }
+    var pileOpen by remember { mutableStateOf(false) }
+    var pileHoverPile by remember { mutableStateOf(false) }
+    var pileHoverFan by remember { mutableStateOf(false) }
+    var pileHoverArmed by remember { mutableStateOf(false) }
+    var pileBounds by remember { mutableStateOf(Rect.Zero) }
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -342,6 +358,10 @@ internal fun DesktopScreen(
     val recentKeys = remember(launcherRecentKeys, usageRecentKeys) {
         (launcherRecentKeys + usageRecentKeys).distinct().take(DesktopSettings.MAX_DOCK)
     }
+    // The dock shows the last few recents straight; older ones sit in the recent pile.
+    val shownRecentKeys = remember(recentKeys) { recentKeys.take(DesktopSettings.MAX_DOCK_RECENTS) }
+    val pileRecentKeys = remember(recentKeys) { recentKeys.drop(DesktopSettings.MAX_DOCK_RECENTS) }
+    val pileApps = remember(pileRecentKeys, appByKey) { pileRecentKeys.mapNotNull { appByKey[it] } }
     val gridItems = remember(desktop.grid, apps, folders, desktop.finder) {
         when {
             desktop.grid != null -> desktop.grid
@@ -413,12 +433,22 @@ internal fun DesktopScreen(
     LaunchedEffect(desktop.finder) {
         if (!desktop.finder) finderOpen = false
     }
+    // Closes the recent-app pile and resets its hover state.
+    val closePile: () -> Unit = {
+        pileOpen = false
+        pileHoverArmed = false
+        pileHoverFan = false
+    }
     // BACK closes the topmost desktop overlay, then the focused window. The shell then leaves
     // desktop mode. Panel handlers (CONFIG search, HOME edit mode) run before this handler.
     SideEffect {
         bridge.desktopSearchKeys = searchOpen
         bridge.setDesktopBack(bridgeOwner) {
             when {
+                pileOpen -> {
+                    closePile()
+                    true
+                }
                 searchOpen -> {
                     searchOpen = false
                     refocusDesktop()
@@ -511,6 +541,28 @@ internal fun DesktopScreen(
     LaunchedEffect(openDockFolder) {
         if (openDockFolder == null) dragSpace.dockFolderRect = Rect.Zero
     }
+    // Recent pile: tap or mouse hover opens it. It closes when the pointer leaves both the
+    // pile icon and the popped-out apps, or when another overlay opens.
+    LaunchedEffect(pileHoverPile, pileHoverFan) {
+        if (pileHoverPile || pileHoverFan) {
+            if (pileHoverPile) pileHoverArmed = true
+            if (pileRecentKeys.isNotEmpty()) pileOpen = true
+        } else if (pileOpen && pileHoverArmed) {
+            delay(260)
+            if (!pileHoverPile && !pileHoverFan) {
+                pileOpen = false
+                pileHoverArmed = false
+            }
+        }
+    }
+    LaunchedEffect(menuOpen, quickOpen, appGridOpen, searchOpen, finderOpen, openDockFolder) {
+        if (menuOpen || quickOpen || appGridOpen || searchOpen || finderOpen || openDockFolder != null) {
+            closePile()
+        }
+    }
+    LaunchedEffect(pileRecentKeys.isEmpty()) {
+        if (pileRecentKeys.isEmpty()) closePile()
+    }
     // Drops an app onto a pinned dock icon: the icon becomes a dock folder, or grows by one app.
     val addToDockFolder: (String, String) -> Boolean = { droppedKey, anchor ->
         val already = desktop.dockFolders.firstOrNull { it.anchor == anchor }?.apps.orEmpty()
@@ -580,6 +632,101 @@ internal fun DesktopScreen(
             feedback?.dockTap()
         }
     }
+    // Drops a grid item on a cell: joins a folder, swaps icons, or moves to a free cell.
+    val moveGridItem: (DesktopItem, Int, Int) -> Unit = dropGrid@{ from, targetCol, targetRow ->
+        val current = liveItems.toMutableList()
+        val fromIndex = current.indexOfFirst { it.kind == from.kind && it.ref == from.ref }
+        if (fromIndex < 0) return@dropGrid
+        val targetIndex = current.indexOfFirst {
+            it.col == targetCol && it.row == targetRow && !(it.kind == from.kind && it.ref == from.ref)
+        }
+        if (targetIndex < 0) {
+            current[fromIndex] = from.copy(col = targetCol, row = targetRow)
+            launcherViewModel.saveDesktopGrid(current)
+            feedback?.dockTap()
+        } else {
+            val target = current[targetIndex]
+            if (from.kind == DesktopSettings.KIND_APP && target.kind == DesktopSettings.KIND_FOLDER) {
+                // Drop an app on a folder: it joins the folder and leaves the grid.
+                val app = appByKey[from.ref]
+                val folder = folderById[target.ref]
+                if (app != null && folder != null) {
+                    if (app.packageName !in folder.packages) {
+                        launcherViewModel.saveFolders(
+                            state.folders.map {
+                                if (it.id == folder.id) {
+                                    it.copy(packages = folder.packages + app.packageName)
+                                } else {
+                                    it
+                                }
+                            },
+                        )
+                    }
+                    current.removeAt(fromIndex)
+                    launcherViewModel.saveDesktopGrid(current)
+                    feedback?.folderOpen()
+                }
+            } else {
+                // Drop on another icon: swap the two cells.
+                current[fromIndex] = from.copy(col = target.col, row = target.row)
+                current[targetIndex] = target.copy(col = from.col, row = from.row)
+                launcherViewModel.saveDesktopGrid(current)
+                feedback?.dockTap()
+            }
+        }
+    }
+    // Grid drags that start on the dock folder popup backdrop reuse the finder drag ghost
+    // and drop targets, so the open popup no longer blocks desktop grid drags.
+    val gridDragStart: (Offset) -> Boolean = { rootPoint ->
+        val cell = dragSpace.cellAt(rootPoint)
+        val item = cell?.let { (col, row) ->
+            liveItems.firstOrNull {
+                it.kind == DesktopSettings.KIND_APP && it.col == col && it.row == row
+            }
+        }
+        if (item != null) {
+            dragState.item = FinderDragItem(DesktopSettings.KIND_APP, item.ref)
+            dragState.pos = rootPoint
+            finderDropCell = if (dockFolderPopupAt(rootPoint) != null) null else cell
+            dockDropTarget = dockDropAnchorAt(rootPoint)
+            true
+        } else {
+            false
+        }
+    }
+    val gridDragMove: (Offset) -> Unit = { rootPoint ->
+        dragState.pos = rootPoint
+        // Over the open dock folder popup, no grid cell highlights.
+        val cell = if (dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
+        if (cell != finderDropCell) finderDropCell = cell
+        val dockKey = dockDropAnchorAt(rootPoint)
+        if (dockKey != dockDropTarget) dockDropTarget = dockKey
+    }
+    val gridDragEnd: (Offset) -> Unit = { rootPoint ->
+        val item = dragState.item
+        dragState.item = null
+        finderDropCell = null
+        dockDropTarget = null
+        if (item != null && item.kind == DesktopSettings.KIND_APP) {
+            val dockKey = dockDropAnchorAt(rootPoint)
+            if (dockKey != null) {
+                if (addToDockFolder(item.ref, dockKey)) {
+                    launcherViewModel.saveDesktopGrid(
+                        liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
+                    )
+                }
+            } else {
+                val cell = dragSpace.cellAt(rootPoint)
+                val from = liveItems.firstOrNull { it.kind == item.kind && it.ref == item.ref }
+                if (cell != null && from != null) moveGridItem(from, cell.first, cell.second)
+            }
+        }
+    }
+    val gridDragCancel: () -> Unit = {
+        dragState.item = null
+        finderDropCell = null
+        dockDropTarget = null
+    }
 
     Box(
         modifier = modifier
@@ -625,48 +772,7 @@ internal fun DesktopScreen(
                 } else {
                     null
                 },
-                onDrop = { from, targetCol, targetRow ->
-                    val current = liveItems.toMutableList()
-                    val fromIndex = current.indexOfFirst { it.kind == from.kind && it.ref == from.ref }
-                    if (fromIndex < 0) return@DesktopGrid
-                    val targetIndex = current.indexOfFirst {
-                        it.col == targetCol && it.row == targetRow && !(it.kind == from.kind && it.ref == from.ref)
-                    }
-                    if (targetIndex < 0) {
-                        current[fromIndex] = from.copy(col = targetCol, row = targetRow)
-                        launcherViewModel.saveDesktopGrid(current)
-                        feedback?.dockTap()
-                    } else {
-                        val target = current[targetIndex]
-                        if (from.kind == DesktopSettings.KIND_APP && target.kind == DesktopSettings.KIND_FOLDER) {
-                            // Drop an app on a folder: it joins the folder and leaves the grid.
-                            val app = appByKey[from.ref]
-                            val folder = folderById[target.ref]
-                            if (app != null && folder != null) {
-                                if (app.packageName !in folder.packages) {
-                                    launcherViewModel.saveFolders(
-                                        state.folders.map {
-                                            if (it.id == folder.id) {
-                                                it.copy(packages = folder.packages + app.packageName)
-                                            } else {
-                                                it
-                                            }
-                                        },
-                                    )
-                                }
-                                current.removeAt(fromIndex)
-                                launcherViewModel.saveDesktopGrid(current)
-                                feedback?.folderOpen()
-                            }
-                        } else {
-                            // Drop on another icon: swap the two cells.
-                            current[fromIndex] = from.copy(col = target.col, row = target.row)
-                            current[targetIndex] = target.copy(col = from.col, row = from.row)
-                            launcherViewModel.saveDesktopGrid(current)
-                            feedback?.dockTap()
-                        }
-                    }
-                },
+                onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -685,7 +791,9 @@ internal fun DesktopScreen(
             }
             DesktopDock(
                 pinnedKeys = pinnedKeys,
-                recentKeys = recentKeys,
+                recentKeys = shownRecentKeys,
+                pileKeys = pileRecentKeys,
+                pileOpen = pileOpen,
                 appByKey = appByKey,
                 onLaunch = launch,
                 onLongPress = { key, recent ->
@@ -697,7 +805,7 @@ internal fun DesktopScreen(
                     feedback?.dockTap()
                 },
                 onReorderRecent = { next ->
-                    launcherViewModel.saveDesktopRecents(next)
+                    launcherViewModel.saveDesktopRecents(next + recentKeys.filterNot { it in next })
                     feedback?.dockTap()
                 },
                 onEditDock = {
@@ -712,6 +820,17 @@ internal fun DesktopScreen(
                 },
                 onSlotBounds = { key, rect -> dragSpace.dockSlots[key] = rect },
                 onSlotRemoved = { key -> dragSpace.dockSlots.remove(key) },
+                onPileBounds = { rect -> pileBounds = rect },
+                onPileClick = {
+                    feedback?.dockTap()
+                    if (pileOpen) {
+                        closePile()
+                    } else {
+                        pileHoverArmed = false
+                        pileOpen = true
+                    }
+                },
+                onPileHover = { hovering -> pileHoverPile = hovering },
                 panelOpen = menuOpen || quickOpen,
                 onTogglePanel = {
                     feedback?.dockTap()
@@ -921,11 +1040,44 @@ internal fun DesktopScreen(
                     dropHover = dragState.item?.kind == DesktopSettings.KIND_APP &&
                         dockFolderPopupAt(dragState.pos) != null,
                     onBounds = { rect -> dragSpace.dockFolderRect = rect },
+                    onGridDragStart = gridDragStart,
+                    onGridDragMove = gridDragMove,
+                    onGridDragEnd = gridDragEnd,
+                    onGridDragCancel = gridDragCancel,
                     modifier = Modifier
                         .matchParentSize()
                         .zIndex(7f),
                 )
             }
+        }
+
+        // Recent-app pile: pops out above the dock when tapped or hovered.
+        if (pileBounds.width > 0f && pileApps.isNotEmpty()) {
+            DesktopRecentPileOverlay(
+                open = pileOpen,
+                apps = pileApps,
+                anchor = Offset(
+                    pileBounds.center.x - dragSpace.rootOrigin.x,
+                    pileBounds.center.y - dragSpace.rootOrigin.y,
+                ),
+                style = RecentPileStyles.clean(desktop.pileStyle),
+                animate = desktop.pileAnimation &&
+                    !effects.reducedMotion &&
+                    !effects.performance,
+                onHover = { hovering -> pileHoverFan = hovering },
+                onLaunch = { app ->
+                    closePile()
+                    launch(app)
+                },
+                onLongPress = { app ->
+                    closePile()
+                    feedback?.dockTap()
+                    dockOption = DockOption(appKey(app), true)
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(5f),
+            )
         }
 
         // Drag ghost follows the pointer while an app or folder is dragged from the finder card.
@@ -1927,6 +2079,11 @@ private fun DesktopDock(
     onReorderPinned: (List<String>) -> Unit,
     onReorderRecent: (List<String>) -> Unit,
     onEditDock: () -> Unit,
+    pileKeys: List<String> = emptyList(),
+    pileOpen: Boolean = false,
+    onPileBounds: (Rect) -> Unit = {},
+    onPileClick: () -> Unit = {},
+    onPileHover: (Boolean) -> Unit = {},
     panelOpen: Boolean = false,
     onTogglePanel: () -> Unit = {},
     panelFocus: FocusRequester? = null,
@@ -1943,18 +2100,21 @@ private fun DesktopDock(
     // Solid and super performance skip magnification. Reduced motion keeps it but snaps, no spring.
     val magnify = !effects.performance
     BoxWithConstraints(modifier = modifier) {
-        val total = pinnedKeys.size + recentKeys.size
+        val directRecents = recentKeys.take(DesktopSettings.MAX_DOCK_RECENTS)
+        val showPile = pileKeys.isNotEmpty()
+        val total = pinnedKeys.size + directRecents.size + if (showPile) 1 else 0
         val iconSize: Dp = if (total > 8) 30.dp else 38.dp
         val slotStep = iconSize + 14.dp
         // One slot is kept for the LYN panel button.
         val maxItems = (((maxWidth - 28.dp) / slotStep).toInt() - 1).coerceAtLeast(2)
-        // Narrow screens keep the pinned apps and shorten the recent side.
-        val shownPins = if (total > maxItems) {
-            pinnedKeys.take((maxItems - minOf(recentKeys.size, 1)).coerceAtLeast(1))
+        // The pile keeps one slot. Narrow screens keep the pinned apps and shorten the recent side.
+        val appSlots = (maxItems - if (showPile) 1 else 0).coerceAtLeast(1)
+        val shownPins = if (pinnedKeys.size + directRecents.size > appSlots) {
+            pinnedKeys.take((appSlots - minOf(directRecents.size, 1)).coerceAtLeast(1))
         } else {
             pinnedKeys
         }
-        val shownRecents = recentKeys.take((maxItems - shownPins.size).coerceAtLeast(0))
+        val shownRecents = directRecents.take((appSlots - shownPins.size).coerceAtLeast(0))
         val slotWidth = slotStep - 4.dp
         val slotStepPx = with(density) { slotStep.toPx() }
         // Slot centers in dock coordinates, used for the hover magnification falloff.
@@ -1962,9 +2122,10 @@ private fun DesktopDock(
         val gapPx = with(density) { 4.dp.toPx() }
         val padPx = with(density) { 8.dp.toPx() }
         val divPx = with(density) { 1.dp.toPx() }
-        // Slot 0 is the LYN panel button, then a divider, the pinned apps, a divider and recents.
-        val hasApps = shownPins.isNotEmpty() || shownRecents.isNotEmpty()
-        val centers = ArrayList<Float>(shownPins.size + shownRecents.size + 1)
+        // Slot 0 is the LYN panel button, then a divider, pinned apps, a divider, the last few
+        // recents and the recent pile.
+        val hasApps = shownPins.isNotEmpty() || shownRecents.isNotEmpty() || showPile
+        val centers = ArrayList<Float>(shownPins.size + shownRecents.size + 2)
         var cursor = padPx
         centers.add(cursor + slotPx / 2f)
         cursor += slotPx + gapPx
@@ -1980,6 +2141,10 @@ private fun DesktopDock(
                     centers.add(cursor + slotPx / 2f)
                     cursor += slotPx + gapPx
                 }
+            }
+            if (showPile) {
+                centers.add(cursor + slotPx / 2f)
+                cursor += slotPx + gapPx
             }
         }
         // Pointer x in dock coordinates. Mouse hover and a finger slide both move it.
@@ -2039,7 +2204,7 @@ private fun DesktopDock(
                     onToggle = onTogglePanel,
                     focusRequester = panelFocus,
                 )
-                if (shownPins.isNotEmpty() || shownRecents.isNotEmpty()) {
+                if (shownPins.isNotEmpty() || shownRecents.isNotEmpty() || showPile) {
                     Box(
                         modifier = Modifier
                             .width(1.dp)
@@ -2093,6 +2258,18 @@ private fun DesktopDock(
                         onOpenFolder = {},
                         onSlotBounds = { _, _ -> },
                         onSlotRemoved = {},
+                    )
+                }
+                if (showPile) {
+                    RecentPileIcon(
+                        apps = pileKeys.mapNotNull { appByKey[it] },
+                        iconSize = iconSize,
+                        slotWidth = slotWidth,
+                        open = pileOpen,
+                        scale = scaleAt(shownPins.size + shownRecents.size + 1),
+                        onClick = onPileClick,
+                        onHover = onPileHover,
+                        onBounds = onPileBounds,
                     )
                 }
             }
@@ -2316,6 +2493,285 @@ private fun DockIcon(
     }
 }
 
+/** Stack of older dock recents. Tap or hover to pop them out above the dock. */
+@Composable
+private fun RecentPileIcon(
+    apps: List<AppEntry>,
+    iconSize: Dp,
+    slotWidth: Dp,
+    open: Boolean,
+    scale: Float,
+    onClick: () -> Unit,
+    onHover: (Boolean) -> Unit,
+    onBounds: (Rect) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
+    val iconShape = rememberIconShape()
+    val front = apps.firstOrNull()
+    val icon = if (front != null) rememberAppIcon(front) else null
+    val currentHover by rememberUpdatedState(onHover)
+    val scaleAnim by animateFloatAsState(
+        targetValue = scale,
+        animationSpec = if (effects.reducedMotion || effects.performance) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "pileScale",
+    )
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .width(slotWidth)
+            .zIndex(if (open || scaleAnim > 1.02f) 1f else 0f)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                scaleX = scaleAnim
+                scaleY = scaleAnim
+            }
+            .onGloballyPositioned { coords -> onBounds(coords.boundsInRoot()) }
+            .navFocus(shape)
+            .clip(shape)
+            .background(if (open) palette.accentAmber.copy(alpha = 0.22f) else Color.Transparent)
+            .semantics { contentDescription = "Recent apps pile, ${apps.size} apps" }
+            .navClickable(onClickLabel = "Open recent apps pile") { onClick() }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        when (event.type) {
+                            PointerEventType.Enter -> currentHover(true)
+                            PointerEventType.Move -> if (event.changes.none { it.pressed }) currentHover(true)
+                            PointerEventType.Exit -> currentHover(false)
+                            else -> Unit
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .size(iconSize + 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Two tilted cards behind the front icon make the pile look like a stack.
+                val backShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = Modifier
+                        .size(iconSize - 2.dp)
+                        .graphicsLayer {
+                            translationX = -4.dp.toPx()
+                            translationY = -3.dp.toPx()
+                            rotationZ = -9f
+                        }
+                        .clip(backShape)
+                        .background(palette.surfaceSecondary.copy(alpha = 0.5f))
+                        .border(1.dp, palette.accentAmber.copy(alpha = 0.4f), backShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(iconSize - 2.dp)
+                        .graphicsLayer {
+                            translationX = 4.dp.toPx()
+                            translationY = -2.dp.toPx()
+                            rotationZ = 8f
+                        }
+                        .clip(backShape)
+                        .background(palette.surfaceSecondary.copy(alpha = 0.5f))
+                        .border(1.dp, palette.accentAmber.copy(alpha = 0.4f), backShape),
+                )
+                // Front tile: first app in the pile.
+                Box(
+                    modifier = Modifier
+                        .size(iconSize)
+                        .clip(iconShape)
+                        .background(palette.surfaceSecondary.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (icon != null && front != null) {
+                        Image(
+                            bitmap = icon,
+                            contentDescription = front.label,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(iconShape),
+                        )
+                    } else {
+                        Text(
+                            text = (front?.label?.take(1) ?: "R").uppercase(),
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                        )
+                    }
+                }
+                // Small count badge shows how many apps sit in the pile.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(2.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.accentAmber)
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = apps.size.coerceAtMost(9).toString(),
+                        color = palette.textOnLight,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(if (open) palette.accentAmber else Color.Transparent),
+            )
+        }
+    }
+}
+
+/**
+ * Popped-out dock recent pile. The apps fly out from the pile icon in [style]:
+ * FAN spreads in an arc, COLUMN rises straight up and ROW slides out in a row.
+ * A tap opens an app; right-click runs [onLongPress]. Hover enters and exits are reported
+ * through [onHover], so a mouse can move from the pile icon into the popped-out apps.
+ */
+@Composable
+private fun DesktopRecentPileOverlay(
+    open: Boolean,
+    apps: List<AppEntry>,
+    anchor: Offset,
+    style: String,
+    animate: Boolean,
+    onHover: (Boolean) -> Unit,
+    onLaunch: (AppEntry) -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val density = LocalDensity.current
+    val iconShape = rememberIconShape()
+    val cleanStyle = RecentPileStyles.clean(style)
+    val currentHover by rememberUpdatedState(onHover)
+    val iconPx = with(density) { 52.dp.toPx() }
+    val half = iconPx / 2f
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val count = apps.size
+        val fanRadius = with(density) { 82.dp.toPx() }
+        val rowStep = with(density) { 58.dp.toPx() }
+        val columnStep = with(density) { 58.dp.toPx() }
+        val rowLift = with(density) { 76.dp.toPx() }
+        apps.forEachIndexed { index, app ->
+            key(appKey(app)) {
+                val t = if (count <= 1) 0.5f else index.toFloat() / (count - 1).toFloat()
+                val radians = ((-62f + 124f * t) * kotlin.math.PI / 180.0).toFloat()
+                val targetX = when (cleanStyle) {
+                    RecentPileStyles.ROW -> anchor.x + (index - (count - 1) / 2f) * rowStep
+                    else -> anchor.x + fanRadius * sin(radians)
+                }
+                val targetY = when (cleanStyle) {
+                    RecentPileStyles.COLUMN -> anchor.y - columnStep * (index + 1)
+                    RecentPileStyles.ROW -> anchor.y - rowLift
+                    else -> anchor.y - fanRadius * cos(radians)
+                }
+                val maxX = (widthPx - half).coerceAtLeast(half)
+                val maxY = (heightPx - half).coerceAtLeast(half)
+                val x = targetX.coerceIn(half, maxX)
+                val y = targetY.coerceIn(half, maxY)
+                val progress by animateFloatAsState(
+                    targetValue = if (open) 1f else 0f,
+                    animationSpec = if (animate) {
+                        tween(
+                            durationMillis = 260,
+                            delayMillis = if (open) index * 26 else 0,
+                            easing = FastOutSlowInEasing,
+                        )
+                    } else {
+                        snap()
+                    },
+                    label = "pilePop",
+                )
+                if (progress > 0.01f) {
+                    val px = anchor.x + (x - anchor.x) * progress
+                    val py = anchor.y + (y - anchor.y) * progress
+                    val appShape = RoundedCornerShape(16.dp)
+                    val icon = rememberAppIcon(app)
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset((px - half).roundToInt(), (py - half).roundToInt()) }
+                            .size(52.dp)
+                            .graphicsLayer {
+                                alpha = progress.coerceIn(0f, 1f)
+                                val s = 0.55f + 0.45f * progress
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .then(
+                                if (open) {
+                                    Modifier
+                                        .navFocus(appShape)
+                                        .clip(appShape)
+                                        .background(palette.surfaceContrast.copy(alpha = 0.9f))
+                                        .border(1.dp, palette.accentAmber.copy(alpha = 0.55f), appShape)
+                                        .navClickable(onClickLabel = "Open ${app.label}") { onLaunch(app) }
+                                        .onSecondaryClick { onLongPress(app) }
+                                } else {
+                                    Modifier
+                                        .clip(appShape)
+                                        .background(palette.surfaceContrast.copy(alpha = 0.9f))
+                                },
+                            )
+                            .pointerInput(open) {
+                                if (!open) return@pointerInput
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        when (event.type) {
+                                            PointerEventType.Enter -> currentHover(true)
+                                            PointerEventType.Move -> if (event.changes.none { it.pressed }) currentHover(true)
+                                            PointerEventType.Exit -> currentHover(false)
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (icon != null) {
+                            Image(
+                                bitmap = icon,
+                                contentDescription = app.label,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(iconShape),
+                            )
+                        } else {
+                            Text(
+                                text = app.label.take(1).uppercase(),
+                                color = palette.textOnDark,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Popup above the dock with the apps inside one dock folder. Tap an app to open it.
  * Drag an app onto the open popup to add it to the folder: [dropHover] shows the drop highlight.
@@ -2329,16 +2785,54 @@ private fun DesktopDockFolderCard(
     onDismiss: () -> Unit,
     dropHover: Boolean = false,
     onBounds: (Rect) -> Unit = {},
+    onGridDragStart: (Offset) -> Boolean = { false },
+    onGridDragMove: (Offset) -> Unit = {},
+    onGridDragEnd: (Offset) -> Unit = {},
+    onGridDragCancel: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
     val cols = 4
+    var backdropCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    val currentGridDragStart by rememberUpdatedState(onGridDragStart)
+    val currentGridDragMove by rememberUpdatedState(onGridDragMove)
+    val currentGridDragEnd by rememberUpdatedState(onGridDragEnd)
+    val currentGridDragCancel by rememberUpdatedState(onGridDragCancel)
     Box(modifier = modifier.fillMaxSize()) {
+        // The backdrop closes the popup on a tap. It also starts a drag of the desktop grid app
+        // under the pointer, so apps can still be dragged onto the popup while it covers the grid.
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(Color.Black.copy(alpha = 0.25f))
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+                .onGloballyPositioned { backdropCoords = it }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var lastRoot = backdropCoords?.localToRoot(down.position) ?: Offset.Zero
+                        var reached = false
+                        var draggingGrid = false
+                        val start = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                            reached = true
+                            lastRoot = backdropCoords?.localToRoot(change.position) ?: lastRoot
+                            if (currentGridDragStart(lastRoot)) {
+                                draggingGrid = true
+                                change.consume()
+                            }
+                        }
+                        if (start != null && draggingGrid) {
+                            val finished = drag(start.id) { change ->
+                                change.consume()
+                                lastRoot = backdropCoords?.localToRoot(change.position) ?: lastRoot
+                                currentGridDragMove(lastRoot)
+                            }
+                            if (finished) currentGridDragEnd(lastRoot) else currentGridDragCancel()
+                        } else if (!reached) {
+                            currentDismiss()
+                        }
+                    }
+                },
         )
         Column(
             modifier = Modifier

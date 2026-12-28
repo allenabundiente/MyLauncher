@@ -130,6 +130,8 @@ fun LynShell(
     homeRequest: Int = 0,
     command: LynCommand? = null,
     commandId: Int = 0,
+    searchShortcutTick: Int = 0,
+    finderShortcutTick: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -345,6 +347,28 @@ fun LynShell(
     var desktopSearchTick by remember { mutableIntStateOf(0) }
     // Each bump opens or closes the desktop app finder card.
     var desktopFinderTick by remember { mutableIntStateOf(0) }
+    // Desktop shortcuts sent by the activity work even when no Compose item has focus.
+    var lastSearchShortcutTick by remember { mutableIntStateOf(searchShortcutTick) }
+    LaunchedEffect(searchShortcutTick) {
+        if (searchShortcutTick <= lastSearchShortcutTick) return@LaunchedEffect
+        lastSearchShortcutTick = searchShortcutTick
+        if (!desktopOn) return@LaunchedEffect
+        if (bridge.desktopSearchKeys) {
+            bridge.handleBack()
+        } else {
+            feedback?.dockTap()
+            desktopSearchTick += 1
+        }
+    }
+    var lastFinderShortcutTick by remember { mutableIntStateOf(finderShortcutTick) }
+    LaunchedEffect(finderShortcutTick) {
+        if (finderShortcutTick <= lastFinderShortcutTick) return@LaunchedEffect
+        lastFinderShortcutTick = finderShortcutTick
+        if (desktopOn && launcherState.desktop.finder) {
+            feedback?.dockTap()
+            desktopFinderTick += 1
+        }
+    }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
         if (activeTabId != LynTab.APPS.id) searchFocusRequest = 0

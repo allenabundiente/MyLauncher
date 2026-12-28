@@ -373,7 +373,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "desktop",
                 title = "DESKTOP MODE",
-                subtitle = "A second layout with a top menu bar, floating dock, desktop grid, app grid and search.",
+                subtitle = "A second layout with a dock panel, floating dock, desktop grid, app grid and search.",
                 activeId = activeSectionId,
             ) {
                 val freeformSupported = remember(context) { DesktopExtras.freeformSupported(context) }
@@ -408,7 +408,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS BUTTON IN THE MENU BAR OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
+                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -419,7 +419,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("APP FINDER CARD")
                     Text(
-                        text = "Adds a popup card that holds all apps and HOME folders, so the desktop grid only shows the items you place. Drag an app or folder from the card onto the desktop grid to add it. Turning it on clears the desktop grid, so apps stay in the card until you place them. Turning it off puts the default full desktop grid back. No permission is needed.",
+                        text = "Adds a popup card that holds all apps and HOME folders, so the desktop grid only shows the items you place. Drag an app or folder from the card onto the desktop grid to add it, or drag an app onto a pinned dock icon to make a dock folder. Turning it on clears the desktop grid, so apps stay in the card until you place them. Turning it off puts the default full desktop grid back. No permission is needed.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -477,7 +477,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click the dock bar to edit all pinned apps. Right-click a desktop icon for its options.",
+                        text = "Drop an app from the finder card or the desktop grid onto a pinned dock icon to make a dock folder. Tap the folder icon to open its apps. While the folder popup is open, drop an app onto the popup or the folder icon to add it to the folder. Right-click an app in the folder popup to open it or remove it from the folder. Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click a folder icon to open it, move it, remove the folder or remove it from the dock. Right-click the dock bar to edit all pinned apps. Right-click a desktop icon for its options.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -487,7 +487,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DEX THEME")
                     Text(
-                        text = "Give desktop mode its own look, apart from the mobile launcher and its tabs. FOLLOW LAUNCHER uses the active theme. A preset or a custom theme changes the colors and glass style of desktop mode: the menu bar, dock, grid, finder card, windows and the dock over other apps. The wallpaper, layout, effects and normal launcher keep their own settings.",
+                        text = "Give desktop mode its own look, apart from the mobile launcher and its tabs. FOLLOW LAUNCHER uses the active theme. A preset or a custom theme changes the colors and glass style of desktop mode: the dock panel, dock, grid, finder card, windows and the dock over other apps. The wallpaper, layout, effects and normal launcher keep their own settings.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -4367,7 +4367,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

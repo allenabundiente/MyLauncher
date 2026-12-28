@@ -23,6 +23,15 @@ data class DesktopItem(
     val row: Int,
 )
 
+/**
+ * A pinned dock app that holds extra apps: drop an app onto a pinned dock icon to add it here.
+ * [anchor] is the pinned app shown on the dock. [apps] holds the extra apps inside the folder.
+ */
+data class DockFolder(
+    val anchor: String,
+    val apps: List<String>,
+)
+
 /** Search rules for the desktop search overlay. Pure text matching, so bad input is safe. */
 object DesktopSearch {
     const val MAX_QUERY = 48
@@ -179,6 +188,8 @@ object DesktopSettings {
     const val KIND_APP = "app"
     const val KIND_FOLDER = "folder"
     const val MAX_DOCK = 8
+    /** Extra apps inside one dock folder, not counting the anchor app. */
+    const val MAX_DOCK_FOLDER_APPS = 7
     const val MAX_GRID_ITEMS = 48
     const val MAX_COLS = 8
     const val MAX_ROWS = 6
@@ -241,6 +252,71 @@ object DesktopSettings {
             keys.add(value)
         }
         return cleanKeyList(keys, max)
+    }
+
+    /**
+     * Dock folders with valid anchor keys and unique entries. An app is in one place only: an
+     * anchor app or an app already used elsewhere is dropped, and an empty folder is removed.
+     */
+    fun cleanDockFolders(raw: List<DockFolder>): List<DockFolder> {
+        val anchors = raw.take(MAX_DOCK * 2)
+            .mapNotNull { cleanAppKey(it.anchor) }
+            .distinct()
+            .take(MAX_DOCK)
+        if (anchors.isEmpty()) return emptyList()
+        val anchorSet = anchors.toHashSet()
+        val firstByAnchor = HashMap<String, DockFolder>()
+        raw.forEach { folder ->
+            val anchor = cleanAppKey(folder.anchor) ?: return@forEach
+            if (anchor in anchorSet && anchor !in firstByAnchor) firstByAnchor[anchor] = folder
+        }
+        val usedApps = HashSet<String>()
+        val out = ArrayList<DockFolder>()
+        anchors.forEach { anchor ->
+            val apps = ArrayList<String>()
+            firstByAnchor[anchor]?.apps?.forEach { rawKey ->
+                val key = cleanAppKey(rawKey) ?: return@forEach
+                if (key == anchor || key in anchorSet || key in usedApps) return@forEach
+                if (apps.size < MAX_DOCK_FOLDER_APPS) {
+                    apps.add(key)
+                    usedApps.add(key)
+                }
+            }
+            if (apps.isNotEmpty()) out.add(DockFolder(anchor, apps))
+        }
+        return out
+    }
+
+    fun encodeDockFolders(folders: List<DockFolder>): String {
+        val arr = JSONArray()
+        cleanDockFolders(folders).forEach { folder ->
+            val obj = JSONObject()
+            obj.put("anchor", folder.anchor)
+            val apps = JSONArray()
+            folder.apps.forEach { apps.put(it) }
+            obj.put("apps", apps)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    /** Decodes saved dock folders. Missing or broken data falls back to no folders. */
+    fun decodeDockFolders(raw: String?): List<DockFolder> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val items = ArrayList<DockFolder>()
+        for (i in 0 until minOf(arr.length(), MAX_DOCK * 2)) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val anchor = obj.optString("anchor", "")
+            val appsArr = obj.optJSONArray("apps") ?: continue
+            val apps = ArrayList<String>()
+            for (j in 0 until minOf(appsArr.length(), MAX_DOCK_FOLDER_APPS * 2)) {
+                val key = appsArr.opt(j) as? String ?: continue
+                apps.add(key)
+            }
+            items.add(DockFolder(anchor, apps))
+        }
+        return cleanDockFolders(items)
     }
 
     fun encodeGrid(items: List<DesktopItem>): String {

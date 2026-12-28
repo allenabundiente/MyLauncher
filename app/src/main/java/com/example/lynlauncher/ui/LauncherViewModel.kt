@@ -36,6 +36,7 @@ import com.example.lynlauncher.plugin.CardOverride
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
+import com.example.lynlauncher.plugin.DockFolder
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
@@ -134,6 +135,8 @@ data class DesktopUiState(
     val enabled: Boolean = false,
     /** Null means the default dock: favorite apps, then the first apps. */
     val dockPins: List<String>? = null,
+    /** Pinned dock icons that hold extra apps. Tap the dock icon to open its apps. */
+    val dockFolders: List<DockFolder> = emptyList(),
     /** Apps that LYN launched, newest first. Launcher-tracked: no Usage access needed. */
     val recents: List<String> = emptyList(),
     /** Null means the default desktop grid: folders, then apps. */
@@ -261,6 +264,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val desktop = DesktopUiState(
             enabled = prefs.getBoolean(KEY_DESKTOP_ON, false),
             dockPins = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_DOCK, null), DesktopSettings.MAX_DOCK),
+            dockFolders = DesktopSettings.decodeDockFolders(prefs.getString(KEY_DESKTOP_DOCK_FOLDERS, null)),
             recents = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_RECENTS, null), DesktopSettings.MAX_DOCK)
                 ?: emptyList(),
             grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
@@ -1125,6 +1129,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(dockPins = clean)) }
     }
 
+    /** Saves dock folders, validated: valid anchors, unique apps and no empty folders. */
+    fun saveDesktopDockFolders(folders: List<DockFolder>) {
+        val clean = DesktopSettings.cleanDockFolders(folders)
+        prefs.edit().apply {
+            if (clean.isEmpty()) {
+                remove(KEY_DESKTOP_DOCK_FOLDERS)
+            } else {
+                putString(KEY_DESKTOP_DOCK_FOLDERS, DesktopSettings.encodeDockFolders(clean))
+            }
+        }.apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(dockFolders = clean)) }
+    }
+
     /** Saves the desktop recent apps, newest first. */
     fun saveDesktopRecents(keys: List<String>) {
         val clean = DesktopSettings.cleanKeyList(keys, DesktopSettings.MAX_DOCK)
@@ -1364,6 +1381,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun resetDesktopLayout() {
         prefs.edit()
             .remove(KEY_DESKTOP_DOCK)
+            .remove(KEY_DESKTOP_DOCK_FOLDERS)
             .remove(KEY_DESKTOP_RECENTS)
             .remove(KEY_DESKTOP_GRID)
             .remove(KEY_DESKTOP_WINDOWS)
@@ -1372,6 +1390,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 desktop = it.desktop.copy(
                     dockPins = null,
+                    dockFolders = emptyList(),
                     recents = emptyList(),
                     grid = null,
                     windows = DesktopWindows.defaults(),
@@ -1646,6 +1665,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_PAGE_TRANSITION_QUALITY)
                 .remove(KEY_DESKTOP_ON)
                 .remove(KEY_DESKTOP_DOCK)
+                .remove(KEY_DESKTOP_DOCK_FOLDERS)
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
                 .remove(KEY_DESKTOP_WINDOWS)
@@ -2820,6 +2840,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DOCK_ICON = "dock_icon_dp"
         const val KEY_DESKTOP_ON = "desktop_mode_on"
         const val KEY_DESKTOP_DOCK = "desktop_dock_pins"
+        const val KEY_DESKTOP_DOCK_FOLDERS = "desktop_dock_folders"
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
         const val KEY_DESKTOP_WINDOWS = "desktop_windows"

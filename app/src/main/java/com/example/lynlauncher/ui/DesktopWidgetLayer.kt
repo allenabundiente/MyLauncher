@@ -44,6 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import com.example.lynlauncher.cyberglass.CyberAccents
+import com.example.lynlauncher.cyberglass.CyberWidgetCard
+import com.example.lynlauncher.cyberglass.CyberWidgets
+import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
@@ -86,6 +90,7 @@ internal fun DesktopWidgetLayer(
     musicState: NowPlayingState,
     onMove: (DesktopWidget, Float, Float) -> Unit,
     onResize: (DesktopWidget, Float, Float) -> Unit,
+    onUpdate: (DesktopWidget) -> Unit,
     onOptions: (DesktopWidget) -> Unit,
     onNote: (DesktopWidget) -> Unit,
     onLaunch: (AppEntry) -> Unit,
@@ -111,6 +116,7 @@ internal fun DesktopWidgetLayer(
                     musicState = musicState,
                     onMove = { nx, ny -> onMove(widget, nx, ny) },
                     onResize = { nw, nh -> onResize(widget, nw, nh) },
+                    onUpdate = { updated -> onUpdate(updated) },
                     onOptions = { onOptions(widget) },
                     onNote = { onNote(widget) },
                     onLaunch = onLaunch,
@@ -135,6 +141,7 @@ private fun DesktopWidgetItem(
     musicState: NowPlayingState,
     onMove: (Float, Float) -> Unit,
     onResize: (Float, Float) -> Unit,
+    onUpdate: (DesktopWidget) -> Unit,
     onOptions: () -> Unit,
     onNote: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
@@ -183,6 +190,7 @@ private fun DesktopWidgetItem(
                 elevation = if (editMode) 18.dp else 10.dp,
                 showBorder = widget.borderEnabled,
                 borderOpacity = widget.borderOpacity,
+                cyberKey = widget.id,
             )
             .onSecondaryClick { if (!editMode) onOptions() }
             .then(
@@ -366,6 +374,19 @@ private fun DesktopWidgetItem(
                         onLaunch = onLaunch,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    else -> if (CyberWidgets.isType(widget.type)) {
+                        CyberWidgetCard(
+                            widget = widget,
+                            musicState = musicState,
+                            onLongPress = longPress,
+                            onNote = onNote,
+                            onPrev = onPrev,
+                            onTogglePlay = onTogglePlay,
+                            onNext = onNext,
+                            onAlarm = { time, on -> onUpdate(widget.copy(alarm = time, alarmOn = on)) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -389,6 +410,10 @@ internal fun DesktopWidgetAddDialog(
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     var note by remember { mutableStateOf<String?>(null) }
     var pick by remember { mutableStateOf<String?>(null) }
+    val cyber = LocalCyberGlass.current
+    val types = remember(cyber.desktopOn) {
+        if (cyber.desktopOn) DesktopWidgets.TYPES + CyberWidgets.TYPES else DesktopWidgets.TYPES
+    }
     val title = when (pick) {
         "app" -> "APP SHORTCUT"
         "folder" -> "FOLDER"
@@ -470,11 +495,12 @@ internal fun DesktopWidgetAddDialog(
                         action = "Add",
                         onPick = { folder -> if (onAddFolder(folder)) onDismiss() else note = noRoom },
                     )
-                    else -> DesktopWidgets.TYPES.forEach { type ->
+                    else -> types.forEach { type ->
+                        val isCyber = CyberWidgets.isType(type)
                         WidgetOptionRow(
-                            title = BentoCardTypes.label(type),
-                            subtitle = cardTypeHint(type, 4),
-                            accent = palette.accentCoral,
+                            title = if (isCyber) CyberWidgets.label(type) else BentoCardTypes.label(type),
+                            subtitle = if (isCyber) CyberWidgets.hint(type) else cardTypeHint(type, 4),
+                            accent = if (isCyber) CyberAccents.color(cyber.accent) else palette.accentCoral,
                             symbol = "+",
                         ) {
                             note = null
@@ -501,6 +527,7 @@ internal fun DesktopWidgetOptionsDialog(
     onNote: (() -> Unit)?,
     onControls: (() -> Unit)?,
     onPick: (() -> Unit)? = null,
+    onCyberStyle: (() -> Unit)? = null,
     onMoveResize: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -554,6 +581,16 @@ internal fun DesktopWidgetOptionsDialog(
                 ) {
                     onDismiss()
                     onPick()
+                }
+            }
+            if (onCyberStyle != null) {
+                WidgetOptionRow(
+                    title = "CYBER STYLE",
+                    subtitle = "Accent, corner, border, blur and opacity for this widget",
+                    accent = palette.accentCoral,
+                ) {
+                    onDismiss()
+                    onCyberStyle()
                 }
             }
             if (onStyle != null) {

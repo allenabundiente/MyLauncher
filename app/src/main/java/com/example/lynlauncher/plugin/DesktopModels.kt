@@ -1,5 +1,6 @@
 package com.example.lynlauncher.plugin
 
+import com.example.lynlauncher.cyberglass.CyberWidgets
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -218,6 +219,10 @@ data class DesktopWidget(
     val text: String? = null,
     val note: String? = null,
     val controls: String? = null,
+    /** Alarm time "HH:MM" for a Cyber Glass ALARM widget. */
+    val alarm: String? = null,
+    /** Alarm on state for a Cyber Glass ALARM widget. */
+    val alarmOn: Boolean = false,
     val borderEnabled: Boolean = true,
     val borderOpacity: Float = 1f,
     val cornerRadiusDp: Float? = null,
@@ -251,19 +256,23 @@ object DesktopWidgets {
     )
 
     fun cleanType(raw: String?): String? =
-        raw?.trim()?.lowercase()?.takeIf { it in TYPES }
+        raw?.trim()?.lowercase()?.takeIf { it in TYPES || CyberWidgets.isType(it) }
 
     /** Default size in desktop fractions for a new widget of [type]. */
-    fun defaultSize(type: String): Pair<Float, Float> = when (cleanType(type)) {
-        BentoCardTypes.MUSIC -> 0.32f to 0.34f
-        BentoCardTypes.CALENDAR -> 0.30f to 0.42f
-        BentoCardTypes.NOTES -> 0.28f to 0.28f
-        BentoCardTypes.CONTROL_PANEL -> 0.34f to 0.32f
-        BentoCardTypes.STORAGE -> 0.30f to 0.20f
-        BentoCardTypes.CLOCK -> 0.26f to 0.24f
-        BentoCardTypes.FOLDER -> 0.28f to 0.24f
-        BentoCardTypes.APP -> 0.16f to 0.16f
-        else -> 0.24f to 0.18f
+    fun defaultSize(type: String): Pair<Float, Float> {
+        val clean = cleanType(type)
+        if (clean != null && CyberWidgets.isType(clean)) return CyberWidgets.defaultSize(clean)
+        return when (clean) {
+            BentoCardTypes.MUSIC -> 0.32f to 0.34f
+            BentoCardTypes.CALENDAR -> 0.30f to 0.42f
+            BentoCardTypes.NOTES -> 0.28f to 0.28f
+            BentoCardTypes.CONTROL_PANEL -> 0.34f to 0.32f
+            BentoCardTypes.STORAGE -> 0.30f to 0.20f
+            BentoCardTypes.CLOCK -> 0.26f to 0.24f
+            BentoCardTypes.FOLDER -> 0.28f to 0.24f
+            BentoCardTypes.APP -> 0.16f to 0.16f
+            else -> 0.24f to 0.18f
+        }
     }
 
     private fun cleanId(raw: String?): String? {
@@ -319,8 +328,15 @@ object DesktopWidgets {
             val packageName = if (type == BentoCardTypes.APP) cleanPackage(item.packageName) else null
             val activityName = if (type == BentoCardTypes.APP) cleanActivity(item.activityName) else null
             if (type == BentoCardTypes.APP && (packageName == null || activityName == null)) return@forEach
-            val variant = BentoCardTypes.cleanVariant(type, item.variant)
-                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+            val cyberType = CyberWidgets.isType(type)
+            val variant = if (cyberType) {
+                CyberWidgets.cleanVariant(type, item.variant)
+            } else {
+                BentoCardTypes.cleanVariant(type, item.variant)
+                    .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+            }
+            val alarm = if (type == CyberWidgets.CG_ALARM) CyberWidgets.cleanAlarm(item.alarm) else null
+            val alarmOn = type == CyberWidgets.CG_ALARM && item.alarmOn
             out.add(
                 DesktopWidget(
                     id = id,
@@ -340,6 +356,8 @@ object DesktopWidgets {
                     } else {
                         null
                     },
+                    alarm = alarm,
+                    alarmOn = alarmOn,
                     borderEnabled = item.borderEnabled,
                     borderOpacity = item.borderOpacity.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
                     cornerRadiusDp = item.cornerRadiusDp?.takeIf { it.isFinite() }?.coerceIn(0f, 40f),
@@ -403,15 +421,18 @@ object DesktopWidgets {
             y = spot.second,
             w = w,
             h = h,
+            variant = if (CyberWidgets.isType(cleanType)) CyberWidgets.defaultVariant(cleanType) else null,
             folderId = folder,
             packageName = pkg,
             activityName = act,
-            text = if (cleanType == BentoCardTypes.NOTES) "NEW NOTE" else null,
+            text = if (cleanType == BentoCardTypes.NOTES || cleanType == CyberWidgets.CG_NOTES) "NEW NOTE" else null,
             controls = if (cleanType == BentoCardTypes.CONTROL_PANEL) {
                 ControlTiles.encodeList(ControlTiles.DEFAULT)
             } else {
                 null
             },
+            alarm = if (cleanType == CyberWidgets.CG_ALARM) CyberWidgets.DEFAULT_ALARM else null,
+            alarmOn = cleanType == CyberWidgets.CG_ALARM,
         )
         return base + widget
     }
@@ -448,6 +469,8 @@ object DesktopWidgets {
             if (win.text != null) obj.put("text", win.text)
             if (win.note != null) obj.put("note", win.note)
             if (win.controls != null) obj.put("controls", win.controls)
+            if (win.alarm != null) obj.put("alarm", win.alarm)
+            if (win.alarmOn) obj.put("alarmOn", true)
             obj.put("borderEnabled", win.borderEnabled)
             obj.put("borderOpacity", win.borderOpacity.toDouble())
             if (win.cornerRadiusDp != null) obj.put("cornerRadiusDp", win.cornerRadiusDp.toDouble())
@@ -479,6 +502,8 @@ object DesktopWidgets {
                     text = obj.optString("text", "").ifBlank { null },
                     note = obj.optString("note", "").ifBlank { null },
                     controls = obj.optString("controls", "").ifBlank { null },
+                    alarm = obj.optString("alarm", "").ifBlank { null },
+                    alarmOn = obj.optBoolean("alarmOn", false),
                     borderEnabled = obj.optBoolean("borderEnabled", true),
                     borderOpacity = obj.optDouble("borderOpacity", 1.0).toFloat(),
                     cornerRadiusDp = radius.takeIf { it.isFinite() },

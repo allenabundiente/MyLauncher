@@ -155,6 +155,7 @@ fun Modifier.glass(
     blurScale: Float = 1f,
     showBorder: Boolean = true,
     borderOpacity: Float = 1f,
+    cyberKey: String? = null,
 ): Modifier {
     val geometry = LocalLynGeometry.current
     val effects = LocalLynEffects.current
@@ -182,7 +183,7 @@ fun Modifier.glass(
     val cyber = LocalCyberGlass.current
     val cyberDesktop = LocalCyberDesktopScope.current
     val cyberOn = cyber.themeOn || (cyberDesktop && cyber.desktopOn)
-    val cyberStyle = if (cyberOn) cyber.surfaceFor() else null
+    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey) else null
     val perf = effects.performance || cyberStyle?.performance == true
     val cyberBlur = cyberStyle?.blur ?: 1f
     val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)

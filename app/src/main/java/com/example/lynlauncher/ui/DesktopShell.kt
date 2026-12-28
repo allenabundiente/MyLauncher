@@ -99,6 +99,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import com.example.lynlauncher.cyberglass.CyberWidgetStyle
+import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
+import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
+import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.desktop.DesktopNavService
@@ -213,6 +217,7 @@ internal fun DesktopScreen(
     var widgetLook by remember { mutableStateOf<String?>(null) }
     var widgetPick by remember { mutableStateOf<String?>(null) }
     var widgetStyle by remember { mutableStateOf<String?>(null) }
+    var widgetCyberStyle by remember { mutableStateOf<String?>(null) }
     var widgetNote by remember { mutableStateOf<String?>(null) }
     var widgetControls by remember { mutableStateOf<String?>(null) }
     var navPrompt by remember { mutableStateOf(false) }
@@ -952,6 +957,11 @@ internal fun DesktopScreen(
                     musicState = musicState,
                     onMove = moveWidget,
                     onResize = resizeWidget,
+                    onUpdate = { updated ->
+                        launcherViewModel.saveDesktopWidgets(
+                            desktop.widgets.map { if (it.id == updated.id) updated else it },
+                        )
+                    },
                     onOptions = { widget ->
                         feedback?.dockTap()
                         widgetOptions = widget.id
@@ -1739,12 +1749,12 @@ internal fun DesktopScreen(
                 widget = widget,
                 onDismiss = { widgetOptions = null },
                 onLook = { widgetLook = id },
-                onStyle = if (BentoCardTypes.hasVariants(widget.type)) {
+                onStyle = if (BentoCardTypes.hasVariants(widget.type) || CyberWidgets.isType(widget.type)) {
                     { widgetStyle = id }
                 } else {
                     null
                 },
-                onNote = if (widget.type == BentoCardTypes.NOTES) {
+                onNote = if (widget.type == BentoCardTypes.NOTES || widget.type == CyberWidgets.CG_NOTES) {
                     { widgetNote = id }
                 } else {
                     null
@@ -1756,6 +1766,11 @@ internal fun DesktopScreen(
                 },
                 onPick = if (widget.type == BentoCardTypes.APP || widget.type == BentoCardTypes.FOLDER) {
                     { widgetPick = id }
+                } else {
+                    null
+                },
+                onCyberStyle = if (state.cyberGlass.desktopOn || state.cyberGlass.themeOn) {
+                    { widgetCyberStyle = id }
                 } else {
                     null
                 },
@@ -1816,13 +1831,46 @@ internal fun DesktopScreen(
     widgetStyle?.let { id ->
         val widget = desktop.widgets.firstOrNull { it.id == id }
         if (widget != null) {
-            StyleDialog(
-                card = DesktopWidgets.toCard(widget),
-                onDismiss = { widgetStyle = null },
-                onPick = { chosen ->
-                    changeWidget(id) { it.copy(variant = chosen) }
-                    widgetStyle = null
+            if (CyberWidgets.isType(widget.type)) {
+                CyberWidgetVariantDialog(
+                    widget = widget,
+                    onDismiss = { widgetStyle = null },
+                    onPick = { chosen ->
+                        changeWidget(id) { it.copy(variant = chosen) }
+                        widgetStyle = null
+                    },
+                )
+            } else {
+                StyleDialog(
+                    card = DesktopWidgets.toCard(widget),
+                    onDismiss = { widgetStyle = null },
+                    onPick = { chosen ->
+                        changeWidget(id) { it.copy(variant = chosen) }
+                        widgetStyle = null
+                    },
+                )
+            }
+        }
+    }
+
+    // Per-widget Cyber Glass style: accent, corner, border, blur and opacity for one widget.
+    widgetCyberStyle?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { widgetCyberStyle = null }
+        } else {
+            val cyber = state.cyberGlass
+            CyberWidgetStyleDialog(
+                widget = widget,
+                style = cyber.widgetStyles[id] ?: CyberWidgetStyle.NONE,
+                global = cyber,
+                onSave = { style ->
+                    val next = cyber.widgetStyles.toMutableMap()
+                    if (style.isEmpty) next.remove(id) else next[id] = style
+                    launcherViewModel.setCyberGlass(cyber.copy(widgetStyles = next))
+                    widgetCyberStyle = null
                 },
+                onDismiss = { widgetCyberStyle = null },
             )
         }
     }

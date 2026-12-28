@@ -56,7 +56,7 @@ import com.example.lynlauncher.theme.LocalLynPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private data class PanelState(
+internal data class PanelState(
     val wifi: Boolean? = null,
     val volumePercent: Int? = null,
     val brightnessPercent: Int? = null,
@@ -68,7 +68,7 @@ private data class PanelState(
     val batteryPercent: Int? = null,
 )
 
-private fun readPanelState(context: Context): PanelState {
+internal fun readPanelState(context: Context): PanelState {
     val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     val notification = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     val wifiOn = runCatching {

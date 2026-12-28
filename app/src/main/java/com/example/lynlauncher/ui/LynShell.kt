@@ -245,6 +245,16 @@ fun LynShell(
         activeTabId = LynTab.APPS.id
         searchFocusRequest += 1
     }
+    // A desktop search result that is a setting: leave desktop mode and open CONFIG at that section.
+    var configSectionRequest by remember { mutableStateOf<String?>(null) }
+    var configSectionTick by remember { mutableIntStateOf(0) }
+    val openConfigSection: (String) -> Unit = { id ->
+        launcherViewModel.setDesktopEnabled(false)
+        openFolderId = null
+        selectTab(LynTab.CONFIG)
+        configSectionRequest = id
+        configSectionTick += 1
+    }
     // Every launch from LYN goes into the desktop recent list. No Usage access is needed.
     val launchApp: (AppEntry) -> Unit = { app ->
         viewModel.launch(app)
@@ -319,6 +329,8 @@ fun LynShell(
     val keyMappings = launcherState.keyMappings
     val desktopOn = launcherState.desktop.enabled
     val desktopFocus = remember { FocusRequester() }
+    // Each bump opens the desktop center search overlay and focuses its field.
+    var desktopSearchTick by remember { mutableIntStateOf(0) }
     val backKeyLabel = remember(keyMappings) { keyMappings.actionLabel(ControlActions.BACK) }
     LaunchedEffect(activeTabId) {
         // Search focus is one-shot: leaving APPS clears it, so a later visit does not open search.
@@ -571,6 +583,21 @@ fun LynShell(
                             }
                             return@onPreviewKeyEvent true
                         }
+                        // Desktop center search: Ctrl+Space while LYN has focus. It opens, or closes when open.
+                        if (desktopOn &&
+                            native.keyCode == android.view.KeyEvent.KEYCODE_SPACE &&
+                            native.isCtrlPressed && !native.isAltPressed
+                        ) {
+                            if (repeat == 0) {
+                                if (bridge.desktopSearchKeys) {
+                                    bridge.handleBack()
+                                } else {
+                                    feedback?.dockTap()
+                                    desktopSearchTick += 1
+                                }
+                            }
+                            return@onPreviewKeyEvent true
+                        }
                         val action = keyMappings.actionFor(native.keyCode)
                         // A remapped controller key toggles Desktop Mode on every screen, including GAME.
                         if (action == ControlActions.DESKTOP) {
@@ -585,6 +612,9 @@ fun LynShell(
                         if (!desktopOn && activeTab == LynTab.GAME && action != ControlActions.CONFIRM) {
                             return@onPreviewKeyEvent false
                         }
+                        // The desktop search overlay handles its own keys: typing, arrows and confirm.
+                        // BACK, Ctrl+Space and the DESKTOP shortcut still use the shell paths above.
+                        val desktopSearchActive = desktopOn && bridge.desktopSearchKeys
                         if (action == null) {
                             // LT/RT resize the selected card by one row in HOME edit mode.
                             if (activeTab == LynTab.HOME && bridge.editing) {
@@ -610,14 +640,26 @@ fun LynShell(
                                 true
                             }
                             ControlActions.SEARCH -> {
-                                // The desktop search overlay comes in a later update. Stay in desktop mode.
-                                if (repeat == 0 && !desktopOn) openCommand()
+                                if (repeat == 0) {
+                                    if (desktopOn) {
+                                        // In desktop mode SEARCH opens the center search, or closes it when open.
+                                        if (bridge.desktopSearchKeys) {
+                                            bridge.handleBack()
+                                        } else {
+                                            desktopSearchTick += 1
+                                        }
+                                    } else {
+                                        openCommand()
+                                    }
+                                }
                                 true
                             }
                             ControlActions.CONTEXT -> {
+                                if (desktopSearchActive) return@onPreviewKeyEvent true
                                 if (repeat == 0 && bridge.handleContext()) true else false
                             }
                             ControlActions.PREV_PAGE, ControlActions.NEXT_PAGE -> {
+                                if (desktopSearchActive) return@onPreviewKeyEvent true
                                 val step = if (action == ControlActions.PREV_PAGE) -1 else 1
                                 if (activeTab == LynTab.HOME) {
                                     if (repeat == 0) {
@@ -636,6 +678,7 @@ fun LynShell(
                             }
                             ControlActions.MOVE_UP, ControlActions.MOVE_DOWN,
                             ControlActions.MOVE_LEFT, ControlActions.MOVE_RIGHT -> {
+                                if (desktopSearchActive) return@onPreviewKeyEvent false
                                 if (!desktopOn && activeTab == LynTab.GAME) return@onPreviewKeyEvent false
                                 val dx = when (action) {
                                     ControlActions.MOVE_LEFT -> -1
@@ -704,6 +747,8 @@ fun LynShell(
                                 true
                             }
                             ControlActions.CONFIRM -> {
+                                // The desktop search overlay takes CONFIRM itself and opens the chosen result.
+                                if (desktopSearchActive) return@onPreviewKeyEvent false
                                 // Every screen uses the same path: click the focused item if it handled
                                 // the click, otherwise let the mapped key fall through to the screen.
                                 if (repeat > 0) return@onPreviewKeyEvent true
@@ -792,6 +837,13 @@ fun LynShell(
                                 selectTab(tab)
                             }
                         },
+                        onOpenConfigSection = openConfigSection,
+                        musicState = musicState,
+                        media = media,
+                        onPrev = onPrev,
+                        onTogglePlay = onTogglePlay,
+                        onNext = onNext,
+                        searchTick = desktopSearchTick,
                         firstFocusRequester = desktopFocus,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -851,6 +903,9 @@ fun LynShell(
                                 webAppEditId = webAppEditRequest,
                                 webAppEditTick = webAppEditTick,
                                 onWebAppEditDone = { webAppEditRequest = null },
+                                configSectionId = configSectionRequest,
+                                configSectionTick = configSectionTick,
+                                onConfigSectionDone = { configSectionRequest = null },
                                 onPrev = onPrev,
                                 onTogglePlay = onTogglePlay,
                                 onNext = onNext,
@@ -985,6 +1040,9 @@ private fun TabContent(
     webAppEditId: String?,
     webAppEditTick: Int,
     onWebAppEditDone: () -> Unit,
+    configSectionId: String?,
+    configSectionTick: Int,
+    onConfigSectionDone: () -> Unit,
     onPrev: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -1119,6 +1177,9 @@ private fun TabContent(
             webAppEditId = webAppEditId,
             webAppEditTick = webAppEditTick,
             onWebAppEditDone = onWebAppEditDone,
+            sectionRequestId = configSectionId,
+            sectionRequestTick = configSectionTick,
+            onSectionRequestDone = onConfigSectionDone,
         )
     }
     }

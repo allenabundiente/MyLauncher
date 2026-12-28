@@ -175,6 +175,10 @@ fun ConfigTabScreen(
     webAppEditId: String? = null,
     webAppEditTick: Int = 0,
     onWebAppEditDone: () -> Unit = {},
+    /** Desktop search result: CONFIG opens this section, if the id is known. */
+    sectionRequestId: String? = null,
+    sectionRequestTick: Int = 0,
+    onSectionRequestDone: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -250,6 +254,20 @@ fun ConfigTabScreen(
         withFrameNanos { }
         val target = if (configVisibleIds(matchingIds).isEmpty()) searchFocus else firstResultFocus
         runCatching { target.requestFocus() }
+    }
+    // A desktop search result opens CONFIG at that section. Unknown ids are ignored.
+    LaunchedEffect(sectionRequestTick, sectionRequestId) {
+        val id = sectionRequestId ?: return@LaunchedEffect
+        if (id in ConfigSidebarLabels) {
+            selectedSection = id
+            if (sectionQuery.isNotBlank()) sectionQuery = ""
+            if (searchActive) {
+                searchActive = false
+                keyboard?.hide()
+                focusManager.clearFocus()
+            }
+        }
+        onSectionRequestDone()
     }
     BackHandler(enabled = searchActive) { exitSearch() }
     SideEffect { bridge.setBack(bridgeOwner, back@{ exitSearch() }) }
@@ -344,7 +362,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "desktop",
                 title = "DESKTOP MODE",
-                subtitle = "A second layout with a top menu bar, floating dock and desktop grid.",
+                subtitle = "A second layout with a top menu bar, floating dock, desktop grid, app grid and search.",
                 activeId = activeSectionId,
             ) {
                 val freeformSupported = remember(context) {
@@ -378,6 +396,14 @@ fun ConfigTabScreen(
                         fontSize = 9.sp,
                         lineHeight = 13.sp,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "IN DESKTOP MODE: CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS BUTTON IN THE MENU BAR OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE.",
+                        color = palette.mutedText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
@@ -401,7 +427,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Windows inside LYN will open as panels in a later update. Other apps cannot be moved, closed or resized by a normal app. The Wi-Fi and Bluetooth items open the Android panels.",
+                        text = "Windows inside LYN will open as panels in a later update. Other apps cannot be moved, closed or resized by a normal app. Quick controls open the Android panels for Wi-Fi, Bluetooth and brightness, because a normal app cannot toggle them directly. Volume changes directly.",
                         color = palette.mutedText,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
@@ -3970,11 +3996,11 @@ private fun KeyCaptureDialog(
 // ---- building blocks ----
 
 /** Search index for the CONFIG sections: id to title and keywords. */
-private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
+internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset",
+    "desktop" to "DESKTOP MODE second layout menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",
@@ -3998,7 +4024,7 @@ private val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "changelog" to "CHANGELOG release notes version updates history what is new",
 )
 
-private fun configSectionMatches(id: String, needle: String): Boolean {
+internal fun configSectionMatches(id: String, needle: String): Boolean {
     if (needle.isBlank()) return false
     val text = ConfigSectionSearch.firstOrNull { it.first == id }?.second ?: id
     val query = needle.trim().lowercase()
@@ -4008,6 +4034,12 @@ private fun configSectionMatches(id: String, needle: String): Boolean {
 
 private fun configQueryHasMatch(query: String): Boolean =
     ConfigSectionSearch.any { configSectionMatches(it.first, query) }
+
+/** Settings sections that match a desktop search query, as id to label. */
+internal fun configSearchSections(query: String): List<Pair<String, String>> =
+    ConfigSectionSearch
+        .filter { configSectionMatches(it.first, query) }
+        .map { it.first to configSidebarLabel(it.first) }
 
 private val ConfigSidebarLabels = mapOf(
     "effects" to "Effects",
@@ -4037,7 +4069,7 @@ private val ConfigSidebarLabels = mapOf(
     "changelog" to "Changelog",
 )
 
-private fun configSidebarLabel(id: String): String =
+internal fun configSidebarLabel(id: String): String =
     ConfigSidebarLabels[id] ?: id.replaceFirstChar { it.uppercase() }
 
 private fun configVisibleIds(matchingIds: List<String>?): List<String> =

@@ -308,6 +308,21 @@ fun ChevronGlyph(down: Boolean, tint: Color, modifier: Modifier = Modifier, icon
 }
 
 /** Simple folder outline for desktop folder tiles. */
+/** Three slider lines: opens the desktop quick controls. */
+@Composable
+fun ControlsGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 14.dp) {
+    Canvas(modifier = modifier.size(iconSize)) {
+        val s = size.minDimension
+        val stroke = (s * 0.11f).coerceAtLeast(1.2.dp.toPx())
+        val ys = floatArrayOf(0.24f, 0.50f, 0.76f)
+        val knobs = floatArrayOf(0.64f, 0.36f, 0.58f)
+        ys.forEachIndexed { i, y ->
+            drawLine(tint, Offset(s * 0.12f, s * y), Offset(s * 0.88f, s * y), stroke, StrokeCap.Round)
+            drawCircle(tint, radius = s * 0.10f, center = Offset(s * knobs[i], s * y))
+        }
+    }
+}
+
 @Composable
 fun FolderGlyph(tint: Color, modifier: Modifier = Modifier, iconSize: Dp = 24.dp) {
     Canvas(modifier = modifier.size(iconSize)) {

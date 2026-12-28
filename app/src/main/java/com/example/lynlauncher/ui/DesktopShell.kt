@@ -2,6 +2,7 @@ package com.example.lynlauncher.ui
 
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
@@ -12,8 +13,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,9 +44,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,12 +56,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,7 +82,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
+import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopItem
+import com.example.lynlauncher.plugin.DesktopSearch
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.theme.LocalLynCardOverrides
@@ -76,15 +97,19 @@ import kotlinx.coroutines.isActive
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Desktop Mode: a second layout over the wallpaper.
- * Top menu bar with the launcher menu and status readouts, an icon grid with drag, snap and
- * folders, and a floating glass dock with pinned apps, a divider and recent apps.
+ * Top menu bar with the launcher menu, quick controls and status readouts, an icon grid with
+ * drag, snap and folders, and a floating glass dock with magnification, pinned apps, a divider
+ * and recent apps. A full-screen app grid with pages and search and a center search overlay
+ * for apps and settings sit over the desktop.
  * The wallpaper, palette, glass and effect level come from the normal launcher.
- * A normal app cannot move, close or resize other apps' windows, so Wi-Fi and Bluetooth items
- * open the Android panels. Recent apps are the apps that LYN launched, not Usage access data.
+ * A normal app cannot move, close or resize other apps' windows, so Wi-Fi, Bluetooth and
+ * brightness items open the Android panels. Volume changes directly. Recent apps are the apps
+ * that LYN launched, not Usage access data.
  */
 @Composable
 internal fun DesktopScreen(
@@ -94,6 +119,13 @@ internal fun DesktopScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onOpenTab: (LynTab?) -> Unit,
+    onOpenConfigSection: (String) -> Unit,
+    musicState: NowPlayingState,
+    media: MediaUiState,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    searchTick: Int = 0,
     firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -107,9 +139,13 @@ internal fun DesktopScreen(
     val folderById = remember(folders) { folders.associateBy { it.id } }
 
     var menuOpen by remember { mutableStateOf(false) }
+    var quickOpen by remember { mutableStateOf(false) }
+    var appGridOpen by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var dockOption by remember { mutableStateOf<DockOption?>(null) }
     var itemOption by remember { mutableStateOf<DesktopItem?>(null) }
+    var refocusTick by remember { mutableIntStateOf(0) }
 
     // Saved dock pins or defaults. Missing apps are left out.
     val pinnedKeys = remember(desktop.dockPins, appByKey) {
@@ -136,10 +172,46 @@ internal fun DesktopScreen(
         if (openFolderId != null && folders.none { it.id == openFolderId }) openFolderId = null
     }
 
-    // BACK closes the launcher menu or the open folder first. The shell then leaves desktop mode.
+    val refocusDesktop: () -> Unit = { refocusTick += 1 }
+    // Focus goes back to the launcher menu button after an overlay closes.
+    LaunchedEffect(refocusTick) {
+        if (refocusTick > 0) {
+            withFrameNanos { }
+            withFrameNanos { }
+            runCatching { firstFocusRequester?.requestFocus() }
+        }
+    }
+    // Ctrl+Space or the SEARCH key opens the center search over the desktop. Old ticks are ignored.
+    var lastSearchTick by remember { mutableIntStateOf(searchTick) }
+    LaunchedEffect(searchTick) {
+        if (searchTick > lastSearchTick) {
+            lastSearchTick = searchTick
+            menuOpen = false
+            quickOpen = false
+            appGridOpen = false
+            openFolderId = null
+            searchOpen = true
+        }
+    }
+    // BACK closes the topmost desktop overlay first. The shell then leaves desktop mode.
     SideEffect {
+        bridge.desktopSearchKeys = searchOpen
         bridge.setBack(bridgeOwner) {
             when {
+                searchOpen -> {
+                    searchOpen = false
+                    refocusDesktop()
+                    true
+                }
+                appGridOpen -> {
+                    appGridOpen = false
+                    refocusDesktop()
+                    true
+                }
+                quickOpen -> {
+                    quickOpen = false
+                    true
+                }
                 menuOpen -> {
                     menuOpen = false
                     true
@@ -152,7 +224,12 @@ internal fun DesktopScreen(
             }
         }
     }
-    DisposableEffect(bridge, bridgeOwner) { onDispose { bridge.setBack(bridgeOwner, null) } }
+    DisposableEffect(bridge, bridgeOwner) {
+        onDispose {
+            bridge.desktopSearchKeys = false
+            bridge.setBack(bridgeOwner, null)
+        }
+    }
 
     val toggleDockApp: (AppEntry) -> Unit = { app ->
         val key = appKey(app)
@@ -172,9 +249,16 @@ internal fun DesktopScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             DesktopMenuBar(
                 menuOpen = menuOpen,
+                quickOpen = quickOpen,
                 onMenuToggle = {
                     feedback?.dockTap()
+                    quickOpen = false
                     menuOpen = !menuOpen
+                },
+                onQuickToggle = {
+                    feedback?.dockTap()
+                    menuOpen = false
+                    quickOpen = !quickOpen
                 },
                 launcherFocus = firstFocusRequester,
             )
@@ -272,11 +356,81 @@ internal fun DesktopScreen(
             )
             DesktopLauncherMenu(
                 onOpenTab = onOpenTab,
+                onOpenApps = {
+                    menuOpen = false
+                    appGridOpen = true
+                },
+                onOpenSearch = {
+                    menuOpen = false
+                    searchOpen = true
+                },
                 onDismiss = { menuOpen = false },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(top = 50.dp)
                     .zIndex(3f),
+            )
+        }
+
+        if (quickOpen) {
+            // Scrim: a tap anywhere outside the panel closes it.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(2f)
+                    .pointerInput(Unit) {
+                        detectTapGestures { quickOpen = false }
+                    },
+            )
+            DesktopQuickControls(
+                musicState = musicState,
+                media = media,
+                onPrev = onPrev,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onDismiss = { quickOpen = false },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 50.dp)
+                    .zIndex(3f),
+            )
+        }
+
+        if (appGridOpen) {
+            DesktopAppGrid(
+                apps = apps,
+                onLaunch = { app ->
+                    appGridOpen = false
+                    launch(app)
+                },
+                onDismiss = {
+                    appGridOpen = false
+                    refocusDesktop()
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(6f),
+            )
+        }
+
+        if (searchOpen) {
+            DesktopSearchOverlay(
+                apps = apps,
+                onLaunch = { app ->
+                    searchOpen = false
+                    launch(app)
+                },
+                onOpenSection = { id ->
+                    searchOpen = false
+                    onOpenConfigSection(id)
+                },
+                onDismiss = {
+                    searchOpen = false
+                    refocusDesktop()
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(10f),
             )
         }
     }
@@ -421,7 +575,9 @@ private fun readBluetoothEnabled(): Boolean? = runCatching {
 @Composable
 private fun DesktopMenuBar(
     menuOpen: Boolean,
+    quickOpen: Boolean,
     onMenuToggle: () -> Unit,
+    onQuickToggle: () -> Unit,
     modifier: Modifier = Modifier,
     launcherFocus: FocusRequester? = null,
 ) {
@@ -491,6 +647,32 @@ private fun DesktopMenuBar(
             )
         }
         Spacer(Modifier.weight(1f))
+        // Quick controls: Wi-Fi, Bluetooth, brightness, volume and media in one panel.
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .navFocus(RoundedCornerShape(999.dp))
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (quickOpen) palette.accentCoral.copy(alpha = 0.24f) else Color.Transparent)
+                .navClickable(onClickLabel = "Quick controls") { onQuickToggle() }
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ControlsGlyph(
+                tint = if (quickOpen) palette.accentAmber else palette.textOnDark,
+                iconSize = 13.dp,
+            )
+            Text(
+                text = "CONTROLS",
+                color = if (quickOpen) palette.accentAmber else palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+            )
+        }
         // Wi-Fi and Bluetooth show read state and open the Android panels.
         DesktopStatusItem(
             label = "WI-FI",
@@ -590,6 +772,8 @@ private fun DesktopStatusItem(
 @Composable
 private fun DesktopLauncherMenu(
     onOpenTab: (LynTab?) -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenSearch: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -601,9 +785,20 @@ private fun DesktopLauncherMenu(
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        DesktopMenuRow(label = "HOME") {
+            onDismiss()
+            onOpenTab(LynTab.HOME)
+        }
+        // APPS opens the full-screen desktop app grid instead of leaving desktop mode.
+        DesktopMenuRow(label = "APPS") {
+            onDismiss()
+            onOpenApps()
+        }
+        DesktopMenuRow(label = "SEARCH  CTRL+SPACE", accent = palette.accentAmber) {
+            onDismiss()
+            onOpenSearch()
+        }
         val items = listOf(
-            LynTab.HOME to "HOME",
-            LynTab.APPS to "APPS",
             LynTab.MEDIA to "MEDIA",
             LynTab.SYS to "SYS",
             LynTab.GAME to "GAME",
@@ -859,7 +1054,10 @@ private fun DesktopDock(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
     val density = LocalDensity.current
+    // Solid and super performance skip magnification. Reduced motion keeps it but snaps, no spring.
+    val magnify = !effects.performance
     BoxWithConstraints(modifier = modifier) {
         val total = pinnedKeys.size + recentKeys.size
         val iconSize: Dp = if (total > 8) 30.dp else 38.dp
@@ -872,9 +1070,60 @@ private fun DesktopDock(
             pinnedKeys
         }
         val shownRecents = recentKeys.take((maxItems - shownPins.size).coerceAtLeast(0))
+        val slotWidth = slotStep - 4.dp
         val slotStepPx = with(density) { slotStep.toPx() }
+        // Slot centers in dock coordinates, used for the hover magnification falloff.
+        val slotPx = with(density) { slotWidth.toPx() }
+        val gapPx = with(density) { 4.dp.toPx() }
+        val padPx = with(density) { 8.dp.toPx() }
+        val divPx = with(density) { 1.dp.toPx() }
+        val centers = ArrayList<Float>(shownPins.size + shownRecents.size)
+        var cursor = padPx
+        shownPins.forEach { _ ->
+            centers.add(cursor + slotPx / 2f)
+            cursor += slotPx + gapPx
+        }
+        if (shownPins.isNotEmpty() && shownRecents.isNotEmpty()) cursor += divPx + gapPx
+        shownRecents.forEach { _ ->
+            centers.add(cursor + slotPx / 2f)
+            cursor += slotPx + gapPx
+        }
+        // Pointer x in dock coordinates. Mouse hover and a finger slide both move it.
+        var hoverX by remember { mutableStateOf<Float?>(null) }
+        val scaleAt: (Int) -> Float = { index ->
+            val x = hoverX
+            val center = centers.getOrNull(index)
+            if (!magnify || x == null || center == null) {
+                1f
+            } else {
+                val reach = slotPx * 2.1f
+                val dist = abs(x - center)
+                if (dist >= reach) {
+                    1f
+                } else {
+                    val t = 1f - dist / reach
+                    val smooth = t * t * (3f - 2f * t)
+                    1f + 0.42f * smooth
+                }
+            }
+        }
         Row(
             modifier = Modifier
+                .pointerInput(magnify) {
+                    if (!magnify) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            when (event.type) {
+                                PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press -> {
+                                    hoverX = event.changes.lastOrNull()?.position?.x
+                                }
+                                PointerEventType.Release, PointerEventType.Exit -> hoverX = null
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
                 .glass(palette.surfaceContrast, RoundedCornerShape(26.dp), elevation = 20.dp)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -886,8 +1135,10 @@ private fun DesktopDock(
                     recent = false,
                     appByKey = appByKey,
                     iconSize = iconSize,
-                    slotWidth = slotStep - 4.dp,
+                    slotWidth = slotWidth,
                     slotStepPx = slotStepPx,
+                    startIndex = 0,
+                    scaleAt = scaleAt,
                     onLaunch = onLaunch,
                     onLongPress = { key -> onLongPress(key, false) },
                     onReorder = onReorderPinned,
@@ -907,8 +1158,10 @@ private fun DesktopDock(
                     recent = true,
                     appByKey = appByKey,
                     iconSize = iconSize,
-                    slotWidth = slotStep - 4.dp,
+                    slotWidth = slotWidth,
                     slotStepPx = slotStepPx,
+                    startIndex = shownPins.size,
+                    scaleAt = scaleAt,
                     onLaunch = onLaunch,
                     onLongPress = { key -> onLongPress(key, true) },
                     onReorder = onReorderRecent,
@@ -932,6 +1185,8 @@ private fun DockGroup(
     iconSize: Dp,
     slotWidth: Dp,
     slotStepPx: Float,
+    startIndex: Int,
+    scaleAt: (Int) -> Float,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (String) -> Unit,
     onReorder: (List<String>) -> Unit,
@@ -950,20 +1205,27 @@ private fun DockGroup(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        order.forEach { key ->
-            val app = appByKey[key] ?: return@forEach
+        order.forEachIndexed { index, key ->
+            val app = appByKey[key] ?: return@forEachIndexed
             val isDragging = dragKey == key
+            val targetScale = if (isDragging) 1.12f else scaleAt(startIndex + index)
             val scale by animateFloatAsState(
-                targetValue = if (isDragging) 1.12f else 1f,
-                animationSpec = if (effects.reducedMotion) snap() else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                targetValue = targetScale,
+                animationSpec = if (effects.reducedMotion || effects.performance) {
+                    snap()
+                } else {
+                    // Light, interruptible spring, so the grow follows a moving pointer.
+                    spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)
+                },
                 label = "dockDragScale",
             )
             val shape = RoundedCornerShape(14.dp)
             Box(
                 modifier = Modifier
                     .width(slotWidth)
-                    .zIndex(if (isDragging) 2f else 0f)
+                    .zIndex(if (isDragging) 2f else if (targetScale > 1.02f) 1f else 0f)
                     .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                         translationX = if (isDragging) dragOffset else 0f
                         scaleX = scale
                         scaleY = scale
@@ -1163,5 +1425,963 @@ private fun DesktopActionDialog(
                 }
             }
         }
+    }
+}
+
+// ---- shared small parts ----
+
+private const val APP_GRID_CELL_WIDTH_DP = 108f
+private const val APP_GRID_CELL_HEIGHT_DP = 108f
+private const val APP_GRID_MAX_COLS = 8
+private const val SEARCH_MAX_APPS = 24
+private const val SEARCH_MAX_SECTIONS = 8
+
+/** Text field value: no control characters, length limited. Spaces stay, so two words can be typed. */
+private fun searchInput(raw: String): String =
+    raw.filterNot { it.isISOControl() }.take(DesktopSearch.MAX_QUERY)
+
+@Composable
+private fun DesktopCloseChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+            .navClickable(onClickLabel = "Close") { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CloseGlyph(tint = palette.textOnDark, iconSize = 10.dp)
+        Text(
+            text = "CLOSE",
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+    }
+}
+
+/** Search pill. Inactive it is one button. Active it holds the text field. */
+@Composable
+private fun DesktopSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    active: Boolean,
+    onActivate: () -> Unit,
+    focusRequester: FocusRequester,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+            .then(
+                if (active) {
+                    Modifier
+                } else {
+                    Modifier
+                        .focusRequester(focusRequester)
+                        .navFocus(shape)
+                        .navClickable(
+                            onClickLabel = placeholder.lowercase().replaceFirstChar { it.uppercase() },
+                        ) { onActivate() }
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SearchGlyph(tint = palette.accentAmber, iconSize = 13.dp)
+        Box(modifier = Modifier.weight(1f)) {
+            if (active) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = palette.mutedText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    ),
+                    cursorBrush = SolidColor(palette.accentAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+            } else {
+                Text(
+                    text = value.ifEmpty { placeholder },
+                    color = if (value.isEmpty()) palette.mutedText else palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (active && value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .navClickable(onClickLabel = "Clear search") { onValueChange("") }
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = "CLEAR",
+                    color = palette.accentCoral,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                )
+            }
+        }
+    }
+}
+
+// ---- full-screen app grid ----
+
+/** Full-screen app grid over the desktop: pages, a search field and a page count. */
+@Composable
+private fun DesktopAppGrid(
+    apps: List<AppEntry>,
+    onLaunch: (AppEntry) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    var page by remember { mutableIntStateOf(0) }
+    val searchFocus = remember { FocusRequester() }
+    val pillFocus = remember { FocusRequester() }
+    val tokens = remember(query) { DesktopSearch.tokens(query) }
+    val filtered = remember(apps, tokens) {
+        if (tokens.isEmpty()) apps else apps.filter { DesktopSearch.matches(it.label, tokens) }
+    }
+    val closeSearch: () -> Unit = {
+        if (searchActive) {
+            searchActive = false
+            keyboard?.hide()
+        }
+    }
+    LaunchedEffect(query) { page = 0 }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            runCatching { searchFocus.requestFocus() }
+            keyboard?.show()
+        }
+    }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { pillFocus.requestFocus() }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown &&
+                    event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
+                ) {
+                    closeSearch()
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
+            .glass(palette.surfaceContrast, RoundedCornerShape(24.dp), elevation = 20.dp)
+            .padding(12.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "APPS",
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.4.sp,
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    DesktopSearchField(
+                        value = query,
+                        onValueChange = { query = searchInput(it) },
+                        active = searchActive,
+                        onActivate = { searchActive = true },
+                        focusRequester = if (searchActive) searchFocus else pillFocus,
+                        placeholder = "SEARCH APPS",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text(
+                    text = "${filtered.size} APPS",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+                DesktopCloseChip(onClick = {
+                    closeSearch()
+                    onDismiss()
+                })
+            }
+            Spacer(Modifier.height(8.dp))
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val cols = (maxWidth / APP_GRID_CELL_WIDTH_DP.dp).toInt().coerceIn(3, APP_GRID_MAX_COLS)
+                val rows = (maxHeight / APP_GRID_CELL_HEIGHT_DP.dp).toInt().coerceAtLeast(1)
+                val pageSize = (cols * rows).coerceAtLeast(1)
+                val pageCount = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                val current = page.coerceIn(0, pageCount - 1)
+                val pageApps = filtered.drop(current * pageSize).take(pageSize)
+                if (filtered.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "NO APPS MATCH \"${query.trim().uppercase()}\"",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        pageApps.chunked(cols).forEach { rowApps ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                rowApps.forEach { app ->
+                                    key(appKey(app)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        ) {
+                                            DesktopTile(
+                                                app = app,
+                                                folder = null,
+                                                onClick = {
+                                                    closeSearch()
+                                                    onLaunch(app)
+                                                },
+                                                onLongClick = {},
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(cols - rowApps.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                // Page chips sit in the bottom row, so the grid height stays stable.
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    DesktopTextChip(
+                        label = "PREV",
+                        enabled = current > 0,
+                        onClick = { page = (current - 1).coerceAtLeast(0) },
+                    )
+                    Text(
+                        text = "PAGE ${current + 1} / $pageCount",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    DesktopTextChip(
+                        label = "NEXT",
+                        enabled = current < pageCount - 1,
+                        onClick = { page = (current + 1).coerceAtMost(pageCount - 1) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "TAP SEARCH TO TYPE. USE PREV AND NEXT FOR MORE PAGES. ESC OR BACK CLOSES.",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                letterSpacing = 0.5.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DesktopTextChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = if (enabled) 0.24f else 0.10f))
+            .navClickable(enabled = enabled, onClickLabel = label) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (enabled) palette.textOnDark else palette.mutedText.copy(alpha = 0.5f),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.7.sp,
+        )
+    }
+}
+
+// ---- center search overlay ----
+
+private sealed interface SearchHit {
+    data class AppHit(val app: AppEntry) : SearchHit
+    data class SectionHit(val id: String, val label: String) : SearchHit
+}
+
+/**
+ * Center search for apps and CONFIG settings, opened by Ctrl+Space or the SEARCH key.
+ * Keys: type to filter, Up and Down choose, Enter, Confirm or D-pad center opens, Esc or Back closes.
+ * The overlay sets [ControllerBridge.desktopSearchKeys], so the shell lets it take the keys.
+ */
+@Composable
+private fun DesktopSearchOverlay(
+    apps: List<AppEntry>,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenSection: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val effects = LocalLynEffects.current
+    val feedback = LocalLynFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val mappings = LocalKeyMappings.current
+    val iconShape = rememberIconShape()
+    val fieldFocus = remember { FocusRequester() }
+    val rootFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableIntStateOf(0) }
+    val tokens = remember(query) { DesktopSearch.tokens(query) }
+    val hits = remember(apps, tokens) {
+        if (tokens.isEmpty()) {
+            emptyList()
+        } else {
+            val appHits = apps
+                .filter { DesktopSearch.matches(it.label, tokens) }
+                .take(SEARCH_MAX_APPS)
+                .map { SearchHit.AppHit(it) }
+            val sectionHits = configSearchSections(query)
+                .take(SEARCH_MAX_SECTIONS)
+                .map { (id, label) -> SearchHit.SectionHit(id, label) }
+            appHits + sectionHits
+        }
+    }
+    val current = selected.coerceIn(0, (hits.lastIndex).coerceAtLeast(0))
+    LaunchedEffect(hits.size) { selected = 0 }
+    LaunchedEffect(current, hits.size) {
+        if (hits.isNotEmpty()) {
+            runCatching {
+                if (effects.reducedMotion || effects.performance) {
+                    listState.scrollToItem(current)
+                } else {
+                    listState.animateScrollToItem(current)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        runCatching { rootFocus.requestFocus() }
+        withFrameNanos { }
+        runCatching { fieldFocus.requestFocus() }
+        keyboard?.show()
+    }
+    val activate: (SearchHit) -> Unit = { hit ->
+        feedback?.mediaButton()
+        keyboard?.hide()
+        when (hit) {
+            is SearchHit.AppHit -> onLaunch(hit.app)
+            is SearchHit.SectionHit -> onOpenSection(hit.id)
+        }
+    }
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 72.dp)
+                .fillMaxWidth(0.68f)
+                .widthIn(max = 620.dp)
+                .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = 24.dp)
+                .padding(14.dp)
+                .focusRequester(rootFocus)
+                .onPreviewKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    val code = native.keyCode
+                    val action = mappings.actionFor(code)
+                    val down = event.type == KeyEventType.KeyDown
+                    val repeat = native.repeatCount
+                    when {
+                        code == android.view.KeyEvent.KEYCODE_ESCAPE ||
+                            action == ControlActions.BACK -> {
+                            if (down && repeat == 0) onDismiss()
+                            true
+                        }
+                        action == ControlActions.CONFIRM ||
+                            code == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+                            code == android.view.KeyEvent.KEYCODE_ENTER ||
+                            code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                            if (down && repeat == 0) {
+                                hits.getOrNull(current)?.let { activate(it) }
+                            }
+                            true
+                        }
+                        action == ControlActions.MOVE_UP ||
+                            code == android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                            if (down && hits.isNotEmpty()) {
+                                selected = (current - 1 + hits.size) % hits.size
+                            }
+                            true
+                        }
+                        action == ControlActions.MOVE_DOWN ||
+                            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (down && hits.isNotEmpty()) {
+                                selected = (current + 1) % hits.size
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .focusable()
+                .pointerInput(Unit) {
+                    // Keeps taps on the panel away from the scrim behind it.
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent()
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SearchGlyph(tint = palette.accentAmber, iconSize = 16.dp)
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "SEARCH APPS AND SETTINGS",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = {
+                            query = searchInput(it)
+                            selected = 0
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        ),
+                        cursorBrush = SolidColor(palette.accentAmber),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(fieldFocus),
+                    )
+                }
+                Text(
+                    text = "${hits.size.toString().padStart(2, '0')} HITS",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.3f)),
+            )
+            when {
+                tokens.isEmpty() -> Text(
+                    text = "TYPE TO FIND APPS AND SETTINGS. UP AND DOWN CHOOSE. ENTER OR CONFIRM OPENS. ESC OR BACK CLOSES.",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
+                hits.isEmpty() -> Text(
+                    text = "NO MATCH FOR \"${query.trim().uppercase()}\"",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                else -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 330.dp),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    itemsIndexed(hits) { index, hit ->
+                        val isSelected = index == current
+                        val title = when (hit) {
+                            is SearchHit.AppHit -> hit.app.label
+                            is SearchHit.SectionHit -> hit.label
+                        }
+                        val subtitle = when (hit) {
+                            is SearchHit.AppHit -> "APP"
+                            is SearchHit.SectionHit -> "SETTING"
+                        }
+                        val shape = RoundedCornerShape(12.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navFocus(shape)
+                                .clip(shape)
+                                .background(
+                                    if (isSelected) palette.accentCoral.copy(alpha = 0.22f) else Color.Transparent,
+                                )
+                                .navClickable(onClickLabel = "Open $title") { activate(hit) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            val icon = if (hit is SearchHit.AppHit) rememberAppIcon(hit.app) else null
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(if (icon != null) iconShape else RoundedCornerShape(8.dp))
+                                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (icon != null) {
+                                    Image(
+                                        bitmap = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(iconShape),
+                                    )
+                                } else {
+                                    ControlsGlyph(
+                                        tint = if (isSelected) palette.accentAmber else palette.textOnDark,
+                                        iconSize = 13.dp,
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    color = palette.textOnDark,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    color = palette.mutedText,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.7.sp,
+                                )
+                            }
+                            if (isSelected) {
+                                Text(
+                                    text = "ENTER",
+                                    color = palette.accentAmber,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.sp,
+                                    letterSpacing = 0.7.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- quick controls ----
+
+/**
+ * Quick-controls panel from the menu bar. States are real reads from Android.
+ * Volume changes directly. Wi-Fi, Bluetooth and brightness open the Android panels, because a
+ * normal app cannot toggle them. Media uses the active session and the picked music app.
+ */
+@Composable
+private fun DesktopQuickControls(
+    musicState: NowPlayingState,
+    media: MediaUiState,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val context = LocalContext.current
+    val feedback = LocalLynFeedback.current
+    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    var panel by remember { mutableStateOf(readPanelState(context)) }
+    var bluetooth by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            panel = readPanelState(context)
+            bluetooth = readBluetoothEnabled()
+            delay(2_000L)
+        }
+    }
+    val changeVolume: (Int) -> Unit = { step ->
+        val manager = audio
+        if (manager != null) {
+            val max = runCatching { manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+            if (max > 0) {
+                val now = runCatching { manager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+                runCatching {
+                    manager.setStreamVolume(AudioManager.STREAM_MUSIC, (now + step).coerceIn(0, max), 0)
+                }
+                panel = readPanelState(context)
+            }
+        }
+    }
+    val wifiLabel = when (panel.wifi) {
+        true -> "ON"
+        false -> "OFF"
+        else -> "--"
+    }
+    val bluetoothLabel = when (bluetooth) {
+        true -> "ON"
+        false -> "OFF"
+        else -> "--"
+    }
+    Column(
+        modifier = modifier
+            .width(380.dp)
+            .glass(palette.surfaceContrast, RoundedCornerShape(20.dp), elevation = 20.dp)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "QUICK CONTROLS",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.1.sp,
+            )
+            DesktopCloseChip(onClick = onDismiss)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QuickTile(
+                label = "WI-FI",
+                value = wifiLabel,
+                active = panel.wifi == true,
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        openSystemScreen(context, Settings.Panel.ACTION_WIFI)
+                    } else {
+                        openSystemScreen(context, Settings.ACTION_WIFI_SETTINGS)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            QuickTile(
+                label = "BLUETOOTH",
+                value = bluetoothLabel,
+                active = bluetooth == true,
+                onClick = { openSystemScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QuickTile(
+                label = "BRIGHTNESS",
+                value = panel.brightnessPercent?.let { "$it%" } ?: "OPEN",
+                active = false,
+                onClick = { openSystemScreen(context, Settings.ACTION_DISPLAY_SETTINGS) },
+                modifier = Modifier.weight(1f),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "VOLUME",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    StepChip(label = "-", onClickLabel = "Lower volume") { changeVolume(-1) }
+                    Text(
+                        text = panel.volumePercent?.let { "$it%" } ?: "--",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                    )
+                    StepChip(label = "+", onClickLabel = "Raise volume") { changeVolume(1) }
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surfaceSecondary.copy(alpha = 0.14f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "MEDIA",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp,
+                letterSpacing = 0.6.sp,
+            )
+            Text(
+                text = musicState.title,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = musicState.artist,
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MediaControlChip(
+                    onClickLabel = "Previous track",
+                    onClick = {
+                        feedback?.mediaButton()
+                        onPrev()
+                    },
+                ) { tint -> PrevGlyph(tint = tint, iconSize = 12.dp) }
+                MediaControlChip(
+                    onClickLabel = if (musicState.isPlaying) "Pause" else "Play",
+                    onClick = {
+                        feedback?.mediaButton()
+                        onTogglePlay()
+                    },
+                ) { tint -> PlayPauseGlyph(playing = musicState.isPlaying, tint = tint, iconSize = 12.dp) }
+                MediaControlChip(
+                    onClickLabel = "Next track",
+                    onClick = {
+                        feedback?.mediaButton()
+                        onNext()
+                    },
+                ) { tint -> NextGlyph(tint = tint, iconSize = 12.dp) }
+                Text(
+                    text = if (musicState.isPlaying) "PLAYING" else "PAUSED",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            if (!musicState.hasSession) {
+                Text(
+                    text = if (media.hasAccess) {
+                        "NO ACTIVE SESSION. PLAY USES YOUR PICKED MUSIC APP OR THE ANDROID MEDIA KEYS."
+                    } else {
+                        "NO MEDIA ACCESS. PLAY USES YOUR PICKED MUSIC APP OR THE ANDROID MEDIA KEYS."
+                    },
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    lineHeight = 11.sp,
+                )
+            }
+        }
+        Text(
+            text = "STATES COME FROM ANDROID. VOLUME CHANGES DIRECTLY. WI-FI, BLUETOOTH AND BRIGHTNESS OPEN THE ANDROID PANELS, BECAUSE A NORMAL APP CANNOT TOGGLE THEM.",
+            color = palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 8.sp,
+            lineHeight = 11.sp,
+        )
+    }
+}
+
+@Composable
+private fun QuickTile(
+    label: String,
+    value: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(
+                if (active) palette.accentCoral.copy(alpha = 0.22f) else palette.surfaceSecondary.copy(alpha = 0.14f),
+            )
+            .navClickable(onClickLabel = label) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) palette.accentAmber else palette.mutedText,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun StepChip(label: String, onClickLabel: String, onClick: () -> Unit) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.24f))
+            .navClickable(onClickLabel = onClickLabel) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun MediaControlChip(
+    onClickLabel: String,
+    onClick: () -> Unit,
+    content: @Composable (Color) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.24f))
+            .navClickable(onClickLabel = onClickLabel) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        content(palette.textOnDark)
     }
 }

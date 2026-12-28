@@ -11,6 +11,27 @@ data class DesktopItem(
     val row: Int,
 )
 
+/** Search rules for the desktop search overlay. Pure text matching, so bad input is safe. */
+object DesktopSearch {
+    const val MAX_QUERY = 48
+    private const val MAX_TOKENS = 6
+
+    /** Removes control characters, trims and limits the length. */
+    fun cleanQuery(raw: String): String =
+        raw.filterNot { it.isISOControl() }.trim().take(MAX_QUERY)
+
+    /** Lowercase search words. Empty words are dropped and repeats removed. */
+    fun tokens(raw: String): List<String> =
+        cleanQuery(raw).lowercase().split(' ').filter { it.isNotBlank() }.distinct().take(MAX_TOKENS)
+
+    /** True when every search word is in [text]. Empty words never match. */
+    fun matches(text: String, tokens: List<String>): Boolean {
+        if (tokens.isEmpty()) return false
+        val lower = text.lowercase()
+        return tokens.all { lower.contains(it) }
+    }
+}
+
 /**
  * Rules and JSON codec for Desktop Mode layout data.
  * Desktop data is user layout only. Bad keys, unknown kinds, duplicate refs and out-of-range

@@ -81,7 +81,7 @@ fun MediaWaveControls(
                 Text(
                     text = "Wave lines that move with the music in the MEDIA panel. " +
                         "They follow play state and track data. No audio is recorded.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                 )
@@ -139,7 +139,7 @@ fun MediaWaveControls(
             Text(
                 text = "ALBUM COLOR USES THE COVER ART COLOR AND FALLS BACK TO THE THEME COLOR. " +
                     "THE WAVE GETS WIDER AND FASTER WHILE A TRACK PLAYS.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )

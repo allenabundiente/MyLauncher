@@ -126,13 +126,13 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glass(palette.surfacePrimary, RoundedCornerShape(radius))
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius))
                 .padding(20.dp),
         ) {
             if (!clean.hideStatusLabels) {
                 Text(
                     text = "LOCAL TIME",
-                    color = palette.textOnLight.copy(alpha = 0.6f),
+                    color = palette.accentAmber,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
@@ -142,7 +142,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = timeText,
-                    color = palette.textOnLight,
+                    color = palette.textOnDark,
                     fontWeight = FontWeight.Bold,
                     fontSize = 64.sp,
                     lineHeight = 68.sp,
@@ -150,7 +150,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = secondsText,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
@@ -159,7 +159,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
             }
             Text(
                 text = dateText,
-                color = palette.textOnLight,
+                color = palette.textOnDark,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
             )
@@ -195,10 +195,10 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     lineHeight = 36.sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                if (!clean.hideStatusLabels) {
+                if (!clean.hideStatusLabels && battery.charging) {
                     Text(
-                        text = if (battery.charging) "CHARGING" else "ON BATTERY",
-                        color = palette.surfaceSecondary,
+                        text = "CHARGING",
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         letterSpacing = 0.5.sp,
@@ -215,12 +215,12 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .glass(palette.surfacePrimary, RoundedCornerShape(radius))
+                    .glass(palette.surfaceContrast, RoundedCornerShape(radius))
                     .padding(16.dp),
             ) {
                 if (!clean.hideStatusLabels) {
                     Text(
-                        text = "STORAGE",
+                        text = "STORAGE USED",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -231,7 +231,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "${storage.usedPercent}%",
-                    color = palette.textOnLight,
+                    color = palette.textOnDark,
                     fontWeight = FontWeight.Bold,
                     fontSize = 34.sp,
                     lineHeight = 36.sp,
@@ -241,7 +241,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                     Text(
                         text = "${formatBytes(context, storage.totalBytes - storage.freeBytes)} / " +
                             "${formatBytes(context, storage.totalBytes)} USED",
-                        color = palette.textOnLight.copy(alpha = 0.65f),
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         letterSpacing = 0.5.sp,
@@ -250,7 +250,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(12.dp))
                 LevelBar(
                     fraction = storage.usedPercent / 100f,
-                    track = palette.textOnLight.copy(alpha = 0.12f),
+                    track = palette.textOnDark.copy(alpha = 0.14f),
                     fill = palette.accentCoral,
                 )
             }
@@ -268,7 +268,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier) {
             ) {
                 Text(
                     text = "NETWORK ACCESS",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     letterSpacing = 0.5.sp,

@@ -65,6 +65,7 @@ import kotlin.math.roundToInt
 fun BentoGrid(
     cards: List<BentoCard>,
     columns: Int,
+    fillHeight: Dp = 0.dp,
     editMode: Boolean,
     selectedId: String?,
     onSelect: (String?) -> Unit,
@@ -104,9 +105,18 @@ fun BentoGrid(
         val cellW = ((available - gap * (columns - 1)) / columns).coerceAtLeast(1.dp)
         val rowH = cellW.coerceIn(56.dp, 108.dp)
         val maxCardRow = cards.maxOfOrNull { it.row + it.rowSpan } ?: 0
+        // The grid fills the open area under the saved cards. Cards are only saved when the
+        // user moves or adds one, so the saved layout stays as it is.
+        val visibleRows = if (fillHeight > 0.dp) {
+            ((fillHeight + gap) / (rowH + gap)).toInt().coerceAtLeast(0)
+        } else {
+            0
+        }
         val totalRows = maxOf(
             maxCardRow + if (editMode) 2 else 0,
-            if (editMode) BentoLayouts.MIN_ROWS else 1,
+            if (editMode) BentoLayouts.MIN_ROWS else 0,
+            visibleRows,
+            1,
         ).coerceAtMost(BentoLayouts.MAX_ROWS)
         val gridHeight: Dp = rowH * totalRows + gap * (totalRows - 1).coerceAtLeast(0)
         val cellWPx = with(density) { cellW.toPx() }

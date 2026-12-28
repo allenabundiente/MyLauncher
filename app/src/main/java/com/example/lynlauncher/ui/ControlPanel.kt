@@ -473,7 +473,7 @@ fun ControlTilesDialog(
             if (chosen.isEmpty()) {
                 Text(
                     text = "NO TILES. ADD ONE BELOW.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -548,7 +548,7 @@ fun ControlTilesDialog(
                         )
                         Text(
                             text = ControlTiles.hint(id),
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             lineHeight = 11.sp,
@@ -567,7 +567,7 @@ fun ControlTilesDialog(
             Text(
                 text = "NO ROOT AND NO HIDDEN APIS. TILES OPEN THE ANDROID PANEL OR SETTINGS WHEN DIRECT " +
                     "CONTROL IS NOT ALLOWED. STATES ARE READ FROM ANDROID WHEELS. TAP AND HOLD VOLUME TO LOWER.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 lineHeight = 12.sp,

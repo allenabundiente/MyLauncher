@@ -104,7 +104,7 @@ fun AppActionDialog(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(iconShape)
-                        .background(palette.surfacePrimary),
+                        .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (icon != null) {
@@ -118,7 +118,7 @@ fun AppActionDialog(
                     } else {
                         Text(
                             text = app.label.take(1).uppercase(),
-                            color = palette.textOnLight,
+                            color = palette.textOnDark,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
@@ -142,7 +142,7 @@ fun AppActionDialog(
                             app.isWebApp -> "WEB APP · BROWSER SHORTCUT"
                             else -> app.packageName
                         },
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 8.sp,
                         maxLines = 1,
@@ -229,7 +229,7 @@ fun AppActionDialog(
                     if (draft.isEmpty()) {
                         Text(
                             text = "APP NAME",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                         )
@@ -253,7 +253,7 @@ fun AppActionDialog(
                 Spacer(Modifier.height(5.dp))
                 Text(
                     text = "LEAVE EMPTY AND SAVE TO RESET THE NAME.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 8.sp,
                     lineHeight = 12.sp,
@@ -314,7 +314,7 @@ private fun ActionRow(
             )
             Text(
                 text = subtitle,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 maxLines = 1,

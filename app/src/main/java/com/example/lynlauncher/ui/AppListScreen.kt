@@ -342,7 +342,7 @@ fun AppListScreen(
                 scope.launch { gridState.scrollBy(if (down) amount else -amount) }
                 true
             }
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .padding(top = 8.dp, bottom = 12.dp),
     ) {
         if (!clean.hideTitles || !clean.hideSubtitles) {
@@ -395,7 +395,7 @@ fun AppListScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (query.isBlank()) "NO LAUNCHABLE APPS FOUND" else "NO MATCH FOR \"${query.trim()}\"",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -801,7 +801,7 @@ private fun CarouselAppCard(
                 )
                 Text(
                     text = if (selected) "SELECTED" else "APP",
-                    color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark).copy(alpha = 0.75f) else palette.surfaceSecondary,
+                    color = if (titlesOnly) themeContentOn(accent, palette.bg, palette.textOnDark).copy(alpha = 0.75f) else palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,
@@ -986,7 +986,7 @@ private fun SearchPill(
                 if (value.isEmpty()) {
                     Text(
                         text = "SEARCH APPS",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                     )
@@ -1009,7 +1009,7 @@ private fun SearchPill(
             } else {
                 Text(
                     text = value.ifEmpty { "SEARCH APPS" },
-                    color = if (value.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
+                    color = if (value.isEmpty()) palette.mutedText else palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Bold,
                     fontSize = if (value.isEmpty()) 12.sp else 13.sp,
@@ -1121,7 +1121,7 @@ private fun AppTile(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(iconShape)
-                    .background(palette.surfacePrimary),
+                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 val bitmap = icon
@@ -1136,7 +1136,7 @@ private fun AppTile(
                 } else {
                     Text(
                         text = app.label.take(1).uppercase(),
-                        color = palette.textOnLight,
+                        color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,

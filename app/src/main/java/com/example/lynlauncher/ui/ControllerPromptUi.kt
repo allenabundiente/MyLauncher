@@ -326,7 +326,7 @@ fun PromptHintBar(
                 }
                 Text(
                     text = hint.label,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,

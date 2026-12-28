@@ -164,6 +164,7 @@ fun GameTabScreen(
     val scope = rememberCoroutineScope()
     val lastStickAt = remember { mutableLongStateOf(0L) }
     val addKey = "__add_more_games__"
+    val launchKey = keyMappings.actionLabel(ControlActions.CONFIRM)
     val addables = remember(apps) { apps.filter { !it.isGame } }
 
     val inputManager = remember(context) {
@@ -433,7 +434,7 @@ fun GameTabScreen(
                             ) {
                                 Text(
                                     text = if (padConnected) "PAD CONNECTED" else "NO PAD · TOUCH OK",
-                                    color = if (padConnected) palette.accentAmber else palette.surfaceSecondary,
+                                    color = if (padConnected) palette.accentAmber else palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 8.sp,
@@ -458,7 +459,7 @@ fun GameTabScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "NO APPS FOUND",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -498,6 +499,7 @@ fun GameTabScreen(
                                 normalized = normalized,
                                 selected = index == safeIndex,
                                 tileSize = tileSize,
+                                launchKey = launchKey,
                                 onClick = {
                                     launchAt(index)
                                 },
@@ -538,7 +540,7 @@ fun GameTabScreen(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (!clean.hideControllerHelp) {
-                    ArcadeHints(family = prompts.resolvedFamily, style = prompts.style)
+                    ArcadeHints(keyMappings = keyMappings, family = prompts.resolvedFamily, style = prompts.style)
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
@@ -557,7 +559,7 @@ fun GameTabScreen(
                         )
                         Text(
                             text = "LAST INPUT // $lastInput",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             letterSpacing = 0.5.sp,
@@ -614,6 +616,7 @@ private fun ArcadeTile(
     normalized: Float,
     selected: Boolean,
     tileSize: Dp,
+    launchKey: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -630,7 +633,7 @@ private fun ArcadeTile(
 
     Box(
         modifier = Modifier
-            .size(width = tileSize, height = tileSize + 46.dp)
+            .size(width = tileSize, height = tileSize + if (clean.hideControllerHelp) 46.dp else 66.dp)
             .zIndex(if (selected) 2f else 1f)
             .graphicsLayer {
                 scaleX = scale
@@ -660,7 +663,7 @@ private fun ArcadeTile(
                     )
                     .navFocus(shape)
                     .clip(shape)
-                    .background(palette.surfacePrimary)
+                    .background(if (selected) palette.surfacePrimary else palette.surfaceContrast.copy(alpha = 0.92f))
                     .border(
                         width = 2.dp,
                         color = if (selected) ArcadeCyan else Color.Black.copy(alpha = 0.55f),
@@ -689,7 +692,7 @@ private fun ArcadeTile(
                 } else {
                     Text(
                         text = app.label.take(1).uppercase(),
-                        color = palette.textOnLight,
+                        color = if (selected) palette.textOnLight else palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = (tileSize.value * 0.34f).coerceIn(28f, 96f).sp,
@@ -733,8 +736,20 @@ private fun ArcadeTile(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (!clean.hideControllerHelp) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "$launchKey TO PLAY",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                    )
+                }
             } else {
-                Spacer(Modifier.height(30.dp))
+                Spacer(Modifier.height(if (clean.hideControllerHelp) 30.dp else 46.dp))
             }
         }
     }
@@ -790,7 +805,7 @@ private fun ArcadeAddTile(
                     .background(palette.surfaceContrast.copy(alpha = 0.78f))
                     .border(
                         width = 2.dp,
-                        color = if (selected) ArcadeCyan else palette.surfaceSecondary.copy(alpha = 0.45f),
+                        color = if (selected) ArcadeCyan else palette.mutedText.copy(alpha = 0.45f),
                         shape = shape,
                     )
                     .semantics {
@@ -862,7 +877,7 @@ private fun PageDots(count: Int, current: Int) {
     } else {
         Text(
             text = "${(current + 1).toString().padStart(2, '0')} / ${count.toString().padStart(2, '0')}",
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 9.sp,
@@ -872,16 +887,15 @@ private fun PageDots(count: Int, current: Int) {
 }
 
 @Composable
-private fun ArcadeHints(family: String, style: String) {
-    val palette = LocalLynPalette.current
+private fun ArcadeHints(keyMappings: KeyMappings, family: String, style: String) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArcadeHint(glyphAction = "confirm", family = family, style = style, label = "PLAY")
-        ArcadeHint(glyphAction = "toggle", family = family, style = style, label = "CHANGE VIEW")
-        ArcadeHint(keyLetter = "Y", family = family, style = style, label = "ADD TO FAVORITES")
+        ArcadeHint(keyLetter = keyMappings.actionLabel(ControlActions.CONFIRM), family = family, style = style, label = "PLAY")
+        ArcadeHint(keyLetter = keyMappings.actionLabel(ControlActions.CONTEXT), family = family, style = style, label = "APP MENU")
+        ArcadeHint(keyLetter = keyMappings.actionLabel(ControlActions.SEARCH), family = family, style = style, label = "SEARCH")
     }
 }
 
@@ -911,12 +925,12 @@ private fun ArcadeHint(
                 modifier = Modifier
                     .size(21.dp)
                     .clip(CircleShape)
-                    .background(palette.surfacePrimary),
+                    .background(palette.surfaceSecondary.copy(alpha = 0.25f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = keyLetter,
-                    color = palette.textOnLight,
+                    color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
@@ -925,7 +939,7 @@ private fun ArcadeHint(
         }
         Text(
             text = label,
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
@@ -990,7 +1004,7 @@ private fun AddGamesDialog(
                     )
                     Text(
                         text = "PICK ANY APP TO SHOW IN THE ARCADE DECK.",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         letterSpacing = 0.4.sp,
@@ -1013,7 +1027,7 @@ private fun AddGamesDialog(
             if (candidates.isEmpty()) {
                 Text(
                     text = "ALL APPS ARE IN THE GAME DECK. TAP GAMES OR ALL TO CHANGE THE VIEW.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1054,7 +1068,7 @@ private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(iconShape)
-                .background(palette.surfacePrimary),
+                .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {
@@ -1068,7 +1082,7 @@ private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
             } else {
                 Text(
                     text = app.label.take(1).uppercase(),
-                    color = palette.textOnLight,
+                    color = palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
@@ -1088,7 +1102,7 @@ private fun AddGameRow(app: AppEntry, onAdd: () -> Unit) {
             )
             Text(
                 text = app.packageName,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 maxLines = 1,

@@ -122,7 +122,7 @@ fun WidgetLookDialog(
                         )
                         Text(
                             text = if (borderOn) "BORDER ${(borderOpacity * 100).toInt()}% · RADIUS ${radius.toInt()} DP" else "BORDER OFF · RADIUS ${radius.toInt()} DP",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             modifier = Modifier.padding(top = 4.dp),
@@ -168,7 +168,7 @@ fun WidgetLookDialog(
             }
             Text(
                 text = "SAVED FOR THIS WIDGET ONLY. OTHER WIDGETS KEEP THEIR OWN LOOK.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 lineHeight = 12.sp,
@@ -290,7 +290,7 @@ private fun CardOptionRow(title: String, subtitle: String, accent: Color, onClic
             )
             Text(
                 text = subtitle,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
             )

@@ -171,7 +171,7 @@ fun GameIntroPreview(
         if (video != null) {
             Text(
                 text = "CUSTOM VIDEO IS SET. IT PLAYS WHEN GAME MODE OPENS.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 9.sp,

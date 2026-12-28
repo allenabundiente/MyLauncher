@@ -72,7 +72,7 @@ fun PinShortcutDialog(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = url,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     maxLines = 2,
@@ -89,7 +89,7 @@ fun PinShortcutDialog(
                     else ->
                         "LYN PINS THE SHORTCUT AND SHOWS IT IN APPS, FOLDERS, SEARCH AND HOME SHORTCUTS."
                 },
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )

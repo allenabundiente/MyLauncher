@@ -385,7 +385,7 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "TABLETS ONLY. DEFAULT COMES FROM geometry.dockMode IN THE THEME PACK. PHONES USE THE SPLIT DOCK.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -432,10 +432,10 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("MAIN CARD")
                 Text(
-                    text = "THE MAIN CARD IS THE LARGE GLASS WINDOW AROUND EACH SCREEN. " +
-                        "LOWER OPACITY TO SEE THE WALLPAPER THROUGH IT. " +
-                        "BLUR APPLIES IN FROSTED, LIQUID AND IDGAF. SOLID KEEPS THE WALLPAPER SHARP.",
-                    color = palette.surfaceSecondary,
+                    text = "The main card is the large glass window around each screen. " +
+                        "Lower opacity to see the wallpaper through it. " +
+                        "Blur applies in Frosted, Liquid and IDGAF. Solid keeps the wallpaper sharp.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -497,10 +497,10 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "HORIZONTAL SWIPES LEFT AND RIGHT. VERTICAL SWIPES UP AND DOWN. " +
-                        "ADD, DELETE, REORDER AND OPEN PAGES FROM THE PAGE BAR ON HOME. " +
-                        "EACH PAGE KEEPS ITS OWN APPS, FOLDER CARDS AND WIDGETS.",
-                    color = palette.surfaceSecondary,
+                    text = "Horizontal swipes left and right. Vertical swipes up and down. " +
+                        "Add, delete, reorder and open pages from the page bar on Home. " +
+                        "Each page keeps its own apps, folder cards and widgets.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -516,9 +516,9 @@ fun ConfigTabScreen(
 
             ConfigCard {
                 Text(
-                    text = "TAP AN ACTION, THEN PRESS A CONTROLLER BUTTON OR KEY. " +
-                        "IF THE KEY IS ALREADY USED, THE TWO ACTIONS SWAP KEYS. TOUCH ALWAYS WORKS.",
-                    color = palette.surfaceSecondary,
+                    text = "Tap an action, then press a controller button or key. " +
+                        "If the key is already used, the two actions swap keys. Touch always works.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -563,7 +563,7 @@ fun ConfigTabScreen(
                             )
                             Text(
                                 text = ControlActions.hint(action),
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
                                 lineHeight = 11.sp,
@@ -660,9 +660,9 @@ fun ConfigTabScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "SPEED AND ANGLE CHANGE THE BUILT-IN LOGO ANIMATION. " +
-                        "COLOR TINTS ITS PATTERN AND BORDER. ANY KEY OR TAP SKIPS THE INTRO.",
-                    color = palette.surfaceSecondary,
+                    text = "Speed and angle change the built-in logo animation. " +
+                        "Color tints its pattern and border. Any key or tap skips the intro.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -671,11 +671,11 @@ fun ConfigTabScreen(
                 FieldLabel("CUSTOM VIDEO // 4 SEC MAX")
                 Text(
                     text = if (gameIntro.videoPath != null) {
-                        "CUSTOM VIDEO SET. IT REPLACES THE BUILT-IN ANIMATION EACH TIME GAME MODE OPENS."
+                        "Custom video set. It replaces the built-in animation each time GAME mode opens."
                     } else {
-                        "NO VIDEO. THE BUILT-IN LOGO ANIMATION PLAYS. A CUSTOM VIDEO REPLACES IT."
+                        "No video. The built-in logo animation plays. A custom video replaces it."
                     },
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -702,9 +702,9 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "PICK A VIDEO UP TO 4 SECONDS. THE LAUNCHER KEEPS A COPY ON THIS PHONE. " +
-                        "THE INTRO SETTINGS GO IN THE BACKUP. THE VIDEO STAYS ON THIS PHONE.",
-                    color = palette.surfaceSecondary,
+                    text = "Pick a video up to 4 seconds. The launcher keeps a copy on this phone. " +
+                        "The intro settings go in the backup. The video stays on this phone.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -730,10 +730,10 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "GAMES SHOWS APPS ANDROID MARKS AS GAMES PLUS YOUR MANUAL GAMES. " +
-                        "FAVORITES SHOWS ONLY STARRED GAMES. ALL APPS SHOWS EVERY APP. " +
-                        "THE CHIPS ON THE GAME TAB STILL SWITCH THE VIEW FOR ONE VISIT.",
-                    color = palette.surfaceSecondary,
+                    text = "Games shows apps Android marks as games plus your manual games. " +
+                        "Favorites shows only starred games. All apps shows every app. " +
+                        "The chips on the GAME tab still switch the view for one visit.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -793,18 +793,18 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "MONO USES THE MONOCHROME LAYER OF THE APP ICON, THEN THE FOREGROUND LAYER. " +
-                        "FOREGROUND USES THE FOREGROUND LAYER. " +
-                        "APPS WITHOUT ADAPTIVE ICONS SHOW THEIR ORIGINAL ICON INSIDE THE GLASS TILE. " +
-                        "MONO USES ONE COLOR: THE THEME TINT, OR THE THEME TEXT COLOR FOR ORIGINAL.",
-                    color = palette.surfaceSecondary,
+                    text = "Mono uses the monochrome layer of the app icon, then the foreground layer. " +
+                        "Foreground uses the foreground layer. " +
+                        "Apps without adaptive icons show their original icon inside the glass tile. " +
+                        "Mono uses one color: the theme tint, or the theme text color for Original.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
                 if (glassPerformance) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "SOLID MODE USES A FLAT GLASS TILE. FROST AND SHINE COME BACK WHEN CLEAR.",
+                        text = "Solid mode uses a flat glass tile. Frost and shine come back when clear.",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -905,7 +905,7 @@ fun ConfigTabScreen(
                         } else {
                             "NO CUSTOM IMAGE YET. PICK ONE BELOW."
                         },
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                     )
@@ -939,10 +939,10 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "GRID: EVEN SQUARES WITH DRAG TO REORDER. " +
-                        "WATERFALL: STAGGERED TILES OF DIFFERENT HEIGHTS. " +
-                        "CAROUSEL: ONE LARGE CARD AT A TIME, LIKE A GAME CONSOLE.",
-                    color = palette.surfaceSecondary,
+                    text = "Grid: even squares with drag to reorder. " +
+                        "Waterfall: staggered tiles of different heights. " +
+                        "Carousel: one large card at a time, like a game console.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -960,10 +960,10 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "SETS THE NUMBER OF COLUMNS IN THE APPS GRID, THE APPS WATERFALL " +
-                        "AND THE APP GRID IN A HOME FOLDER. CAROUSEL SHOWS ONE CARD AT A TIME. " +
-                        "BAD VALUES FALL BACK TO 4.",
-                    color = palette.surfaceSecondary,
+                    text = "Sets the number of columns in the apps grid, the apps waterfall " +
+                        "and the app grid in a Home folder. Carousel shows one card at a time. " +
+                        "Bad values fall back to 4.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -991,7 +991,7 @@ fun ConfigTabScreen(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "When off, app tiles use their titles only, with a color fill from the theme.",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                         )
@@ -1001,7 +1001,7 @@ fun ConfigTabScreen(
                 if (performanceNow) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "SOLID MODE USES TITLES ONLY. YOUR ICON CHOICE COMES BACK WHEN CLEAR.",
+                        text = "Solid mode uses titles only. Your icon choice comes back when clear.",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -1021,8 +1021,8 @@ fun ConfigTabScreen(
 
             ConfigCard {
                 Text(
-                    text = "HIDE PARTS OF THE INTERFACE. ERROR AND PERMISSION MESSAGES STAY VISIBLE.",
-                    color = palette.surfaceSecondary,
+                    text = "Hide parts of the interface. Error and permission messages stay visible.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -1067,8 +1067,8 @@ fun ConfigTabScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "SCALES ALL TEXT IN THE LAUNCHER. CARDS AND ICONS KEEP THEIR SIZE.",
-                    color = palette.surfaceSecondary,
+                    text = "Scales all text in the launcher. Cards and icons keep their size.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -1192,7 +1192,7 @@ fun ConfigTabScreen(
                             )
                             Text(
                                 text = "Use the sound.json profiles from the loaded pack. Default.",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
                             )
@@ -1229,7 +1229,7 @@ fun ConfigTabScreen(
                             )
                             Text(
                                 text = style.description,
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
                             )
@@ -1243,8 +1243,8 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "TAP A STYLE TO USE IT. PREVIEW PLAYS ONE SOUND OF THAT STYLE WITHOUT CHANGING THE ACTIVE STYLE.",
-                    color = palette.surfaceSecondary,
+                    text = "Tap a style to use it. Preview plays one sound of that style without changing the active style.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -1275,7 +1275,7 @@ fun ConfigTabScreen(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = "Short tick on dock, folder, media and game taps.",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                         )
@@ -1312,7 +1312,7 @@ fun ConfigTabScreen(
                     if (manifest.description.isNotEmpty()) {
                         Text(
                             text = manifest.description,
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontSize = 10.sp,
                             lineHeight = 15.sp,
                         )
@@ -1347,7 +1347,7 @@ fun ConfigTabScreen(
                         if (packIcons.icons.isNotEmpty()) {
                             Text(
                                 text = "CUSTOM APP ICONS: ${packIcons.icons.size}",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 letterSpacing = 0.4.sp,
@@ -1373,7 +1373,7 @@ fun ConfigTabScreen(
                             )
                             Text(
                                 text = "${file.source} · ${file.sizeBytes} B · #${file.fingerprint}",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 letterSpacing = 0.3.sp,
@@ -1401,11 +1401,11 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "PACKS ARE DATA ONLY. NO CODE RUNS. EVERY VALUE IS CLAMPED. " +
-                        "FINGERPRINT = SHA-256, FIRST 8 HEX DIGITS. " +
-                        "SOUND FILES: PUT .WAV OR .OGG FILES UNDER sounds/ IN A PACK ZIP. THEY ARE REMOVED WITH sound.json. " +
-                        "ICON FILES: PUT .PNG OR .WEBP FILES UNDER icons/ IN A PACK ZIP. THEY ARE REMOVED WITH launcher_theme.json.",
-                    color = palette.surfaceSecondary,
+                    text = "Packs are data only. No code runs. Every value is clamped. " +
+                        "Fingerprint = SHA-256, first 8 hex digits. " +
+                        "Sound files: put .wav or .ogg files under sounds/ in a pack zip. They are removed with sound.json. " +
+                        "Icon files: put .png or .webp files under icons/ in a pack zip. They are removed with launcher_theme.json.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -1432,7 +1432,7 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = state.message ?: "Bad pack values fall back to the defaults. Packs never run code.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                 )
@@ -1491,7 +1491,7 @@ fun ConfigTabScreen(
                             )
                             Text(
                                 text = "${folder.packages.size.toString().padStart(2, '0')} APPS · ${folder.accentKey.uppercase()}",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                             )
@@ -1517,7 +1517,7 @@ fun ConfigTabScreen(
                 Text(
                     text = "Folder edits save to launcher_layout_user.json and beat the pack layout. " +
                         "Dock pins still come from the pack.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -1547,8 +1547,8 @@ fun ConfigTabScreen(
             ConfigCard {
                 if (hiddenApps.isEmpty() && packHiddenApps.isEmpty()) {
                     Text(
-                        text = "NO HIDDEN APPS. LONG PRESS AN APP ICON TO HIDE, RENAME OR PIN IT.",
-                        color = palette.surfaceSecondary,
+                        text = "No hidden apps. Long press an app icon to hide, rename or pin it.",
+                        color = palette.mutedText,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
@@ -1573,7 +1573,7 @@ fun ConfigTabScreen(
                                 )
                                 Text(
                                     text = key,
-                                    color = palette.surfaceSecondary,
+                                    color = palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 8.sp,
                                     maxLines = 1,
@@ -1614,7 +1614,7 @@ fun ConfigTabScreen(
                                 )
                                 Text(
                                     text = "${app.packageName} · FROM PACK",
-                                    color = palette.surfaceSecondary,
+                                    color = palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 8.sp,
                                     maxLines = 1,
@@ -1806,7 +1806,7 @@ private fun CleanToggle(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = description,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
@@ -1828,10 +1828,10 @@ private fun DockEditor(
     }
     FieldLabel("DOCK BUTTONS")
     Text(
-        text = "CHOOSE WHICH TAB BUTTONS THE DOCK SHOWS, THEIR ORDER AND THE ICON SIZE. " +
-            "HIDDEN TABS STAY REACHABLE WITH THE SHOULDER KEYS, BACK AND SETTINGS. " +
+        text = "Choose which tab buttons the dock shows, their order and the icon size. " +
+            "Hidden tabs stay reachable with the shoulder keys, Back and Settings. " +
             "AT LEAST ONE BUTTON STAYS SHOWN.",
-        color = palette.surfaceSecondary,
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -1848,7 +1848,7 @@ private fun DockEditor(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = TabThemes.label(tabId),
-                    color = if (hidden) palette.surfaceSecondary else palette.textOnDark,
+                    color = if (hidden) palette.mutedText else palette.textOnDark,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
@@ -1856,7 +1856,7 @@ private fun DockEditor(
                 )
                 Text(
                     text = if (hidden) "HIDDEN" else "SHOWN",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 8.sp,
                     letterSpacing = 0.6.sp,
@@ -1916,8 +1916,8 @@ private fun PaletteEditor(
 
     FieldLabel("PALETTE")
     Text(
-        text = "EACH CARD SHOWS THE REAL STYLE OF THAT PALETTE: GLASS, NEO, FLAT OR OUTLINE.",
-        color = palette.surfaceSecondary,
+        text = "Each card shows the real style of that palette: glass, neo, flat or outline.",
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -1948,9 +1948,9 @@ private fun PaletteEditor(
         text = if (theme != null) {
             "CUSTOM PALETTE. EDITS APPLY LIVE AND SAVE."
         } else {
-            "TAP EDIT COPY OR DUPLICATE TO CUSTOMIZE THIS PALETTE."
+            "Tap Edit, Copy or Duplicate to customize this palette."
         },
-        color = palette.surfaceSecondary,
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -2002,9 +2002,9 @@ private fun PaletteEditor(
     }
     Spacer(Modifier.height(6.dp))
     Text(
-        text = "COPY CODE PUTS THE ACTIVE THEME ON THE CLIPBOARD AS TEXT WITH HEX COLORS. " +
-            "PASTE CODE ADDS A THEME FROM THAT TEXT. SNAPSHOT SAVES THE ACTIVE THEME AS A CUSTOM THEME.",
-        color = palette.surfaceSecondary,
+        text = "Copy code puts the active theme on the clipboard as text with hex colors. " +
+            "Paste code adds a theme from that text. Snapshot saves the active theme as a custom theme.",
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -2042,7 +2042,7 @@ private fun PaletteEditor(
         Spacer(Modifier.height(4.dp))
         Text(
             text = ThemeStyles.hint(theme.style),
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
@@ -2076,8 +2076,8 @@ private fun PaletteEditor(
         FieldLabel("WALLPAPER COLORS")
         if (wallpaperColors.isEmpty()) {
             Text(
-                text = "NO WALLPAPER COLORS YET. PICK A WALLPAPER OR USE A COMBO.",
-                color = palette.surfaceSecondary,
+                text = "No wallpaper colors yet. Pick a wallpaper or use a combo.",
+                color = palette.mutedText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
@@ -2166,7 +2166,7 @@ private fun PaletteStyleChip(
         )
         Text(
             text = ThemeStyles.label(style),
-            color = if (selected) palette.bg.copy(alpha = 0.75f) else palette.surfaceSecondary,
+            color = if (selected) palette.bg.copy(alpha = 0.75f) else palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 7.sp,
@@ -2190,8 +2190,8 @@ private fun TabThemesEditor(
     val themes = state.customThemes
     FieldLabel("TAB THEMES")
     Text(
-        text = "GIVE EACH TAB ITS OWN ACCENT AND BACKGROUND. GLOBAL FOLLOWS THE PALETTE ABOVE.",
-        color = palette.surfaceSecondary,
+        text = "Give each tab its own accent and background. Global follows the palette above.",
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -2224,9 +2224,9 @@ private fun TabThemesEditor(
     Spacer(Modifier.height(16.dp))
     FieldLabel("HOME PAGE THEMES")
     Text(
-        text = "GIVE ONE HOME PAGE ITS OWN THEME. IT OVERRIDES THE HOME TAB THEME ON THAT PAGE. " +
-            "GLOBAL FOLLOWS THE HOME TAB THEME.",
-        color = palette.surfaceSecondary,
+        text = "Give one Home page its own theme. It overrides the Home tab theme on that page. " +
+            "Global follows the Home tab theme.",
+        color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
     )
@@ -2338,7 +2338,7 @@ private fun PalettePreview(palette: LynPalette, modifier: Modifier = Modifier) {
                 )
                 Text(
                     text = "Secondary text",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                 )
                 Spacer(Modifier.height(4.dp))
@@ -2363,7 +2363,7 @@ private fun RoleColorValue(label: String, color: Color, modifier: Modifier = Mod
     Column(modifier = modifier) {
         Text(
             text = label,
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 8.sp,
@@ -2501,11 +2501,11 @@ private fun EffectsSection(
         EffectsPreview(effects = effects)
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "SOLID: SOLID TINTED GLASS, NO BLUR, SHINE OR SENSORS, SHORT FADES. " +
-                "FROSTED: ONE CACHED BLURRED WALLPAPER FOR ALL PANELS AND SOFT SHADOWS. " +
-                "LIQUID: FROSTED PLUS STILL LIQUID GLASS REFRACTION RIMS. " +
-                "IDGAF: LIVE GLASS, MOVING REFRACTION, GYRO SHINE, PARALLAX, ALBUM COLOR GLOW AND WAVE MOTION.",
-            color = palette.surfaceSecondary,
+            text = "Solid: solid tinted glass, no blur, shine or sensors, short fades. " +
+                "Frosted: one cached blurred wallpaper for all panels and soft shadows. " +
+                "Liquid: Frosted plus still liquid glass refraction rims. " +
+                "IDGAF: live glass, moving refraction, gyro shine, parallax, album color glow and wave motion.",
+            color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
@@ -2539,7 +2539,7 @@ private fun EffectsSection(
                 Text(
                     text = "When on, your chosen step stays active even when battery saver or device heat " +
                         "lowers the dial. The device can get hotter or the battery can drain faster.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                 )
@@ -2576,7 +2576,7 @@ private fun EffectsSection(
                     text = "Saves battery and memory. Forces the SOLID step, stops heavy animations " +
                         "and page transitions, and frees cached icon and blur images. " +
                         "Android still controls the CPU and RAM.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                 )
@@ -2589,8 +2589,8 @@ private fun EffectsSection(
         if (effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "SUPER PERFORMANCE ON: SOLID IS ACTIVE AND PAGE TRANSITIONS ARE OFF. " +
-                    "THE SAVED STEP AND TRANSITION SETTINGS COME BACK WHEN YOU TURN IT OFF.",
+                text = "Super Performance on: Solid is active and page transitions are off. " +
+                    "The saved step and transition settings come back when you turn it off.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2626,8 +2626,8 @@ private fun EffectsSection(
         if (effects.reducedMotion) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "REDUCED MOTION IS ON IN ANDROID: LOOPS, MOTION AND PAGE TRANSITIONS ARE OFF.",
-                color = palette.surfaceSecondary,
+                text = "Reduced motion is on in Android: loops, motion and page transitions are off.",
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
@@ -2636,8 +2636,8 @@ private fun EffectsSection(
         if (!effects.visible) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "EFFECTS AND SENSORS PAUSE WHILE THE LAUNCHER IS NOT VISIBLE.",
-                color = palette.surfaceSecondary,
+                text = "Effects and sensors pause while the launcher is not visible.",
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
@@ -2650,12 +2650,12 @@ private fun EffectsSection(
         ConfirmDialog(
             title = "OVERRIDE SYSTEM LIMITS?",
             body = if (reason != null) {
-                "THE SYSTEM REPORTS $reason. LYN LOWERS THE DIAL TO SAVE BATTERY OR KEEP THE DEVICE COOL. " +
-                    "IF YOU OVERRIDE, $chosenLabel RUNS ANYWAY. " +
-                    "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER."
+                "The system reports $reason. LYN lowers the dial to save battery or keep the device cool. " +
+                    "If you override, $chosenLabel runs anyway. " +
+                    "The device can get hotter or the battery can drain faster."
             } else {
-                "WHEN ON, $chosenLabel RUNS EVEN WHEN BATTERY SAVER OR DEVICE HEAT LOWERS THE DIAL. " +
-                    "THE DEVICE CAN GET HOTTER OR THE BATTERY CAN DRAIN FASTER."
+                "When on, $chosenLabel runs even when battery saver or device heat lowers the dial. " +
+                    "The device can get hotter or the battery can drain faster."
             },
             confirmLabel = "OVERRIDE",
             onDismiss = { confirmOverride = false },
@@ -2705,16 +2705,16 @@ private fun PageTransitionsSection(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "PLAYS WHEN YOU CHANGE DOCK PAGES (TABS). " +
-                "HIGH: FULL MOTION. BALANCED: LESS TRAVEL. LOW: SHORT FADE ONLY. NONE: NO ANIMATION.",
-            color = palette.surfaceSecondary,
+            text = "Plays when you change dock pages (tabs). " +
+                "High: full motion. Balanced: less travel. Low: short fade only. None: no animation.",
+            color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
         if (effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "SUPER PERFORMANCE IS ON: PAGE TRANSITIONS ARE OFF UNTIL YOU TURN IT OFF.",
+                text = "Super Performance is on: page transitions are off until you turn it off.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2724,7 +2724,7 @@ private fun PageTransitionsSection(
         } else if (effects.reducedMotion) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "REDUCED MOTION IS ON IN ANDROID: PAGE TRANSITIONS ARE OFF.",
+                text = "Reduced motion is on in Android: page transitions are off.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2734,7 +2734,7 @@ private fun PageTransitionsSection(
         } else if (effects.performance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "SOLID IS ACTIVE: PAGE TRANSITIONS USE A QUICK LOW QUALITY FADE.",
+                text = "Solid is active: page transitions use a quick low quality fade.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -2770,7 +2770,7 @@ private fun ChangelogSection() {
                     )
                     Text(
                         text = entry.title,
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -2943,7 +2943,7 @@ private fun ControllerPromptsSection(
                 "PROMPTS: ${ControllerPromptFamilies.label(prompts.resolvedFamily)} · " +
                 "${ControllerPromptStyles.label(prompts.style)}\n" +
                 "CONNECTED PAD: $connected",
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontSize = 9.sp,
             lineHeight = 15.sp,
@@ -2984,10 +2984,10 @@ private fun ControllerPromptsSection(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "HINTS SWITCH BETWEEN TOUCH AND CONTROLLER BY LAST INPUT. " +
-                "AUTO MATCHES THE CONNECTED PAD. GLYPHS RECOLOR WITH THE THEME. " +
-                "SOURCE PACK: DEFAULT, LIGHT, RETRO, ALT, ALT 2, STYLIZED.",
-            color = palette.surfaceSecondary,
+            text = "Hints switch between touch and controller by last input. " +
+                "Auto matches the connected pad. Glyphs recolor with the theme. " +
+                "Source pack: Default, Light, Retro, Alt, Alt 2, Stylized.",
+            color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
@@ -3068,12 +3068,12 @@ private fun WebAppsSection(
         FieldLabel("WEB APPS // ${webApps.size} OF ${WebApps.MAX_APPS}")
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "ADD A WEBSITE AS AN APP, LIKE YOUTUBE FROM BRAVE. IT OPENS IN YOUR DEFAULT BROWSER, " +
-                "OR IN THE BROWSER YOU PICK FOR THAT LINK. " +
-                "TAP EDIT TO CHANGE A WEB APP NAME, LINK, ICON OR BROWSER. " +
-                "WITH LYN AS THE DEFAULT HOME APP, ADD TO HOME SCREEN IN BRAVE ASKS YOU TO ADD IT HERE. " +
-                "WEB APPS SHOW IN APPS, FOLDERS, HOME SHORTCUTS, GAME, SEARCH AND THE HOME CARD WIDGET.",
-            color = palette.surfaceSecondary,
+            text = "Add a website as an app, like YouTube from Brave. It opens in your default browser, " +
+                "or in the browser you pick for that link. " +
+                "Tap Edit to change a web app name, link, icon or browser. " +
+                "With LYN as the default Home app, Add to Home screen in Brave asks you to add it here. " +
+                "Web apps show in Apps, folders, Home shortcuts, GAME, search and the Home card widget.",
+            color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
         )
@@ -3081,7 +3081,7 @@ private fun WebAppsSection(
         if (webApps.isEmpty()) {
             Text(
                 text = "NO WEB APPS YET.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
             )
@@ -3112,7 +3112,7 @@ private fun WebAppsSection(
                             } else {
                                 web.url
                             },
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             maxLines = 1,
@@ -3186,7 +3186,7 @@ private fun WebAppsSection(
                     FieldLabel("EDIT WEB APP")
                     Text(
                         text = "ICON PREVIEW",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                     )
@@ -3202,8 +3202,8 @@ private fun WebAppsSection(
             if (editing.isShortcut) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "BROWSER SHORTCUT: YOU CAN CHANGE THE NAME. THE LINK COMES FROM THE BROWSER.",
-                    color = palette.surfaceSecondary,
+                    text = "Browser shortcut: you can change the name. The link comes from the browser.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -3257,7 +3257,7 @@ private fun WebAppsSection(
                     if (editHasIcon) {
                         Text(
                             text = "CUSTOM ICON SET",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                         )
@@ -3265,9 +3265,9 @@ private fun WebAppsSection(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "PICK AN IMAGE FOR THIS WEB APP ICON. IT IS COPIED INTO APP STORAGE, " +
-                        "CROPPED TO A CENTER SQUARE AND SHRUNK. REMOVE IMAGE DELETES IT AND SHOWS THE LETTER TILE AGAIN.",
-                    color = palette.surfaceSecondary,
+                    text = "Pick an image for this web app icon. It is copied into app storage, " +
+                        "cropped to a center square and shrunk. Remove image deletes it and shows the letter tile again.",
+                    color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
@@ -3298,7 +3298,7 @@ private fun WebAppsSection(
                 if (editBrowser.isNotEmpty() && browsers.none { it.packageName == editBrowser }) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "THIS BROWSER IS NOT IN THE LIST. PICK AN INSTALLED BROWSER OR DEFAULT BROWSER.",
+                        text = "This browser is not in the list. Pick an installed browser or Default browser.",
                         color = palette.accentAmber,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -3398,9 +3398,9 @@ private fun WebAppsSection(
         Spacer(Modifier.height(4.dp))
         if (shortcuts.isEmpty()) {
             Text(
-                text = "NO BROWSER SHORTCUTS FOUND. SET LYN AS THE DEFAULT HOME, THEN USE ADD TO HOME SCREEN " +
-                    "IN YOUR BROWSER. YOU CAN ALSO TYPE A LINK ABOVE.",
-                color = palette.surfaceSecondary,
+                text = "No browser shortcuts found. Set LYN as the default Home, then use Add to Home screen " +
+                    "in your browser. You can also type a link above.",
+                color = palette.mutedText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
@@ -3429,7 +3429,7 @@ private fun WebAppsSection(
                         )
                         Text(
                             text = "$pkg · BROWSER SHORTCUT",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
                             maxLines = 1,
@@ -3483,7 +3483,7 @@ private fun WebAppField(
         if (value.isEmpty()) {
             Text(
                 text = placeholder,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
             )
@@ -3569,7 +3569,7 @@ private fun FolderEditorDialog(
                 if (title.isEmpty()) {
                     Text(
                         text = "FOLDER NAME",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                     )
@@ -3606,7 +3606,7 @@ private fun FolderEditorDialog(
             if (installedApps.isEmpty()) {
                 Text(
                     text = "NO INSTALLED APPS FOUND",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                 )
@@ -3641,7 +3641,7 @@ private fun FolderEditorDialog(
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(iconShape)
-                                    .background(palette.surfacePrimary),
+                                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (icon != null) {
@@ -3653,7 +3653,7 @@ private fun FolderEditorDialog(
                                 } else {
                                     Text(
                                         text = app.label.take(1).uppercase(),
-                                        color = palette.textOnLight,
+                                        color = palette.textOnDark,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
@@ -3662,7 +3662,7 @@ private fun FolderEditorDialog(
                             }
                             Text(
                                 text = app.label,
-                                color = if (checked) palette.textOnDark else palette.surfaceSecondary,
+                                color = if (checked) palette.textOnDark else palette.mutedText,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -3670,7 +3670,7 @@ private fun FolderEditorDialog(
                             )
                             Text(
                                 text = if (checked) "OK" else "ADD",
-                                color = if (checked) palette.accentAmber else palette.surfaceSecondary,
+                                color = if (checked) palette.accentAmber else palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp,
@@ -3757,7 +3757,7 @@ private fun ConfirmDialog(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = body,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
@@ -3845,7 +3845,7 @@ private fun KeyCaptureDialog(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "CURRENT KEY: $currentLabel",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
             )
@@ -3954,7 +3954,7 @@ private fun SettingsNoMatch(query: String) {
     val palette = LocalLynPalette.current
     Text(
         text = "NO SETTINGS MATCH \"" + query.trim().uppercase() + "\"",
-        color = palette.surfaceSecondary,
+        color = palette.mutedText,
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
@@ -3962,7 +3962,7 @@ private fun SettingsNoMatch(query: String) {
     )
 }
 
-/** Search field in the style of the reference settings panel. Tap it or press it to type. */
+/** Settings search: a dark field with an amber frame, so it stands out from the cards. */
 @Composable
 private fun SettingsSearchField(
     value: String,
@@ -3974,9 +3974,11 @@ private fun SettingsSearchField(
 ) {
     val palette = LocalLynPalette.current
     val shape = RoundedCornerShape(999.dp)
+    val frame = if (active) palette.accentCoral else palette.accentAmber.copy(alpha = 0.75f)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 46.dp)
             .then(
                 if (active) {
                     Modifier.clip(shape)
@@ -3988,20 +3990,20 @@ private fun SettingsSearchField(
                         .navClickable(onClickLabel = "Search settings") { onActivate() }
                 },
             )
-            .background(palette.surfaceSecondary.copy(alpha = 0.14f))
-            .border(1.dp, palette.surfaceSecondary.copy(alpha = 0.18f), shape)
+            .background(palette.bg.copy(alpha = 0.72f))
+            .border(if (active) 2.dp else 1.5.dp, frame, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SearchGlyph(tint = palette.surfaceSecondary, iconSize = 14.dp)
+        SearchGlyph(tint = palette.accentAmber, iconSize = 15.dp)
         Box(modifier = Modifier.weight(1f)) {
             if (active) {
                 if (value.isEmpty()) {
                     Text(
                         text = "Search settings",
-                        color = palette.surfaceSecondary,
-                        fontSize = 12.sp,
+                        color = palette.mutedText,
+                        fontSize = 13.sp,
                     )
                 }
                 BasicTextField(
@@ -4022,9 +4024,9 @@ private fun SettingsSearchField(
             } else {
                 Text(
                     text = value.ifEmpty { "Search settings" },
-                    color = if (value.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
+                    color = if (value.isEmpty()) palette.mutedText else palette.textOnDark,
                     fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Bold,
-                    fontSize = if (value.isEmpty()) 12.sp else 13.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -4060,51 +4062,60 @@ private fun SettingsSidebar(
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     val ids = configVisibleIds(matchingIds)
+    // The scroll viewport sits inside the rounded panel, so list items never clip at the top or bottom edge.
     Column(
         modifier = modifier
             .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
-            .verticalScroll(rememberPageScroll("config_sidebar"))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(vertical = 10.dp),
     ) {
-        ids.forEachIndexed { index, id ->
-            val active = id == selectedId
-            val label = configSidebarLabel(id)
-            val shape = RoundedCornerShape(12.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (index == 0 && firstFocusRequester != null) {
-                            Modifier.focusRequester(firstFocusRequester)
-                        } else {
-                            Modifier
-                        },
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .clip(RoundedCornerShape((radius - 6.dp).coerceAtLeast(6.dp)))
+                .verticalScroll(rememberPageScroll("config_sidebar"))
+                .padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ids.forEachIndexed { index, id ->
+                val active = id == selectedId
+                val label = configSidebarLabel(id)
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (index == 0 && firstFocusRequester != null) {
+                                Modifier.focusRequester(firstFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .navFocus(shape)
+                        .clip(shape)
+                        .background(if (active) palette.accentCoral.copy(alpha = 0.18f) else Color.Transparent)
+                        .then(
+                            if (active) {
+                                Modifier.border(1.dp, palette.accentCoral.copy(alpha = 0.55f), shape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .navClickable(onClickLabel = "Open $label") { onSelect(id) }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    SectionGlyph(id = id, tint = if (active) palette.accentCoral else palette.mutedText)
+                    Text(
+                        text = label,
+                        color = if (active) palette.textOnDark else palette.mutedText,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    .navFocus(shape)
-                    .clip(shape)
-                    .background(if (active) palette.accentCoral.copy(alpha = 0.18f) else Color.Transparent)
-                    .then(
-                        if (active) {
-                            Modifier.border(1.dp, palette.accentCoral.copy(alpha = 0.55f), shape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .navClickable(onClickLabel = "Open $label") { onSelect(id) }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                SectionGlyph(id = id, tint = if (active) palette.accentCoral else palette.surfaceSecondary)
-                Text(
-                    text = label,
-                    color = if (active) palette.textOnDark else palette.surfaceSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                }
             }
         }
     }
@@ -4151,7 +4162,7 @@ private fun SettingsChipRow(
             ) {
                 SectionGlyph(
                     id = id,
-                    tint = if (active) palette.bg else palette.surfaceSecondary,
+                    tint = if (active) palette.bg else palette.mutedText,
                     sizeDp = 13,
                 )
                 Text(
@@ -4321,7 +4332,7 @@ private fun ConfigSection(
         Spacer(Modifier.height(2.dp))
         Text(
             text = subtitle,
-            color = palette.surfaceSecondary,
+            color = palette.mutedText,
             fontSize = 12.sp,
             lineHeight = 17.sp,
         )
@@ -4533,7 +4544,7 @@ private fun ConfigRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = description,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )

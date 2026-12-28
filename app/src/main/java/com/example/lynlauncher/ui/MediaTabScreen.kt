@@ -454,8 +454,8 @@ private fun EmptyMediaCard(
 ) {
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
-    val fill = palette.surfacePrimary
-    val text = if (fill.luminance() > 0.5f) palette.textOnLight else palette.textOnDark
+    val fill = palette.surfaceContrast
+    val text = palette.textOnDark
     Column(
         modifier = modifier
             .glass(fill, RoundedCornerShape(radius))
@@ -547,7 +547,7 @@ private fun MusicAppPickerDialog(
             Text(
                 text = "LYN OPENS THIS APP WHEN NO MUSIC SESSION IS ACTIVE. " +
                     "PLAY, PAUSE, NEXT AND PREVIOUS GO TO IT.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
@@ -575,7 +575,7 @@ private fun MusicAppPickerDialog(
                         if (query.isEmpty()) {
                             Text(
                                 text = "SEARCH APPS",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                             )
@@ -600,7 +600,7 @@ private fun MusicAppPickerDialog(
                 } else {
                     Text(
                         text = query.ifEmpty { "SEARCH APPS" },
-                        color = if (query.isEmpty()) palette.surfaceSecondary else palette.textOnDark,
+                        color = if (query.isEmpty()) palette.mutedText else palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.Bold,
                         fontSize = if (query.isEmpty()) 11.sp else 12.sp,
@@ -613,7 +613,7 @@ private fun MusicAppPickerDialog(
             if (shown.isEmpty()) {
                 Text(
                     text = if (apps.isEmpty()) "NO INSTALLED APPS FOUND" else "NO APP MATCHES \"$needle\"",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                 )
@@ -640,7 +640,7 @@ private fun MusicAppPickerDialog(
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(iconShape)
-                                    .background(palette.surfacePrimary),
+                                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (icon != null) {
@@ -652,7 +652,7 @@ private fun MusicAppPickerDialog(
                                 } else {
                                     Text(
                                         text = app.label.take(1).uppercase(),
-                                        color = palette.textOnLight,
+                                        color = palette.textOnDark,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
@@ -670,7 +670,7 @@ private fun MusicAppPickerDialog(
                                 )
                                 Text(
                                     text = app.packageName,
-                                    color = palette.surfaceSecondary,
+                                    color = palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 8.sp,
                                     maxLines = 1,
@@ -802,6 +802,7 @@ private fun CoverFlow(
                 session = session,
                 index = page,
                 showArt = centered && session.artwork != null,
+                selected = centered,
                 onTap = {
                     if (centered) {
                         onTogglePlay()
@@ -846,6 +847,7 @@ private fun CoverCard(
     session: MediaSessionUi,
     index: Int,
     showArt: Boolean,
+    selected: Boolean,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     accentOverride: Color? = null,
@@ -854,8 +856,8 @@ private fun CoverCard(
     val effects = LocalLynEffects.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     val shape = RoundedCornerShape(radius)
-    val fill = palette.surfacePrimary
-    val text = if (fill.luminance() > 0.5f) palette.textOnLight else palette.textOnDark
+    val fill = if (selected) palette.surfacePrimary else palette.surfaceContrast
+    val text = if (selected) palette.textOnLight else palette.textOnDark
     val cardAccent = accentOverride ?: when (index % 3) {
         0 -> palette.accentCoral
         1 -> palette.accentAmber
@@ -1089,7 +1091,7 @@ private fun MediaPlayerBar(
                 )
                 Text(
                     text = session?.artist ?: "OPEN A MUSIC APP TO START",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     maxLines = 1,

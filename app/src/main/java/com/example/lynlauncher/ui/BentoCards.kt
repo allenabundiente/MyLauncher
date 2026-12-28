@@ -283,7 +283,7 @@ fun BentoMusicCard(
                 if (!compact && !clean.hideStatusLabels) {
                     Text(
                         text = "LYN // AUDIO",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         letterSpacing = 0.8.sp,
@@ -397,7 +397,7 @@ fun BentoMusicCard(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = artist,
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -758,7 +758,7 @@ fun BentoClockCard(
                 if (showLabel && !clean.hideStatusLabels) {
                     Text(
                         text = "LOCAL TIME",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -781,7 +781,7 @@ fun BentoClockCard(
                 }
                 Text(
                     text = dateText,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = if (maxW < 150.dp) 9.sp else 11.sp,
                     maxLines = 1,
@@ -798,7 +798,7 @@ fun BentoClockCard(
                 if (showLabel && !clean.hideStatusLabels) {
                     Text(
                         text = "LOCAL TIME",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -818,7 +818,7 @@ fun BentoClockCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = secText,
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -828,7 +828,7 @@ fun BentoClockCard(
                 }
                 Text(
                     text = dateText,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = if (maxW < 150.dp) 9.sp else 11.sp,
                     maxLines = 1,
@@ -924,13 +924,17 @@ fun BentoBatteryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BatteryGlyph(
-                        percent = reading.percent,
-                        tint = text,
-                        levelColor = levelColor,
-                        width = 22.dp,
-                        height = 12.dp,
-                    )
+                    if (!clean.hideStatusLabels) {
+                        Text(
+                            text = "BATTERY",
+                            color = palette.accentAmber,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1,
+                        )
+                    }
                     Text(
                         text = percentText,
                         color = text,
@@ -970,10 +974,10 @@ fun BentoBatteryCard(
                     lineHeight = (maxH.value * 0.30f).coerceIn(24f, 42f).sp * 1.05f,
                     maxLines = 1,
                 )
-                if (!clean.hideStatusLabels) {
+                if (!clean.hideStatusLabels && reading.charging) {
                     Text(
-                        text = if (reading.charging) "CHARGING" else "ON BATTERY",
-                        color = palette.surfaceSecondary,
+                        text = "CHARGING",
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         letterSpacing = 0.5.sp,
@@ -1052,12 +1056,13 @@ fun BentoStorageCard(
                 ) {
                     if (!clean.hideStatusLabels) {
                         Text(
-                            text = "STORAGE",
+                            text = "STORAGE USED",
                             color = palette.accentCoral,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.sp,
                             letterSpacing = 0.9.sp,
+                            maxLines = 1,
                         )
                     }
                     Text(
@@ -1070,12 +1075,13 @@ fun BentoStorageCard(
             } else {
                 if (!clean.hideStatusLabels) {
                     Text(
-                        text = "STORAGE",
+                        text = "STORAGE USED",
                         color = palette.accentCoral,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
                         letterSpacing = 0.9.sp,
+                        maxLines = 1,
                     )
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -1090,7 +1096,7 @@ fun BentoStorageCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${reading.usedText} / ${reading.totalText} USED",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                             maxLines = 1,
@@ -1169,6 +1175,13 @@ fun BentoFolderCard(
         val compact = maxW < 150.dp || maxH < 84.dp
         val roomy = maxH >= 112.dp && maxW >= 190.dp
         val pad = if (compact) 10.dp else 14.dp
+        // Compact folder cards (MEDIA and DEV on phones) still show 3-4 mini icons.
+        val miniCount = when {
+            maxW >= 190.dp -> 4
+            maxW >= 120.dp -> 3
+            else -> 0
+        }
+        val miniSize = if (roomy) 28.dp else 20.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1190,7 +1203,7 @@ fun BentoFolderCard(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = "RESTORE IT IN CONFIG OR REMOVE THIS CARD",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 8.sp,
                         lineHeight = 11.sp,
@@ -1234,25 +1247,25 @@ fun BentoFolderCard(
                         )
                     }
                 }
-                if (roomy) {
+                if (roomy || (miniCount > 0 && maxH >= 60.dp)) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (roomy) 7.dp else 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (installed.isEmpty()) {
                             Text(
                                 text = "NO APPS INSTALLED",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 maxLines = 1,
                             )
                         } else {
-                            installed.take(5).forEach { app -> FolderMiniApp(app) }
-                            if (installed.size > 5) {
+                            installed.take(miniCount).forEach { app -> FolderMiniApp(app, miniSize) }
+                            if (installed.size > miniCount) {
                                 Text(
-                                    text = "+${installed.size - 5}",
-                                    color = palette.surfaceSecondary,
+                                    text = "+${installed.size - miniCount}",
+                                    color = palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 9.sp,
@@ -1267,15 +1280,15 @@ fun BentoFolderCard(
 }
 
 @Composable
-private fun FolderMiniApp(app: AppEntry) {
+private fun FolderMiniApp(app: AppEntry, size: Dp = 28.dp) {
     val palette = LocalLynPalette.current
     val icon = rememberAppIcon(app)
     val iconShape = rememberIconShape()
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(size)
             .clip(iconShape)
-            .background(palette.surfacePrimary),
+            .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = icon
@@ -1290,10 +1303,10 @@ private fun FolderMiniApp(app: AppEntry) {
         } else {
             Text(
                 text = app.label.take(1).uppercase(),
-                color = palette.textOnLight,
+                color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = (size.value * 0.42f).sp,
             )
         }
     }
@@ -1340,7 +1353,7 @@ fun BentoAppCard(
             ) {
                 Text(
                     text = "APP",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,
@@ -1350,7 +1363,7 @@ fun BentoAppCard(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = card.packageName?.take(22) ?: "NOT INSTALLED",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontSize = 8.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1374,7 +1387,7 @@ fun BentoAppCard(
                         modifier = Modifier
                             .size(iconSize)
                             .clip(iconShape)
-                            .background(palette.surfacePrimary),
+                            .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (icon != null) {
@@ -1388,7 +1401,7 @@ fun BentoAppCard(
                         } else {
                             Text(
                                 text = app.label.take(1).uppercase(),
-                                color = palette.textOnLight,
+                                color = palette.textOnDark,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = (iconSize.value * 0.4f).sp,
@@ -1484,7 +1497,7 @@ fun BentoCalendarCard(
                 weekdays.forEach { label ->
                     Text(
                         text = label,
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 7.sp,
@@ -1614,7 +1627,7 @@ fun BentoNotesCard(
                 if (!clean.hideControllerHelp) {
                     Text(
                         text = "TAP TO WRITE A NOTE",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         lineHeight = 13.sp,
@@ -1701,7 +1714,7 @@ fun BentoMemoryCard(
                 ) {
                     if (!clean.hideStatusLabels) {
                         Text(
-                            text = "MEMORY",
+                            text = "MEMORY USED",
                             color = accent,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -1721,12 +1734,13 @@ fun BentoMemoryCard(
             } else {
                 if (!clean.hideStatusLabels) {
                     Text(
-                        text = "MEMORY",
+                        text = "MEMORY USED",
                         color = accent,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
                         letterSpacing = 0.9.sp,
+                        maxLines = 1,
                     )
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -1742,7 +1756,7 @@ fun BentoMemoryCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${reading.usedText} / ${reading.totalText} USED",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                             maxLines = 1,
@@ -1839,7 +1853,7 @@ fun BentoUptimeCard(
             if (!clean.hideStatusLabels) {
                 Text(
                     text = detail,
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = if (compact) 8.sp else 9.sp,
                     letterSpacing = 0.4.sp,

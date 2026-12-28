@@ -105,7 +105,7 @@ fun LynTopBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "SEARCH",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,

@@ -248,7 +248,7 @@ fun BentoHomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isTablet) 18.dp else 12.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -300,17 +300,20 @@ fun BentoHomeScreen(
             val pageContent: @Composable (Int) -> Unit = { pageIndex ->
                 val page = pages.getOrNull(pageIndex)
                 if (page != null) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val viewportHeight = maxHeight
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberPageScroll("home:$variant:${page.id}"))
-                            .padding(horizontal = if (isTablet) 18.dp else 12.dp)
+                            .padding(horizontal = 16.dp)
                             .padding(top = 8.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         BentoGrid(
                             cards = page.cards,
                             columns = columns,
+                            fillHeight = (viewportHeight - 18.dp).coerceAtLeast(0.dp),
                             editMode = editMode && pageIndex == currentIndex,
                             selectedId = selectedId,
                             onSelect = { id ->
@@ -432,11 +435,11 @@ fun BentoHomeScreen(
                         if (page.cards.isEmpty()) {
                             Text(
                                 text = if (editMode) {
-                                    "EMPTY PAGE. TAP + ADD TO PLACE A WIDGET, APP OR FOLDER HERE."
+                                    "Empty page. Tap + Add to place a widget, app or folder here."
                                 } else {
-                                    "EMPTY PAGE. LONG PRESS THE GRID TO EDIT AND TAP + ADD."
+                                    "Empty page. Long press the grid to edit and tap + Add."
                                 },
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 lineHeight = 15.sp,
@@ -447,13 +450,13 @@ fun BentoHomeScreen(
                         if (!clean.hideControllerHelp) {
                             Text(
                                 text = if (editMode) {
-                                    "DRAG CARDS TO MOVE. DRAG THE CORNER TO RESIZE. TAP X TO REMOVE. " +
-                                        "PAD: D-PAD MOVES, LB/RB CHANGES WIDTH, LT/RT CHANGES HEIGHT, X OPTIONS."
+                                    "Drag cards to move. Drag the corner to resize. Tap X to remove. " +
+                                        "Pad: D-pad moves, LB/RB changes width, LT/RT changes height, X options."
                                 } else {
-                                    "LONG PRESS A CARD OR THE GRID TO EDIT. SWIPE PAGES OR USE THE PAGE BAR. " +
-                                        "PAD: LB/RB CHANGE PAGE, X OPENS CARD OPTIONS."
+                                    "Long press a card or the grid to edit. Swipe pages or use the page bar. " +
+                                        "Pad: LB/RB change page, X opens card options."
                                 },
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 letterSpacing = 0.4.sp,
@@ -461,6 +464,7 @@ fun BentoHomeScreen(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
+                    }
                     }
                 }
             }
@@ -659,7 +663,7 @@ private fun WallpaperPromptCard(
     Row(
         modifier = modifier
             .navFocus(RoundedCornerShape(radius))
-            .glass(palette.surfacePrimary, RoundedCornerShape(radius))
+            .glass(palette.surfaceContrast, RoundedCornerShape(radius))
             .navClickable(onClickLabel = "Pick custom wallpaper image") { onClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -668,7 +672,7 @@ private fun WallpaperPromptCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "CUSTOM WALLPAPER",
-                color = palette.textOnLight,
+                color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
@@ -676,8 +680,8 @@ private fun WallpaperPromptCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = "NO IMAGE YET. TAP TO PICK AN IMAGE.",
-                color = palette.textOnLight.copy(alpha = 0.75f),
+                text = "No image yet. Tap to pick an image.",
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
             )
@@ -778,7 +782,7 @@ private fun PageArrow(glyph: String, label: String, enabled: Boolean, onClick: (
     ) {
         Text(
             text = glyph,
-            color = if (enabled) palette.textOnDark else palette.surfaceSecondary.copy(alpha = 0.5f),
+            color = if (enabled) palette.textOnDark else palette.mutedText.copy(alpha = 0.5f),
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
@@ -873,7 +877,7 @@ private fun PagesManagerDialog(
             Text(
                 text = "EACH PAGE KEEPS ITS OWN APPS, FOLDER CARDS AND WIDGETS. THE LAST PAGE CANNOT BE DELETED. " +
                     "DELETING A PAGE WITH CARDS ASKS FOR CONFIRMATION.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 lineHeight = 12.sp,
@@ -918,7 +922,7 @@ private fun ConfirmDeletePageDialog(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "This page has $cardCount cards. Its apps, folder cards, widgets and notes go with it. This cannot be undone.",
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
@@ -1169,7 +1173,7 @@ private fun DialogMessage(text: String) {
     val palette = LocalLynPalette.current
     Text(
         text = text,
-        color = palette.surfaceSecondary,
+        color = palette.mutedText,
         fontFamily = FontFamily.Monospace,
         fontSize = 10.sp,
         lineHeight = 15.sp,
@@ -1215,7 +1219,7 @@ private fun DialogRow(
             )
             Text(
                 text = subtitle,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 maxLines = 1,
@@ -1445,7 +1449,7 @@ private fun FolderAppPicker(
                 if (query.isEmpty()) {
                     Text(
                         text = "SEARCH APPS",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                     )
@@ -1537,7 +1541,7 @@ private fun FolderAppPicker(
                             )
                             Text(
                                 text = pkg + if (labelByPackage[pkg] == null) " · NOT INSTALLED" else "",
-                                color = palette.surfaceSecondary,
+                                color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
                                 maxLines = 1,
@@ -1592,7 +1596,7 @@ private fun FolderDialogTile(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(iconShape)
-                    .background(palette.surfacePrimary),
+                    .background(palette.surfaceSecondary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (icon != null) {
@@ -1606,7 +1610,7 @@ private fun FolderDialogTile(
                 } else {
                     Text(
                         text = app.label.take(1).uppercase(),
-                        color = palette.textOnLight,
+                        color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,

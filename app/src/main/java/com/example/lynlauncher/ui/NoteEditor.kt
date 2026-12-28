@@ -258,7 +258,7 @@ fun NoteEditorDialog(
                             .background(swatch)
                             .border(
                                 width = if (colorHex?.uppercase() == hex.uppercase()) 2.dp else 1.dp,
-                                color = if (colorHex?.uppercase() == hex.uppercase()) palette.accentAmber else palette.surfaceSecondary.copy(alpha = 0.5f),
+                                color = if (colorHex?.uppercase() == hex.uppercase()) palette.accentAmber else palette.mutedText.copy(alpha = 0.5f),
                                 shape = CircleShape,
                             )
                             .semantics {
@@ -289,7 +289,7 @@ fun NoteEditorDialog(
                     if (headerText.isEmpty()) {
                         Text(
                             text = "HEADER TEXT",
-                            color = palette.surfaceSecondary,
+                            color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                         )
@@ -353,7 +353,7 @@ fun NoteEditorDialog(
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = "${bodyText.length}/${NoteDocs.MAX_CHARS}",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 8.sp,
                 )
@@ -370,7 +370,7 @@ fun NoteEditorDialog(
                 if (bodyText.isEmpty()) {
                     Text(
                         text = "WRITE YOUR NOTE HERE",
-                        color = palette.surfaceSecondary,
+                        color = palette.mutedText,
                         fontFamily = NoteFonts.family(font),
                         fontSize = 11.sp,
                     )
@@ -418,7 +418,7 @@ fun NoteEditorDialog(
             if (items.isEmpty()) {
                 Text(
                     text = "NO CHECKLIST ITEMS.",
-                    color = palette.surfaceSecondary,
+                    color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                 )
@@ -465,7 +465,7 @@ fun NoteEditorDialog(
                             if (item.text.isEmpty()) {
                                 Text(
                                     text = "ITEM",
-                                    color = palette.surfaceSecondary,
+                                    color = palette.mutedText,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
                                 )
@@ -590,7 +590,7 @@ private fun NoteConfirmDialog(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = body,
-                color = palette.surfaceSecondary,
+                color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
@@ -728,7 +728,7 @@ private fun NoteMiniChip(label: String, enabled: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = label,
-            color = if (enabled) palette.textOnDark else palette.surfaceSecondary.copy(alpha = 0.5f),
+            color = if (enabled) palette.textOnDark else palette.mutedText.copy(alpha = 0.5f),
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 8.sp,

@@ -16,6 +16,18 @@ data class LynPalette(
     val accentAmber: Color = Color(0xFFF5BE6B),
     val accentRose: Color = Color(0xFFEC5E68),
 ) {
+    /**
+     * Higher-contrast secondary text for dark surfaces. The grey text is blended toward the
+     * main text color, so small labels and descriptions stay readable on glass.
+     */
+    val mutedText: Color
+        get() = Color(
+            red = surfaceSecondary.red + (textOnDark.red - surfaceSecondary.red) * 0.45f,
+            green = surfaceSecondary.green + (textOnDark.green - surfaceSecondary.green) * 0.45f,
+            blue = surfaceSecondary.blue + (textOnDark.blue - surfaceSecondary.blue) * 0.45f,
+            alpha = 1f,
+        )
+
     /** Maps a pack accent key ("coral", "amber", "rose") to a palette color. */
     fun accentFor(key: String): Color = when (key.lowercase()) {
         "coral" -> accentCoral

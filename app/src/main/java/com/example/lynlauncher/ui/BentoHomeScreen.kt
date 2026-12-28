@@ -1152,7 +1152,7 @@ private fun AddCardDialog(
     }
 }
 
-private fun cardTypeHint(type: String, columns: Int): String = when (type) {
+internal fun cardTypeHint(type: String, columns: Int): String = when (type) {
     BentoCardTypes.MUSIC -> "NOW PLAYING · CLASSIC, RECORD OR WAVES"
     BentoCardTypes.HERO -> "OWN IMAGE PER HERO CARD"
     BentoCardTypes.CLOCK -> "DIGITAL OR ANALOG DIAL"
@@ -1237,7 +1237,7 @@ private fun DialogRow(
 }
 
 @Composable
-private fun StyleDialog(
+internal fun StyleDialog(
     card: BentoCard,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,

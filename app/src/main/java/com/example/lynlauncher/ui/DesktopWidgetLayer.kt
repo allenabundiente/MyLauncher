@@ -1,0 +1,596 @@
+package com.example.lynlauncher.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
+import com.example.lynlauncher.plugin.BentoCardTypes
+import com.example.lynlauncher.plugin.BentoLayouts
+import com.example.lynlauncher.plugin.ControlTiles
+import com.example.lynlauncher.plugin.DesktopWidget
+import com.example.lynlauncher.plugin.DesktopWidgets
+import com.example.lynlauncher.plugin.NoteDoc
+import com.example.lynlauncher.plugin.NoteDocs
+import com.example.lynlauncher.theme.LocalLynGeometry
+import com.example.lynlauncher.theme.LocalLynPalette
+import kotlin.math.roundToInt
+
+/** The widget with a saved rich note. Same rules as the HOME note editor. */
+internal fun widgetWithNote(widget: DesktopWidget, doc: NoteDoc): DesktopWidget {
+    val clean = NoteDocs.normalize(doc)
+    val plain = BentoLayouts.cleanNote(NoteDocs.plain(clean))
+    val encoded = if (clean.isEmpty) null else BentoLayouts.cleanNoteJson(NoteDocs.encode(clean))
+    return widget.copy(text = plain, note = encoded)
+}
+
+/** The widget with saved control tiles. */
+internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): DesktopWidget =
+    widget.copy(controls = ControlTiles.encodeList(tiles).ifEmpty { null })
+
+/**
+ * Desktop (Dex) widget layer. It sits over the desktop grid and under the windows, dock and
+ * overlays. In normal mode the widgets work like on HOME. Long press or right-click a widget
+ * for its options. In edit mode a drag moves a widget, the corner grip resizes it, and the
+ * DONE chip leaves edit mode. Bounds are fractions of the desktop area, so they fit any size.
+ */
+@Composable
+internal fun DesktopWidgetLayer(
+    widgets: List<DesktopWidget>,
+    editMode: Boolean,
+    musicState: NowPlayingState,
+    onMove: (DesktopWidget, Float, Float) -> Unit,
+    onResize: (DesktopWidget, Float, Float) -> Unit,
+    onOptions: (DesktopWidget) -> Unit,
+    onNote: (DesktopWidget) -> Unit,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        widgets.forEach { widget ->
+            key(widget.id) {
+                DesktopWidgetItem(
+                    widget = widget,
+                    editMode = editMode,
+                    areaW = widthPx,
+                    areaH = heightPx,
+                    musicState = musicState,
+                    onMove = { nx, ny -> onMove(widget, nx, ny) },
+                    onResize = { nw, nh -> onResize(widget, nw, nh) },
+                    onOptions = { onOptions(widget) },
+                    onNote = { onNote(widget) },
+                    onPrev = onPrev,
+                    onTogglePlay = onTogglePlay,
+                    onNext = onNext,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopWidgetItem(
+    widget: DesktopWidget,
+    editMode: Boolean,
+    areaW: Float,
+    areaH: Float,
+    musicState: NowPlayingState,
+    onMove: (Float, Float) -> Unit,
+    onResize: (Float, Float) -> Unit,
+    onOptions: () -> Unit,
+    onNote: () -> Unit,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val geometry = LocalLynGeometry.current
+    val density = LocalDensity.current
+    val card = remember(widget) { DesktopWidgets.toCard(widget) }
+    val baseW = (widget.w * areaW).coerceAtLeast(1f)
+    val baseH = (widget.h * areaH).coerceAtLeast(1f)
+    val minW = DesktopWidgets.MIN_W * areaW
+    val minH = DesktopWidgets.MIN_H * areaH
+    var dragX by remember(widget.id) { mutableFloatStateOf(0f) }
+    var dragY by remember(widget.id) { mutableFloatStateOf(0f) }
+    var growW by remember(widget.id) { mutableFloatStateOf(0f) }
+    var growH by remember(widget.id) { mutableFloatStateOf(0f) }
+    val curW = (baseW + growW).coerceIn(minW.coerceAtMost(areaW), areaW)
+    val curH = (baseH + growH).coerceIn(minH.coerceAtMost(areaH), areaH)
+    val maxGrowW = (areaW * (1f - widget.x) - baseW).coerceAtLeast(0f)
+    val maxGrowH = (areaH * (1f - widget.y) - baseH).coerceAtLeast(0f)
+    val frameW = with(density) { curW.toDp() }
+    val frameH = with(density) { curH.toDp() }
+    val radius = (widget.cornerRadiusDp ?: geometry.cardRadiusDp).coerceIn(0f, 40f)
+    val shape = RoundedCornerShape(radius.dp)
+    val fill = bentoCardFill(card)
+    val longPress: () -> Unit = { if (!editMode) onOptions() }
+
+    Box(
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    (widget.x * areaW + dragX).roundToInt(),
+                    (widget.y * areaH + dragY).roundToInt(),
+                )
+            }
+            .size(frameW, frameH)
+            .zIndex(if (editMode) 5f else 1f)
+            .glass(
+                fill = fill,
+                shape = shape,
+                elevation = if (editMode) 18.dp else 10.dp,
+                showBorder = widget.borderEnabled,
+                borderOpacity = widget.borderOpacity,
+            )
+            .onSecondaryClick { if (!editMode) onOptions() }
+            .then(
+                if (editMode) {
+                    Modifier
+                        .border(2.dp, palette.accentCoral, shape)
+                        .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH) {
+                            detectDragGestures(
+                                onDrag = { change, delta ->
+                                    change.consume()
+                                    dragX += delta.x
+                                    dragY += delta.y
+                                },
+                                onDragCancel = {
+                                    dragX = 0f
+                                    dragY = 0f
+                                },
+                                onDragEnd = {
+                                    val maxX = (areaW - curW).coerceAtLeast(0f)
+                                    val maxY = (areaH - curH).coerceAtLeast(0f)
+                                    val nx = (widget.x * areaW + dragX).coerceIn(0f, maxX) / areaW
+                                    val ny = (widget.y * areaH + dragY).coerceIn(0f, maxY) / areaH
+                                    dragX = 0f
+                                    dragY = 0f
+                                    onMove(nx, ny)
+                                },
+                            )
+                        }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        if (editMode) {
+            // Edit mode shows a simple placeholder so drags never touch the widget controls.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = BentoCardTypes.label(widget.type),
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "DRAG TO MOVE · CORNER TO RESIZE",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.sp,
+                    letterSpacing = 0.5.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
+            DesktopTextChip(
+                label = "OPTIONS",
+                enabled = true,
+                onClick = onOptions,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(30.dp)
+                    .navFocus(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.surfaceSecondary.copy(alpha = 0.55f))
+                    .pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH, maxGrowW, maxGrowH) {
+                        detectDragGestures(
+                            onDrag = { change, delta ->
+                                change.consume()
+                                growW = (growW + delta.x).coerceIn(-(baseW - minW), maxGrowW)
+                                growH = (growH + delta.y).coerceIn(-(baseH - minH), maxGrowH)
+                            },
+                            onDragCancel = {
+                                growW = 0f
+                                growH = 0f
+                            },
+                            onDragEnd = {
+                                val nw = ((baseW + growW) / areaW).coerceIn(DesktopWidgets.MIN_W, 0.9f)
+                                val nh = ((baseH + growH) / areaH).coerceIn(DesktopWidgets.MIN_H, 0.9f)
+                                growW = 0f
+                                growH = 0f
+                                onResize(nw, nh)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ResizeGlyph(tint = palette.textOnDark, iconSize = 14.dp)
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (widget.type) {
+                    BentoCardTypes.MUSIC -> BentoMusicCard(
+                        state = musicState,
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        onPrev = onPrev,
+                        onTogglePlay = onTogglePlay,
+                        onNext = onNext,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.CLOCK -> BentoClockCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.BATTERY -> BentoBatteryCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.STORAGE -> BentoStorageCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.MEMORY -> BentoMemoryCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.UPTIME -> BentoUptimeCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.CALENDAR -> BentoCalendarCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.NOTES -> BentoNotesCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        onOpen = onNote,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    BentoCardTypes.CONTROL_PANEL -> BentoControlPanelCard(
+                        card = card,
+                        editMode = false,
+                        onLongPress = longPress,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Picker for a new desktop widget. Shows a note when the desktop has no room left. */
+@Composable
+internal fun DesktopWidgetAddDialog(
+    onAdd: (String) -> Boolean,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    var note by remember { mutableStateOf<String?>(null) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "ADD WIDGET",
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                WidgetDialogClose(onDismiss)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "PICK A LYN WIDGET FOR THE DESKTOP. YOU CAN MOVE, RESIZE AND CHANGE ITS LOOK AFTER YOU ADD IT. UP TO ${DesktopWidgets.MAX_WIDGETS} WIDGETS.",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.6.sp,
+                lineHeight = 13.sp,
+            )
+            note?.let { message ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = message,
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                DesktopWidgets.TYPES.forEach { type ->
+                    WidgetOptionRow(
+                        title = BentoCardTypes.label(type),
+                        subtitle = cardTypeHint(type, 4),
+                        accent = palette.accentCoral,
+                        symbol = "+",
+                    ) {
+                        if (onAdd(type)) {
+                            onDismiss()
+                        } else {
+                            note = "NO ROOM FOR ANOTHER WIDGET. MOVE OR REMOVE ONE FIRST."
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Options for one desktop widget: look, style, note, tiles, move and resize, remove. */
+@Composable
+internal fun DesktopWidgetOptionsDialog(
+    widget: DesktopWidget,
+    onDismiss: () -> Unit,
+    onLook: () -> Unit,
+    onStyle: (() -> Unit)?,
+    onNote: (() -> Unit)?,
+    onControls: (() -> Unit)?,
+    onMoveResize: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val radius = LocalLynGeometry.current.cardRadiusDp.dp
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(radius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "DESKTOP WIDGET · ${BentoCardTypes.label(widget.type)}",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                WidgetDialogClose(onDismiss)
+            }
+            Spacer(Modifier.height(8.dp))
+            WidgetOptionRow(
+                title = "WIDGET LOOK",
+                subtitle = "Border, border opacity and corner radius",
+                accent = palette.accentAmber,
+            ) {
+                onDismiss()
+                onLook()
+            }
+            if (onStyle != null) {
+                WidgetOptionRow(
+                    title = "STYLE",
+                    subtitle = "Change the style of this widget",
+                    accent = palette.accentCoral,
+                ) {
+                    onDismiss()
+                    onStyle()
+                }
+            }
+            if (onNote != null) {
+                WidgetOptionRow(
+                    title = "EDIT NOTE",
+                    subtitle = "Text, header, formatting and checklist",
+                    accent = palette.accentRose,
+                ) {
+                    onDismiss()
+                    onNote()
+                }
+            }
+            if (onControls != null) {
+                WidgetOptionRow(
+                    title = "EDIT TILES",
+                    subtitle = "Choose and reorder the control tiles",
+                    accent = palette.accentCoral,
+                ) {
+                    onDismiss()
+                    onControls()
+                }
+            }
+            WidgetOptionRow(
+                title = "MOVE & RESIZE",
+                subtitle = "Drag the widget and its corner grip on the desktop",
+                accent = palette.accentAmber,
+            ) {
+                onDismiss()
+                onMoveResize()
+            }
+            WidgetOptionRow(
+                title = "REMOVE WIDGET",
+                subtitle = "Delete it from the desktop",
+                accent = palette.accentRose,
+            ) {
+                onDismiss()
+                onRemove()
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetOptionRow(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    symbol: String = ">",
+    onClick: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp)
+            .navFocus(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .navClickable(onClickLabel = title) { onClick() }
+            .padding(horizontal = 6.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(accent),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = symbol,
+            color = accent,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+private fun WidgetDialogClose(onDismiss: () -> Unit) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+            .navClickable(onClickLabel = "Close") { onDismiss() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "CLOSE",
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.8.sp,
+        )
+    }
+}

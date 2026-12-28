@@ -40,6 +40,8 @@ import com.example.lynlauncher.plugin.DockFolder
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
+import com.example.lynlauncher.plugin.DesktopWidget
+import com.example.lynlauncher.plugin.DesktopWidgets
 import com.example.lynlauncher.plugin.DesktopWindow
 import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.RecentPileStyles
@@ -144,6 +146,8 @@ data class DesktopUiState(
     val grid: List<DesktopItem>? = null,
     /** Desktop windows: open state, minimized, bounds, maximized and focus order. */
     val windows: List<DesktopWindow> = DesktopWindows.defaults(),
+    /** LYN widgets placed on the desktop surface. */
+    val widgets: List<DesktopWidget> = emptyList(),
     /** Optional: ask Android for freeform launch bounds, only on tablets that support it. */
     val freeformBounds: Boolean = false,
     /** Optional: small persistent dock over other apps. Needs the overlay permission. */
@@ -283,6 +287,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ?: emptyList(),
             grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
             windows = DesktopWindows.decode(prefs.getString(KEY_DESKTOP_WINDOWS, null)),
+            widgets = DesktopWidgets.decode(prefs.getString(KEY_DESKTOP_WIDGETS, null)),
             freeformBounds = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false),
             overlayDock = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false),
             usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
@@ -1199,6 +1204,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(windows = clean)) }
     }
 
+    /** Saves desktop widgets, validated and clamped. Bad types and bounds are dropped or clamped. */
+    fun saveDesktopWidgets(widgets: List<DesktopWidget>) {
+        val clean = DesktopWidgets.clean(widgets)
+        prefs.edit().apply {
+            if (clean.isEmpty()) {
+                remove(KEY_DESKTOP_WIDGETS)
+            } else {
+                putString(KEY_DESKTOP_WIDGETS, DesktopWidgets.encode(clean))
+            }
+        }.apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(widgets = clean)) }
+    }
+
+    /** Removes every desktop widget. */
+    fun clearDesktopWidgets() {
+        prefs.edit().remove(KEY_DESKTOP_WIDGETS).apply()
+        _uiState.update {
+            it.copy(desktop = it.desktop.copy(widgets = emptyList()), message = "DESKTOP WIDGETS REMOVED")
+        }
+    }
+
     /** Turns on freeform launch bounds for other apps. Needs Android 11+ and freeform support. */
     fun setDesktopFreeformBounds(on: Boolean) {
         val allowed = on && DesktopExtras.canSetLaunchBounds(appContext)
@@ -1491,6 +1517,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_RECENTS)
             .remove(KEY_DESKTOP_GRID)
             .remove(KEY_DESKTOP_WINDOWS)
+            .remove(KEY_DESKTOP_WIDGETS)
             .remove(KEY_DESKTOP_PILE_STYLE)
             .remove(KEY_DESKTOP_PILE_ANIMATION)
             .remove(KEY_DESKTOP_RECENT_COUNT)
@@ -1504,6 +1531,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     recents = emptyList(),
                     grid = null,
                     windows = DesktopWindows.defaults(),
+                    widgets = emptyList(),
                     pileStyle = RecentPileStyles.FAN,
                     pileAnimation = true,
                     recentCount = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
@@ -1783,6 +1811,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
                 .remove(KEY_DESKTOP_WINDOWS)
+                .remove(KEY_DESKTOP_WIDGETS)
                 .remove(KEY_DESKTOP_FREEFORM)
                 .remove(KEY_DESKTOP_OVERLAY)
                 .remove(KEY_DESKTOP_USAGE)
@@ -2964,6 +2993,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
         const val KEY_DESKTOP_WINDOWS = "desktop_windows"
+        const val KEY_DESKTOP_WIDGETS = "desktop_widgets"
         const val KEY_DESKTOP_FREEFORM = "desktop_freeform_bounds"
         const val KEY_DESKTOP_OVERLAY = "desktop_overlay_dock"
         const val KEY_DESKTOP_USAGE = "desktop_usage_recents"

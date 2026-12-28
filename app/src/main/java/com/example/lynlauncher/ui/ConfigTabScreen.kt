@@ -116,6 +116,7 @@ import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
+import com.example.lynlauncher.plugin.DesktopWidgets
 import com.example.lynlauncher.plugin.RecentPileStyles
 import com.example.lynlauncher.plugin.DockPin
 import com.example.lynlauncher.plugin.DockSettings
@@ -410,7 +411,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE WINDOWS ITEM IN THE MENU SHOWS EVERY OPEN AND MINIMIZED WINDOW AS A CARD TO FOCUS, RESTORE OR CLOSE. THE APPS AND FINDER ITEMS SHOW THEIR CTRL KEYS. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
+                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE WINDOWS ITEM IN THE MENU SHOWS EVERY OPEN AND MINIMIZED WINDOW AS A CARD TO FOCUS, RESTORE OR CLOSE. THE APPS AND FINDER ITEMS SHOW THEIR CTRL KEYS. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE ADD WIDGET ITEM IN THE MENU PLACES A LYN WIDGET ON THE DESKTOP; TAP AND HOLD OR RIGHT-CLICK IT FOR LOOK, STYLE, NOTE, TILES, MOVE & RESIZE AND REMOVE, AND USE EDIT WIDGETS TO DRAG AND RESIZE THEM. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -538,6 +539,32 @@ fun ConfigTabScreen(
                         bg = palette.accentAmber.copy(alpha = 0.22f),
                         fg = palette.accentAmber,
                     ) { shortcutCapture = "panel" }
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
+                    FieldLabel("DESKTOP WIDGETS")
+                    Text(
+                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL and MUSIC. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. Up to 8 widgets; places, looks and notes are saved. App, folder and hero widgets stay on HOME.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "WIDGETS ON DESKTOP: ${state.desktop.widgets.size} OF ${DesktopWidgets.MAX_WIDGETS}",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "REMOVE ALL DESKTOP WIDGETS",
+                        bg = palette.accentCoral.copy(alpha = 0.22f),
+                        fg = palette.accentCoral,
+                        enabled = state.desktop.widgets.isNotEmpty(),
+                    ) { viewModel.clearDesktopWidgets() }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
@@ -4548,7 +4575,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",
     "glass_layout" to "ICON SHAPE & GLASS tablet dock rail split card radius grid gap blur strength tint opacity main card background card hide show wallpaper window border width shadow depth style neo skeuomorphism flat outline",
     "home_pages" to "HOME PAGES scroll direction horizontal vertical swipe page bar",

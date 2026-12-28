@@ -101,8 +101,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lynlauncher.data.AppEntry
 import com.example.lynlauncher.feedback.LocalLynFeedback
+import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopItem
+import com.example.lynlauncher.plugin.DesktopWidget
+import com.example.lynlauncher.plugin.DesktopWidgets
 import com.example.lynlauncher.plugin.DockFolder
 import com.example.lynlauncher.plugin.DesktopPanels
 import com.example.lynlauncher.plugin.DesktopSearch
@@ -201,6 +204,13 @@ internal fun DesktopScreen(
     var gridMenuOpen by remember { mutableStateOf(false) }
     var gridMenuNote by remember { mutableStateOf<String?>(null) }
     var folderAddAnchor by remember { mutableStateOf<String?>(null) }
+    var widgetEdit by remember { mutableStateOf(false) }
+    var widgetAddOpen by remember { mutableStateOf(false) }
+    var widgetOptions by remember { mutableStateOf<String?>(null) }
+    var widgetLook by remember { mutableStateOf<String?>(null) }
+    var widgetStyle by remember { mutableStateOf<String?>(null) }
+    var widgetNote by remember { mutableStateOf<String?>(null) }
+    var widgetControls by remember { mutableStateOf<String?>(null) }
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -395,6 +405,9 @@ internal fun DesktopScreen(
     LaunchedEffect(openFolderId, folders) {
         if (openFolderId != null && folders.none { it.id == openFolderId }) openFolderId = null
     }
+    LaunchedEffect(desktop.widgets.isEmpty()) {
+        if (desktop.widgets.isEmpty() && widgetEdit) widgetEdit = false
+    }
     LaunchedEffect(openDockFolder, dockFolderApps, pinnedKeys) {
         val anchor = openDockFolder
         if (anchor != null && (anchor !in pinnedKeys || anchor !in dockFolderApps)) openDockFolder = null
@@ -500,6 +513,11 @@ internal fun DesktopScreen(
         bridge.desktopSearchKeys = searchOpen
         bridge.setDesktopBack(bridgeOwner) {
             when {
+                widgetEdit -> {
+                    widgetEdit = false
+                    refocusDesktop()
+                    true
+                }
                 pileOpen -> {
                     closePile()
                     refocusDesktop()
@@ -831,6 +849,31 @@ internal fun DesktopScreen(
         gridMenuNote = null
         gridMenuOpen = false
     }
+    // Desktop widgets: add at a free spot, then move, resize, restyle or remove each one.
+    val addWidget: (String) -> Boolean = addW@{ type ->
+        val next = DesktopWidgets.added(desktop.widgets, type) ?: return@addW false
+        launcherViewModel.saveDesktopWidgets(next)
+        feedback?.dockTap()
+        true
+    }
+    val moveWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nx, ny ->
+        launcherViewModel.saveDesktopWidgets(
+            desktop.widgets.map { if (it.id == widget.id) it.copy(x = nx, y = ny) else it },
+        )
+        feedback?.dockTap()
+    }
+    val resizeWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nw, nh ->
+        launcherViewModel.saveDesktopWidgets(
+            desktop.widgets.map { if (it.id == widget.id) it.copy(w = nw, h = nh) else it },
+        )
+        feedback?.dockTap()
+    }
+    val changeWidget: (String, (DesktopWidget) -> DesktopWidget) -> Unit = { id, change ->
+        launcherViewModel.saveDesktopWidgets(
+            desktop.widgets.map { if (it.id == id) change(it) else it },
+        )
+        feedback?.dockTap()
+    }
     val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
 
     Box(
@@ -841,6 +884,11 @@ internal fun DesktopScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             // No top bar: the LYN button in the dock opens the panel instead.
             Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
             DesktopGrid(
                 items = liveItems,
                 appByKey = appByKey,
@@ -883,10 +931,59 @@ internal fun DesktopScreen(
                     null
                 },
                 onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxSize(),
             )
+            // Desktop widgets float over the icon grid and under the windows, dock and overlays.
+            if (desktop.widgets.isNotEmpty()) {
+                DesktopWidgetLayer(
+                    widgets = desktop.widgets,
+                    editMode = widgetEdit,
+                    musicState = musicState,
+                    onMove = moveWidget,
+                    onResize = resizeWidget,
+                    onOptions = { widget ->
+                        feedback?.dockTap()
+                        widgetOptions = widget.id
+                    },
+                    onNote = { widget ->
+                        feedback?.dockTap()
+                        widgetNote = widget.id
+                    },
+                    onPrev = onPrev,
+                    onTogglePlay = onTogglePlay,
+                    onNext = onNext,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            if (widgetEdit) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false)
+                        .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "WIDGETS: DRAG TO MOVE · CORNER TO RESIZE",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                    DesktopTextChip(
+                        label = "DONE",
+                        enabled = true,
+                        onClick = {
+                            widgetEdit = false
+                            refocusDesktop()
+                        },
+                    )
+                }
+            }
+            }
             Spacer(Modifier.height(8.dp))
             if (minimizedWindows.isNotEmpty()) {
                 DesktopMinimizedTray(
@@ -1031,6 +1128,17 @@ internal fun DesktopScreen(
                     closePile()
                     windowOverviewOpen = true
                 },
+                onOpenAddWidget = {
+                    menuOpen = false
+                    widgetAddOpen = true
+                },
+                onToggleWidgetEdit = {
+                    menuOpen = false
+                    widgetEdit = !widgetEdit
+                    if (!widgetEdit) refocusDesktop()
+                },
+                widgetEdit = widgetEdit,
+                hasWidgets = desktop.widgets.isNotEmpty(),
                 onOpenPanel = { panel ->
                     menuOpen = false
                     openPanel(panel)
@@ -1478,15 +1586,132 @@ internal fun DesktopScreen(
             title = "DESKTOP GRID",
             subtitle = gridMenuNote
                 ?: "AUTO ARRANGE SORTS FOLDERS THEN APPS. CLEAR EMPTY CELLS KEEPS THE ORDER.",
-            actions = listOf(
-                "AUTO ARRANGE" to { arrangeGrid(true) },
-                "CLEAR EMPTY CELLS" to { arrangeGrid(false) },
-            ),
+            actions = buildList {
+                add("AUTO ARRANGE" to { arrangeGrid(true) })
+                add("CLEAR EMPTY CELLS" to { arrangeGrid(false) })
+                add(
+                    "ADD WIDGET" to {
+                        gridMenuOpen = false
+                        gridMenuNote = null
+                        widgetAddOpen = true
+                    },
+                )
+                if (desktop.widgets.isNotEmpty()) {
+                    add(
+                        (if (widgetEdit) "DONE WIDGET EDIT" else "MOVE & RESIZE WIDGETS") to {
+                            gridMenuOpen = false
+                            gridMenuNote = null
+                            widgetEdit = !widgetEdit
+                        },
+                    )
+                }
+            },
             onDismiss = {
                 gridMenuOpen = false
                 gridMenuNote = null
             },
         )
+    }
+
+    if (widgetAddOpen) {
+        DesktopWidgetAddDialog(
+            onAdd = addWidget,
+            onDismiss = { widgetAddOpen = false },
+        )
+    }
+
+    widgetOptions?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { widgetOptions = null }
+        } else {
+            DesktopWidgetOptionsDialog(
+                widget = widget,
+                onDismiss = { widgetOptions = null },
+                onLook = { widgetLook = id },
+                onStyle = if (BentoCardTypes.hasVariants(widget.type)) {
+                    { widgetStyle = id }
+                } else {
+                    null
+                },
+                onNote = if (widget.type == BentoCardTypes.NOTES) {
+                    { widgetNote = id }
+                } else {
+                    null
+                },
+                onControls = if (widget.type == BentoCardTypes.CONTROL_PANEL) {
+                    { widgetControls = id }
+                } else {
+                    null
+                },
+                onMoveResize = {
+                    widgetEdit = true
+                    refocusDesktop()
+                },
+                onRemove = {
+                    launcherViewModel.saveDesktopWidgets(desktop.widgets.filterNot { it.id == id })
+                    feedback?.toggle()
+                },
+            )
+        }
+    }
+
+    widgetLook?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            WidgetLookDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { widgetLook = null },
+                onSave = { borderOn, opacity, radius ->
+                    changeWidget(id) {
+                        it.copy(borderEnabled = borderOn, borderOpacity = opacity, cornerRadiusDp = radius)
+                    }
+                    widgetLook = null
+                },
+            )
+        }
+    }
+
+    widgetStyle?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            StyleDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { widgetStyle = null },
+                onPick = { chosen ->
+                    changeWidget(id) { it.copy(variant = chosen) }
+                    widgetStyle = null
+                },
+            )
+        }
+    }
+
+    widgetNote?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            NoteEditorDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { widgetNote = null },
+                onSave = { doc ->
+                    changeWidget(id) { widgetWithNote(it, doc) }
+                    widgetNote = null
+                },
+            )
+        }
+    }
+
+    widgetControls?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            ControlTilesDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { widgetControls = null },
+                onSave = { tiles ->
+                    changeWidget(id) { widgetWithControls(it, tiles) }
+                    widgetControls = null
+                },
+            )
+        }
     }
 
     dockPicker?.let { picker ->
@@ -1708,12 +1933,16 @@ private fun DesktopDockPanel(
     finder: Boolean,
     finderShortcut: String,
     appsShortcut: String,
+    widgetEdit: Boolean,
+    hasWidgets: Boolean,
     onOpenTab: (LynTab?) -> Unit,
     onOpenApps: () -> Unit,
     onOpenFinder: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenControls: () -> Unit,
     onOpenWindows: () -> Unit,
+    onOpenAddWidget: () -> Unit,
+    onToggleWidgetEdit: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1862,6 +2091,16 @@ private fun DesktopDockPanel(
             onDismiss()
             onOpenWindows()
         }
+        DesktopMenuRow(label = "ADD WIDGET", accent = palette.accentAmber) {
+            onDismiss()
+            onOpenAddWidget()
+        }
+        if (hasWidgets) {
+            DesktopMenuRow(label = if (widgetEdit) "DONE WIDGET EDIT" else "EDIT WIDGETS") {
+                onDismiss()
+                onToggleWidgetEdit()
+            }
+        }
         DesktopMenuDivider()
         // LYN panels open as desktop windows.
         DesktopPanels.ALL.forEach { panel ->
@@ -1962,7 +2201,7 @@ private fun DesktopMenuRow(
 
 /** Runs [onClick] on a mouse secondary (right) button press. Consumed presses are skipped. */
 @Composable
-private fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val current by rememberUpdatedState(onClick)
     return this.pointerInput(enabled) {
         if (!enabled) return@pointerInput
@@ -4578,7 +4817,7 @@ private fun DesktopAppGrid(
 }
 
 @Composable
-private fun DesktopTextChip(
+internal fun DesktopTextChip(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,

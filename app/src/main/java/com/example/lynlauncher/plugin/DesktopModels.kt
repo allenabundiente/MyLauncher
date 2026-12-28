@@ -199,6 +199,243 @@ object DesktopWindows {
 }
 
 /**
+ * One LYN widget placed on the desktop (Dex) surface. Position and size are fractions of the
+ * desktop area, so a layout stays inside the screen after a rotation or a size change.
+ * [variant] is a style for MUSIC or CLOCK; [text], [note] and [controls] hold the widget data.
+ */
+data class DesktopWidget(
+    val id: String,
+    val type: String,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val h: Float,
+    val variant: String? = null,
+    val text: String? = null,
+    val note: String? = null,
+    val controls: String? = null,
+    val borderEnabled: Boolean = true,
+    val borderOpacity: Float = 1f,
+    val cornerRadiusDp: Float? = null,
+)
+
+/**
+ * Rules and JSON codec for desktop widgets. A desktop widget is one of LYN's own HOME widget
+ * types that needs no app, folder or image pick. Bad ids, unknown types and out-of-range bounds
+ * are dropped or clamped, so damaged saved data falls back to safe values and never crashes.
+ */
+object DesktopWidgets {
+    const val MAX_WIDGETS = 8
+    const val MIN_W = 0.16f
+    const val MIN_H = 0.14f
+    private const val MAX_ID = 40
+
+    /** Types a desktop widget can use. APP, FOLDER and HERO cards need HOME data and stay there. */
+    val TYPES: List<String> = listOf(
+        BentoCardTypes.CLOCK,
+        BentoCardTypes.BATTERY,
+        BentoCardTypes.STORAGE,
+        BentoCardTypes.MEMORY,
+        BentoCardTypes.UPTIME,
+        BentoCardTypes.CALENDAR,
+        BentoCardTypes.NOTES,
+        BentoCardTypes.CONTROL_PANEL,
+        BentoCardTypes.MUSIC,
+    )
+
+    fun cleanType(raw: String?): String? =
+        raw?.trim()?.lowercase()?.takeIf { it in TYPES }
+
+    /** Default size in desktop fractions for a new widget of [type]. */
+    fun defaultSize(type: String): Pair<Float, Float> = when (cleanType(type)) {
+        BentoCardTypes.MUSIC -> 0.32f to 0.34f
+        BentoCardTypes.CALENDAR -> 0.30f to 0.42f
+        BentoCardTypes.NOTES -> 0.28f to 0.28f
+        BentoCardTypes.CONTROL_PANEL -> 0.34f to 0.32f
+        BentoCardTypes.STORAGE -> 0.30f to 0.20f
+        BentoCardTypes.CLOCK -> 0.26f to 0.24f
+        else -> 0.24f to 0.18f
+    }
+
+    private fun cleanId(raw: String?): String? {
+        val id = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_ID } ?: return null
+        if (!id.all { it.isLetterOrDigit() || it == '_' || it == '-' }) return null
+        return id
+    }
+
+    /** Desktop widgets with unique ids, known types and clamped bounds. Extras are dropped. */
+    fun clean(raw: List<DesktopWidget>): List<DesktopWidget> {
+        val out = ArrayList<DesktopWidget>()
+        val seen = HashSet<String>()
+        raw.take(MAX_WIDGETS * 2).forEach { item ->
+            if (out.size >= MAX_WIDGETS) return@forEach
+            val type = cleanType(item.type) ?: return@forEach
+            var id = cleanId(item.id)
+            if (id == null || id in seen) {
+                var n = 1
+                while (true) {
+                    val candidate = "${type}_$n"
+                    if (candidate !in seen) {
+                        id = candidate
+                        break
+                    }
+                    n += 1
+                }
+            }
+            seen.add(id)
+            val size = defaultSize(type)
+            val w = item.w.takeIf { it.isFinite() }?.coerceIn(MIN_W, 0.9f) ?: size.first
+            val h = item.h.takeIf { it.isFinite() }?.coerceIn(MIN_H, 0.9f) ?: size.second
+            val maxX = (1f - w).coerceAtLeast(0f)
+            val maxY = (1f - h).coerceAtLeast(0f)
+            val x = item.x.takeIf { it.isFinite() }?.coerceIn(0f, maxX) ?: 0.03f.coerceAtMost(maxX)
+            val y = item.y.takeIf { it.isFinite() }?.coerceIn(0f, maxY) ?: 0.03f.coerceAtMost(maxY)
+            val variant = BentoCardTypes.cleanVariant(type, item.variant)
+                .takeIf { it != BentoCardTypes.DEFAULT_VARIANT }
+            out.add(
+                DesktopWidget(
+                    id = id,
+                    type = type,
+                    x = x,
+                    y = y,
+                    w = w,
+                    h = h,
+                    variant = variant,
+                    text = BentoLayouts.cleanNote(item.text),
+                    note = BentoLayouts.cleanNoteJson(item.note),
+                    controls = if (type == BentoCardTypes.CONTROL_PANEL) {
+                        ControlTiles.encodeList(ControlTiles.decodeList(item.controls)).ifEmpty { null }
+                    } else {
+                        null
+                    },
+                    borderEnabled = item.borderEnabled,
+                    borderOpacity = item.borderOpacity.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
+                    cornerRadiusDp = item.cornerRadiusDp?.takeIf { it.isFinite() }?.coerceIn(0f, 40f),
+                ),
+            )
+        }
+        return out
+    }
+
+    /** The same widget as a HOME bento card, so the HOME card views and dialogs can draw it. */
+    fun toCard(widget: DesktopWidget): BentoCard = BentoCard(
+        id = widget.id,
+        type = widget.type,
+        col = 0,
+        row = 0,
+        colSpan = 1,
+        rowSpan = 1,
+        variant = widget.variant,
+        text = widget.text,
+        borderEnabled = widget.borderEnabled,
+        borderOpacity = widget.borderOpacity,
+        cornerRadiusDp = widget.cornerRadiusDp,
+        controls = widget.controls,
+        note = widget.note,
+    )
+
+    /**
+     * Adds one widget of [type] at the first free spot on a coarse step grid. Returns null when
+     * the list is full, the type is unknown or no free spot is left.
+     */
+    fun added(current: List<DesktopWidget>, type: String): List<DesktopWidget>? {
+        val cleanType = cleanType(type) ?: return null
+        val base = clean(current)
+        if (base.size >= MAX_WIDGETS) return null
+        val (w, h) = defaultSize(cleanType)
+        val spot = findSpot(base, w, h) ?: return null
+        val used = base.map { it.id }.toHashSet()
+        var n = 1
+        var id = "${cleanType}_$n"
+        while (id in used) {
+            n += 1
+            id = "${cleanType}_$n"
+        }
+        val widget = DesktopWidget(
+            id = id,
+            type = cleanType,
+            x = spot.first,
+            y = spot.second,
+            w = w,
+            h = h,
+            text = if (cleanType == BentoCardTypes.NOTES) "NEW NOTE" else null,
+            controls = if (cleanType == BentoCardTypes.CONTROL_PANEL) {
+                ControlTiles.encodeList(ControlTiles.DEFAULT)
+            } else {
+                null
+            },
+        )
+        return base + widget
+    }
+
+    private fun findSpot(widgets: List<DesktopWidget>, w: Float, h: Float): Pair<Float, Float>? {
+        for (row in 0..20) {
+            for (col in 0..24) {
+                val x = (0.03f + col * 0.04f).coerceAtMost(1f - w)
+                val y = (0.03f + row * 0.04f).coerceAtMost(1f - h)
+                val free = widgets.none { o ->
+                    !(x + w <= o.x + 0.01f || o.x + o.w + 0.01f <= x ||
+                        y + h <= o.y + 0.01f || o.y + o.h + 0.01f <= y)
+                }
+                if (free) return x to y
+            }
+        }
+        return null
+    }
+
+    fun encode(widgets: List<DesktopWidget>): String {
+        val arr = JSONArray()
+        clean(widgets).forEach { win ->
+            val obj = JSONObject()
+            obj.put("id", win.id)
+            obj.put("type", win.type)
+            obj.put("x", win.x.toDouble())
+            obj.put("y", win.y.toDouble())
+            obj.put("w", win.w.toDouble())
+            obj.put("h", win.h.toDouble())
+            if (win.variant != null) obj.put("variant", win.variant)
+            if (win.text != null) obj.put("text", win.text)
+            if (win.note != null) obj.put("note", win.note)
+            if (win.controls != null) obj.put("controls", win.controls)
+            obj.put("borderEnabled", win.borderEnabled)
+            obj.put("borderOpacity", win.borderOpacity.toDouble())
+            if (win.cornerRadiusDp != null) obj.put("cornerRadiusDp", win.cornerRadiusDp.toDouble())
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    /** Decodes saved desktop widgets. Missing or broken data falls back to no widgets. */
+    fun decode(raw: String?): List<DesktopWidget> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val items = ArrayList<DesktopWidget>()
+        for (i in 0 until minOf(arr.length(), MAX_WIDGETS * 2)) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val radius = obj.optDouble("cornerRadiusDp", Double.NaN).toFloat()
+            items.add(
+                DesktopWidget(
+                    id = obj.optString("id", ""),
+                    type = obj.optString("type", ""),
+                    x = obj.optDouble("x", Double.NaN).toFloat(),
+                    y = obj.optDouble("y", Double.NaN).toFloat(),
+                    w = obj.optDouble("w", Double.NaN).toFloat(),
+                    h = obj.optDouble("h", Double.NaN).toFloat(),
+                    variant = obj.optString("variant", "").ifBlank { null },
+                    text = obj.optString("text", "").ifBlank { null },
+                    note = obj.optString("note", "").ifBlank { null },
+                    controls = obj.optString("controls", "").ifBlank { null },
+                    borderEnabled = obj.optBoolean("borderEnabled", true),
+                    borderOpacity = obj.optDouble("borderOpacity", 1.0).toFloat(),
+                    cornerRadiusDp = radius.takeIf { it.isFinite() },
+                ),
+            )
+        }
+        return clean(items)
+    }
+}
+
+/**
  * Rules and JSON codec for Desktop Mode layout data.
  * Desktop data is user layout only. Bad keys, unknown kinds, duplicate refs and out-of-range
  * cells are dropped, so a damaged saved layout falls back to safe values and never crashes.

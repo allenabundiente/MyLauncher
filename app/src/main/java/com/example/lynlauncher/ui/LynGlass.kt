@@ -50,8 +50,8 @@ import com.example.lynlauncher.theme.LocalLynThemeStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberGlassActive
 import com.example.lynlauncher.cyberglass.cyberOverlay
 import dev.chrisbanes.haze.hazeChild
 import kotlin.math.roundToInt
@@ -181,8 +181,7 @@ fun Modifier.glass(
     // Cyber Glass add-on: off by default. The theme add-on styles the whole launcher; the
     // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
     val cyber = LocalCyberGlass.current
-    val cyberDesktop = LocalCyberDesktopScope.current
-    val cyberOn = cyber.themeOn || (cyberDesktop && cyber.desktopOn)
+    val cyberOn = cyberGlassActive(cyber)
     val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey) else null
     val perf = effects.performance || cyberStyle?.performance == true
     val cyberBlur = cyberStyle?.blur ?: 1f
@@ -218,7 +217,7 @@ fun Modifier.glass(
                     rootWidth = rootWidth,
                     rootHeight = rootHeight,
                 )
-            } else if (effects.liveBlur && blur && effBlur > 0.001f && hazeState != null && depth == 0) {
+            } else if (!perf && effects.liveBlur && blur && effBlur > 0.001f && hazeState != null && depth == 0) {
                 result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, scale, effBlur))
             } else {
                 val body = if (perf) {

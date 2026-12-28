@@ -1569,8 +1569,13 @@ internal fun DesktopScreen(
                     onSelect = {
                         radialOpen = false
                         menuOpen = false
+                        quickOpen = false
                         finderOpen = false
+                        widgetAddOpen = false
                         windowOverviewOpen = false
+                        openFolderId = null
+                        openDockFolder = null
+                        closePile()
                         appGridOpen = true
                     },
                 ),
@@ -1582,6 +1587,10 @@ internal fun DesktopScreen(
                     onSelect = {
                         radialOpen = false
                         menuOpen = false
+                        finderOpen = false
+                        appGridOpen = false
+                        windowOverviewOpen = false
+                        widgetAddOpen = false
                         searchOpen = true
                     },
                 ),
@@ -1610,6 +1619,10 @@ internal fun DesktopScreen(
                     onSelect = {
                         radialOpen = false
                         menuOpen = false
+                        finderOpen = false
+                        searchOpen = false
+                        appGridOpen = false
+                        windowOverviewOpen = false
                         widgetAddOpen = true
                     },
                 ),

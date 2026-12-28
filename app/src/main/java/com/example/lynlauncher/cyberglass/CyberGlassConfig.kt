@@ -195,6 +195,9 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
     val style = settings.surfaceFor()
+    // When the add-on already applies here, the glass hook draws the frame and applies the blur
+    // and opacity. Draw the sample frame here only when the hook is off, so one frame shows.
+    val hooked = cyberGlassActive(settings)
     val shape = RoundedCornerShape(geometry.cardRadiusDp.dp)
     Box(
         modifier = modifier
@@ -205,10 +208,20 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
                 fill = palette.surfaceContrast,
                 shape = shape,
                 elevation = 6.dp,
-                opacityScale = style.opacity,
-                blurScale = style.blur,
+                opacityScale = if (hooked) 1f else style.opacity,
+                blurScale = if (hooked) 1f else style.blur,
             )
-            .cyberOverlay(style = style, softGlow = !style.performance, radiusDp = geometry.cardRadiusDp)
+            .then(
+                if (hooked) {
+                    Modifier
+                } else {
+                    Modifier.cyberOverlay(
+                        style = style,
+                        softGlow = !style.performance,
+                        radiusDp = geometry.cardRadiusDp,
+                    )
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

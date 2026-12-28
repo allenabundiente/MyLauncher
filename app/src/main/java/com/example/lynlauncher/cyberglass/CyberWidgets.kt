@@ -84,7 +84,6 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -202,7 +201,7 @@ object CyberWidgets {
         val hour = clean.substring(0, 2).toIntOrNull() ?: 7
         val minute = clean.substring(3, 5).toIntOrNull() ?: 0
         val total = ((hour * 60 + minute + minutes) % 1440 + 1440) % 1440
-        return "%02d:%02d".format(total / 60, total % 60)
+        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
 
     /** Title for a desktop widget, both classic and Cyber types. */
@@ -670,15 +669,16 @@ private fun CyberAlarmCard(
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
     val feedback = LocalLynFeedback.current
-    val effects = LocalLynEffects.current
     val time = CyberWidgets.cleanAlarm(widget.alarm)
-    val minuteKey = remember(now) { now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.getDefault())) }
-    val currentTime = remember(now) { now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())) }
+    // ASCII digits for the compare, so the alarm also fires in locales with other digit shapes.
+    val minuteKey = remember(now) { now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)) }
+    val currentTime = remember(now) { now.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US)) }
     val fires = widget.alarmOn && currentTime == time
     var silencedKey by remember(widget.id) { mutableStateOf("") }
     val ringing = fires && silencedKey != minuteKey
     LaunchedEffect(ringing) {
-        if (ringing && !(effects.reducedMotion || effects.performance)) feedback?.toggle()
+        // The alarm sound and haptic always fire. Performance mode only reduces motion.
+        if (ringing) feedback?.toggle()
     }
     Column(
         modifier = modifier

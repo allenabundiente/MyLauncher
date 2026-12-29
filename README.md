@@ -1,6 +1,17 @@
 # LYN Launcher
 My very own homescreen launcher
 
+## Pre-release check
+
+Run this before you ship a debug build on an Android emulator:
+
+```sh
+./gradlew assembleDebug
+scripts/check-desktop-launch.sh
+```
+
+The script installs `app/build/outputs/apk/debug/app-debug.apk`, turns desktop mode on, launches LYN and fails if the app crashes or does not stay open. This catches launch errors such as a VerifyError before release. The emulator must be running. The script uninstalls LYN from the emulator first, so each check starts with clean settings. Pass another APK path as the first argument, set `ANDROID_SERIAL` when more than one device is connected, and set `LYN_CHECK_WAIT` to change the wait in seconds (default 12).
+
 ## Device test checklist
 
 Install the debug APK, set it as the home app, and open the CONFIG tab.

@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.lynlauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.23.5"
+        versionCode = 45
+        versionName = "0.24.0"
     }
 
     buildTypes {
@@ -24,6 +24,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+        // Same shrinker as release, but debuggable and debug-signed so the release gate can
+        // install it, write test prefs and run the desktop checks on the shrunk code.
+        create("releaseCheck") {
+            initWith(getByName("release"))
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 

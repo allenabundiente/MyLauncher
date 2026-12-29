@@ -20,11 +20,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -32,6 +34,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberPalette
+import com.example.lynlauncher.data.CrashLog
+import com.example.lynlauncher.data.LaunchGuard
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.data.WebPinRequest
 import com.example.lynlauncher.feedback.LocalLynFeedback
@@ -39,6 +43,7 @@ import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.theme.LynTheme
 import com.example.lynlauncher.ui.AppListViewModel
 import com.example.lynlauncher.ui.LauncherViewModel
+import com.example.lynlauncher.ui.LaunchRecoveryDialog
 import com.example.lynlauncher.ui.LynCommand
 import com.example.lynlauncher.ui.LynCommands
 import com.example.lynlauncher.ui.MediaViewModel
@@ -69,9 +74,16 @@ class MainActivity : ComponentActivity() {
     private val desktopRadialShortcut = mutableIntStateOf(0)
     private val desktopClearRecentsShortcut = mutableIntStateOf(0)
     private val desktopClearOneRecentShortcut = mutableIntStateOf(0)
+    private var launchToken = 0L
+    private val showRecovery = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Save the last crash, guard this launch, and snapshot the profile before an update changes it.
+        CrashLog.install(applicationContext)
+        launchToken = LaunchGuard.begin(this)
+        showRecovery.value = LaunchGuard.pendingRecovery(this)
+        launcherViewModel.ensureUpdateSnapshot()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -98,6 +110,24 @@ class MainActivity : ComponentActivity() {
                 pinNote.value,
                 onPinDismiss = { dismissPin() },
                 onPinAccept = { acceptPin(it) },
+                launchToken = launchToken,
+                showRecovery = showRecovery.value,
+                onRecoveryDesktop = {
+                    LaunchGuard.consumeRecovery(this)
+                    showRecovery.value = false
+                    launcherViewModel.setDesktopEnabled(true)
+                },
+                onRecoveryConfig = {
+                    LaunchGuard.consumeRecovery(this)
+                    showRecovery.value = false
+                    command.value = LynCommand(tabId = "config")
+                    commandIds.intValue += 1
+                },
+                onRecoveryShare = { shareCrashLog() },
+                onRecoveryDismiss = {
+                    LaunchGuard.consumeRecovery(this)
+                    showRecovery.value = false
+                },
             )
         }
     }
@@ -193,6 +223,16 @@ class MainActivity : ComponentActivity() {
         pinRequest.value = null
         pinNote.value = null
     }
+
+    /** Sends the saved crash text to any app the user picks. */
+    private fun shareCrashLog() {
+        val log = CrashLog.read(this) ?: return
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "LYN crash log")
+            .putExtra(Intent.EXTRA_TEXT, log)
+        runCatching { startActivity(Intent.createChooser(send, "Share crash log")) }
+    }
 }
 
 @Composable
@@ -215,7 +255,19 @@ private fun LynTerminal(
     pinNote: String?,
     onPinDismiss: () -> Unit,
     onPinAccept: (WebPinRequest) -> Unit,
+    launchToken: Long,
+    showRecovery: Boolean,
+    onRecoveryDesktop: () -> Unit,
+    onRecoveryConfig: () -> Unit,
+    onRecoveryShare: () -> Unit,
+    onRecoveryDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    // The launch is safe once the first frame draws. Mark it before later work can fail.
+    LaunchedEffect(launchToken) {
+        withFrameNanos { }
+        LaunchGuard.markOpened(context, launchToken)
+    }
     val launcherState by launcherViewModel.uiState.collectAsStateWithLifecycle()
     val mediaState by mediaViewModel.uiState.collectAsStateWithLifecycle()
     val feedback = launcherViewModel.feedback
@@ -391,6 +443,15 @@ private fun LynTerminal(
                 clearRecentsShortcutTick = desktopClearRecentsShortcut,
                 clearOneRecentShortcutTick = desktopClearOneRecentShortcut,
             )
+            if (showRecovery) {
+                LaunchRecoveryDialog(
+                    crashLog = remember { CrashLog.read(context) },
+                    onEnableDesktop = onRecoveryDesktop,
+                    onOpenConfig = onRecoveryConfig,
+                    onShare = onRecoveryShare,
+                    onDismiss = onRecoveryDismiss,
+                )
+            }
             if (pinRequest != null) {
                 PinShortcutDialog(
                     request = pinRequest,

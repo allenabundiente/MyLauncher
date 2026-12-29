@@ -12,8 +12,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.pm.PackageInfoCompat
 import com.example.lynlauncher.data.ArtStorage
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.data.LaunchGuard
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
 import com.example.lynlauncher.cyberglass.CyberGlassSettings
 import com.example.lynlauncher.cyberglass.CyberWidgets
@@ -215,6 +217,9 @@ data class LauncherUiState(
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
     val message: String? = null,
+    /** Automatic profile snapshot saved before the first start of a new version. */
+    val snapshotSavedAt: Long = 0L,
+    val snapshotFromVersion: String = "",
 ) {
     // Flat views keep screen code short and stable while the state is stored by area.
     val palette: LynPalette get() = theme.palette
@@ -265,6 +270,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appContext = application.applicationContext
     private val prefs = appContext.getSharedPreferences("lyn_prefs", Context.MODE_PRIVATE)
     private val loader = LauncherPackLoader(appContext)
+    private val snapshotFile = File(appContext.filesDir, "profile_snapshot.json")
 
     val feedback = FeedbackEngine(appContext)
 
@@ -339,6 +345,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
+        val snapshotExists = snapshotFile.isFile && snapshotFile.length() > 0
         feedback.applySoundPack(SoundStyles.withProfiles(loaded.sound, soundStyle), haptics)
         feedback.setVolume(volume)
         _controls.value = LauncherControls(
@@ -384,6 +391,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             cyberGlass = cyberGlass,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
+            snapshotSavedAt = if (snapshotExists) LaunchGuard.snapshotSavedAt(appContext) else 0L,
+            snapshotFromVersion = if (snapshotExists) LaunchGuard.snapshotFromVersion(appContext) else "",
         )
     }
 
@@ -2719,10 +2728,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
-            val state = _uiState.value
-            val controls = _controls.value
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
+                    val text = buildProfileText()
+                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+            }
+            _uiState.update { it.copy(message = if (ok) "PROFILE SAVED" else "PROFILE NOT SAVED") }
+        }
+    }
+
+    /** Builds the full profile JSON text for export and the automatic update snapshot. */
+    private fun buildProfileText(): String {
+                    val state = _uiState.value
+                    val controls = _controls.value
                     val root = JSONObject()
                     root.put("volume", controls.soundVolume.toDouble())
                     root.put("haptics", controls.hapticsEnabled)
@@ -2868,14 +2889,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("speed", intro.speed.toDouble())
                             .put("angleDeg", intro.angleDeg.toDouble()),
                     )
-                    val text = loader.exportBackup(root)
-                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
-                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                    true
-                }.getOrDefault(false)
-            }
-            _uiState.update { it.copy(message = if (ok) "PROFILE SAVED" else "PROFILE NOT SAVED") }
-        }
+                    return loader.exportBackup(root)
     }
 
     fun importBackup(uri: Uri) {
@@ -2902,10 +2916,80 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(message = "PROFILE NOT READ: FILE CANNOT BE OPENED OR IS OVER 24 MB") }
                 return@launch
             }
+            restoreBackupBytes(bytes)
+        }
+    }
+
+    /** Restores the automatic snapshot saved before the first start of this version. */
+    fun restoreLastSnapshot() {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { snapshotFile.takeIf { it.isFile && it.length() > 0 }?.readBytes() }.getOrNull()
+            }
+            if (bytes == null) {
+                _uiState.update { it.copy(message = "NO SNAPSHOT SAVED") }
+                return@launch
+            }
+            restoreBackupBytes(bytes, successMessage = "SNAPSHOT RESTORED")
+        }
+    }
+
+    /**
+     * Saves the full profile before the first start of a new version. Runs once per update,
+     * before the user changes anything. The first install records the version without a snapshot.
+     */
+    fun ensureUpdateSnapshot() {
+        val info = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        }.getOrNull() ?: return
+        val code = PackageInfoCompat.getLongVersionCode(info)
+        val name = info.versionName ?: ""
+        val lastCode = LaunchGuard.lastVersionCode(appContext)
+        val lastName = LaunchGuard.lastVersionName(appContext)
+        if (lastCode == 0L) {
+            LaunchGuard.recordVersion(appContext, code, name)
+            updateSnapshotState()
+            return
+        }
+        if (lastCode == code) {
+            updateSnapshotState()
+            return
+        }
+        val saved = runCatching {
+            val bytes = buildProfileText().toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_BACKUP_INPUT_BYTES) return@runCatching false
+            val tmp = File(appContext.filesDir, snapshotFile.name + ".tmp")
+            tmp.writeBytes(bytes)
+            if (snapshotFile.exists()) snapshotFile.delete()
+            tmp.renameTo(snapshotFile) && snapshotFile.isFile
+        }.getOrDefault(false)
+        if (saved) {
+            LaunchGuard.recordSnapshot(
+                appContext,
+                System.currentTimeMillis(),
+                lastName.ifBlank { "previous version" },
+            )
+        }
+        LaunchGuard.recordVersion(appContext, code, name)
+        updateSnapshotState()
+        if (saved) _uiState.update { it.copy(message = "PROFILE SNAPSHOT SAVED BEFORE UPDATE") }
+    }
+
+    private fun updateSnapshotState() {
+        val exists = snapshotFile.isFile && snapshotFile.length() > 0
+        _uiState.update {
+            it.copy(
+                snapshotSavedAt = if (exists) LaunchGuard.snapshotSavedAt(appContext) else 0L,
+                snapshotFromVersion = if (exists) LaunchGuard.snapshotFromVersion(appContext) else "",
+            )
+        }
+    }
+
+    private suspend fun restoreBackupBytes(bytes: ByteArray, successMessage: String? = null) {
             val result = withContext(Dispatchers.IO) { loader.importBackup(bytes) }
             if (!result.ok) {
                 _uiState.update { it.copy(message = result.message) }
-                return@launch
+                return
             }
             val settings = result.settings ?: JSONObject()
             applyBackupSettings(settings)
@@ -2935,8 +3019,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 loaded.webApps?.let { webApps -> WebApps.replace(appContext, webApps) }
             }
             applySound(loaded)
-            publish(loaded, readDesign(loaded), message = message, status = status)
-        }
+            publish(loaded, readDesign(loaded), message = successMessage ?: message, status = status)
     }
 
     // ---- internals ----

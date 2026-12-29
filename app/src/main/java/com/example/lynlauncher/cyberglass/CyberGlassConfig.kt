@@ -343,11 +343,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("CYBER GLASS ADD-ON")
             CyberNote(
-                "An optional add-on for the launcher and its Dex desktop mode. Both toggles are off " +
-                    "by default, so everything looks and works as before. Glass stays the base: " +
-                    "blur, translucency, a thin light edge and soft depth. The accent adds notched " +
-                    "or angled frames, corner brackets and hazard stripes drawn with Canvas. One " +
-                    "accent color per theme; the default is lime. Text stays readable on any wallpaper.",
+                "Optional accents for the launcher and desktop mode. Both toggles are off by default.",
             )
             Spacer(Modifier.height(10.dp))
             CyberToggleRow(label = "THEME ADD-ON", value = settings.themeOn) { on ->
@@ -368,8 +364,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("WALLPAPER BLUR")
             CyberNote(
-                "Separate from panel glass blur. Turn it off to keep the wallpaper crisp and sharp " +
-                    "under the panels and icons. Panel glass blur and effect presets still work as before.",
+                "Separate from panel blur. OFF keeps wallpaper crisp.",
             )
             Spacer(Modifier.height(10.dp))
             CyberToggleRow(label = "BLUR WALLPAPER", value = wallpaperBlur) { on ->
@@ -387,22 +382,13 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("PNG DECORATIONS & FREE TEXT")
             CyberNote(
-                "Borderless PNGs and free text live on a shared layer list between widgets and apps. " +
-                    "On HOME tap the DECOR chip in the page bar. In desktop mode open the dock panel and tap " +
-                    "EDIT DECORATIONS. Add PNG or TEXT, drag freely, pinch to resize, twist to rotate, then DONE " +
-                    "to lock the layout. Text supports bundled open-license fonts, palette or custom color, " +
-                    "outline, glow and vertical mode. Shared layers are saved per HOME page and orientation " +
-                    "and separately for desktop mode.",
+                "Tap DECOR on HOME, or EDIT DECORATIONS in the desktop LYN menu. Add PNG or TEXT, then DONE to lock.",
             )
         }
         CyberCard {
             CyberLabel("ACCENT & GLASS")
             CyberNote(
-                "Controls for the add-on. They apply when a toggle above is on. AUTO takes one accent " +
-                    "color from the wallpaper and keeps it readable with a contrast check, like the " +
-                    "light text. Corner style and border decoration are drawn around every glass panel. " +
-                    "Performance mode turns off live blur and uses solid translucent fills; AUTO " +
-                    "PERFORMANCE also turns it on while the battery is low and not charging.",
+                "Accent, glass, corner and border for the add-on.",
             )
             Spacer(Modifier.height(10.dp))
             CyberLabel("ACCENT")
@@ -445,11 +431,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("SYSTEM ALARM")
             CyberNote(
-                "Cyber alarm widgets also ring with an Android notification when LYN is in the background or " +
-                    "the screen is off, with STOP and SNOOZE 5 MIN actions. Android 13 and newer need notification " +
-                    "permission; Android 12 and newer need alarm access for exact timing. Without alarm access the " +
-                    "ring can be a few minutes late. LYN does not show a full-screen alarm over the lock screen. " +
-                    "The in-app ring stays as a fallback when notifications are blocked.",
+                "Alarms ring with a notification in the background. Android 13+ needs notification permission.",
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -482,12 +464,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("RADIAL MENU SLOTS")
             CyberNote(
-                "Choose the actions that sit on the radial SHORTCUTS ring. Pinned dock apps come " +
-                    "first, then these slots in order. Wi-Fi and Bluetooth open the Android panels, " +
-                    "because a normal app cannot toggle them. Torch toggles the flashlight and stays " +
-                    "on the ring. Volume raises media volume one step and wraps to zero at max. " +
-                    "Brightness raises screen brightness one step when LYN has write access, else it " +
-                    "opens display settings. Each new selection on the ring gives a light haptic tick.",
+                "Actions on the radial ring, after pinned dock apps.",
             )
             Spacer(Modifier.height(10.dp))
             val palette = LocalLynPalette.current
@@ -585,11 +562,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("RADIAL MENU LOOK")
             CyberNote(
-                "Choose the ring shape, opacity and size of the Cyber Glass radial menu. CIRCLE " +
-                    "is the classic ring. HEXAGON and OCTAGON draw the ring, the guide lines and the " +
-                    "center as a polygon. OPACITY fades the menu and its backdrop. SIZE scales the " +
-                    "ring, its nodes and labels. Each new selection gives a light haptic tick and a " +
-                    "short tech beep that follows the active SOUND STYLE.",
+                "Shape, opacity and size of the radial menu.",
             )
             Spacer(Modifier.height(10.dp))
             CyberLabel("SHAPE")
@@ -614,9 +587,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("ADD-ON PROFILE")
             CyberNote(
-                "Export or import the add-on settings, per-widget styles and desktop widget layout in one JSON " +
-                    "file. Import replaces the add-on settings and the desktop widgets. A file that is not a " +
-                    "Cyber Glass profile is refused.",
+                "Export or import add-on settings and desktop widgets.",
             )
             Spacer(Modifier.height(8.dp))
             CyberChips(listOf("EXPORT PROFILE" to false, "IMPORT PROFILE" to false)) { index ->
@@ -641,9 +612,7 @@ fun CyberGlassConfigSection(
         CyberCard {
             CyberLabel("PER-WIDGET STYLE")
             CyberNote(
-                "Give one desktop widget its own accent, corner, border, blur and opacity. " +
-                    "A widget with no override follows the global controls above. You can also " +
-                    "long press a desktop widget and tap CYBER STYLE.",
+                "Per-widget accent, corner, border, blur and opacity.",
             )
             Spacer(Modifier.height(10.dp))
             if (widgets.isEmpty()) {
@@ -722,9 +691,7 @@ fun AddonsConfigSection(
         CyberCard {
             CyberLabel("ADD-ONS")
             CyberNote(
-                "Add-ons are optional extras built into LYN, not separate apps. Each add-on has its own " +
-                    "on/off chips and its own settings section in CONFIG. While an add-on is off it does not " +
-                    "change the launcher. New add-ons can use the same theme and desktop slots in later builds.",
+                "Built-in extras. Each has its own switches in CONFIG.",
             )
             Spacer(Modifier.height(10.dp))
             AddonCatalog.ALL.forEach { addon ->
@@ -738,7 +705,7 @@ fun AddonsConfigSection(
                     CyberToggleRow(label = "DESKTOP ADD-ON", value = settings.desktopOn) { on ->
                         onUpdate(settings.copy(desktopOn = on))
                     }
-                    CyberNote("DETAILED SETTINGS ARE IN THE CYBER GLASS SECTION IN CONFIG.")
+                    CyberNote("SETTINGS ARE IN THE CYBER GLASS SECTION.")
                 }
                 Spacer(Modifier.height(6.dp))
             }

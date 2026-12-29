@@ -1090,7 +1090,7 @@ private fun MediaPlayerBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = session?.artist ?: "OPEN A MUSIC APP TO START",
+                    text = session?.artist ?: "OPEN A MUSIC APP",
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,

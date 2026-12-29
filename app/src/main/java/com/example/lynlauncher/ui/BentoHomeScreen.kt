@@ -566,9 +566,9 @@ fun BentoHomeScreen(
                         if (page.cards.isEmpty()) {
                             Text(
                                 text = if (editMode) {
-                                    "Empty page. Tap + Add to place a widget, app or folder here."
+                                    "Empty page. Tap + Add."
                                 } else {
-                                    "Empty page. Long press the grid to edit and tap + Add."
+                                    "Empty page. Long press to edit."
                                 },
                                 color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
@@ -581,11 +581,9 @@ fun BentoHomeScreen(
                         if (!clean.hideControllerHelp) {
                             Text(
                                 text = if (editMode) {
-                                    "Drag cards to move. Drag the corner to resize. Tap X to remove. " +
-                                        "Pad: D-pad moves, LB/RB changes width, LT/RT changes height, X options."
+                                    "Drag to move · Corner to resize · X removes."
                                 } else {
-                                    "Long press a card or the grid to edit. Swipe pages or use the page bar. " +
-                                        "Pad: LB/RB change page, X opens card options."
+                                    "Long press to edit · Swipe pages."
                                 },
                                 color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
@@ -843,7 +841,7 @@ private fun WallpaperPromptCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = "No image yet. Tap to pick an image.",
+                text = "Tap to pick an image.",
                 color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -1040,8 +1038,7 @@ private fun PagesManagerDialog(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "EACH PAGE KEEPS ITS OWN APPS, FOLDER CARDS AND WIDGETS. THE LAST PAGE CANNOT BE DELETED. " +
-                    "DELETING A PAGE WITH CARDS ASKS FOR CONFIRMATION.",
+                text = "EACH PAGE KEEPS ITS OWN CARDS. THE LAST PAGE STAYS.",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
@@ -1086,7 +1083,7 @@ private fun ConfirmDeletePageDialog(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "This page has $cardCount cards. Its apps, folder cards, widgets and notes go with it. This cannot be undone.",
+                text = "Delete this page and its $cardCount cards?",
                 color = palette.mutedText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -1323,18 +1320,18 @@ private fun AddCardDialog(
 internal fun cardTypeHint(type: String, columns: Int): String {
     if (CyberWidgets.isType(type)) return CyberWidgets.hint(type).uppercase()
     return when (type) {
-    BentoCardTypes.MUSIC -> "NOW PLAYING · CLASSIC, RECORD OR WAVES"
-    BentoCardTypes.HERO -> "OWN IMAGE PER HERO CARD"
-    BentoCardTypes.CLOCK -> "DIGITAL OR ANALOG DIAL"
-    BentoCardTypes.BATTERY -> "LEVEL AND CHARGING STATE"
+    BentoCardTypes.MUSIC -> "CLASSIC, RECORD OR WAVES"
+    BentoCardTypes.HERO -> "IMAGE PER CARD"
+    BentoCardTypes.CLOCK -> "DIGITAL OR ANALOG"
+    BentoCardTypes.BATTERY -> "LEVEL AND CHARGING"
     BentoCardTypes.STORAGE -> "USED AND FREE SPACE"
-    BentoCardTypes.FOLDER -> "APPS FROM A HOME FOLDER"
-    BentoCardTypes.APP -> "ONE TAPPABLE APP ICON"
-    BentoCardTypes.CALENDAR -> "MONTH GRID WITH TODAY MARKED"
-    BentoCardTypes.NOTES -> "RICH TEXT, HEADER, STYLES AND CHECKLIST"
-    BentoCardTypes.CONTROL_PANEL -> "WI-FI, TORCH, VOLUME, DND AND MORE TILES"
+    BentoCardTypes.FOLDER -> "APPS FROM A FOLDER"
+    BentoCardTypes.APP -> "ONE APP ICON"
+    BentoCardTypes.CALENDAR -> "MONTH GRID"
+    BentoCardTypes.NOTES -> "TEXT AND CHECKLIST"
+    BentoCardTypes.CONTROL_PANEL -> "QUICK CONTROLS"
     BentoCardTypes.MEMORY -> "RAM USED AND FREE SPACE"
-    BentoCardTypes.UPTIME -> "TIME SINCE BOOT, WEEK AND DAY OF YEAR"
+    BentoCardTypes.UPTIME -> "TIME SINCE BOOT"
     else -> "$columns COLUMN GRID"
     }
 }
@@ -1540,7 +1537,7 @@ internal fun FolderAppsDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 if (installed.isEmpty()) {
-                    DialogMessage("NO APPS FROM THIS FOLDER ARE INSTALLED. TAP ADD APPS TO PICK APPS.")
+                    DialogMessage("NO APPS INSTALLED. TAP ADD APPS.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         installed.chunked(perRow).forEach { rowApps ->

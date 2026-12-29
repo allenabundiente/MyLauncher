@@ -366,7 +366,7 @@ internal fun DesktopSettingsDialog(
                             ) { value -> viewModel.setDesktopDockBorderOpacity(value) }
                         }
                         Text(
-                            text = "THE DOCK BAR BORDER WORKS LIKE THE WIDGET LOOK BORDER AND OPACITY.",
+                            text = "DOCK BAR BORDER",
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
@@ -385,7 +385,7 @@ internal fun DesktopSettingsDialog(
                         }
                         if (widgets.isEmpty()) {
                             Text(
-                                text = "NO DESKTOP WIDGETS YET. TAP ADD WIDGET TO PLACE ONE, THEN CHANGE ITS LOOK HERE.",
+                                text = "NO DESKTOP WIDGETS YET. TAP ADD WIDGET.",
                                 color = palette.mutedText,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
@@ -890,9 +890,9 @@ internal fun DesktopQuickControls(
             if (!musicState.hasSession) {
                 Text(
                     text = if (media.hasAccess) {
-                        "NO ACTIVE SESSION. PLAY USES YOUR PICKED MUSIC APP OR THE ANDROID MEDIA KEYS."
+                        "NO ACTIVE SESSION."
                     } else {
-                        "NO MEDIA ACCESS. PLAY USES YOUR PICKED MUSIC APP OR THE ANDROID MEDIA KEYS."
+                        "NO MEDIA ACCESS."
                     },
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
@@ -902,7 +902,7 @@ internal fun DesktopQuickControls(
             }
         }
         Text(
-            text = "STATES COME FROM ANDROID. VOLUME CHANGES DIRECTLY. WI-FI, BLUETOOTH AND BRIGHTNESS OPEN THE ANDROID PANELS, BECAUSE A NORMAL APP CANNOT TOGGLE THEM.",
+            text = "SYSTEM PANELS OPEN IN ANDROID. VOLUME CHANGES HERE.",
             color = palette.mutedText,
             fontFamily = FontFamily.Monospace,
             fontSize = 8.sp,

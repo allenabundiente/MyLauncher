@@ -192,10 +192,7 @@ internal fun EffectsSection(
         EffectsPreview(effects = effects)
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Solid: solid tinted glass, no blur, shine or sensors, short fades. " +
-                "Frosted: one cached blurred wallpaper for all panels and soft shadows. " +
-                "Liquid: Frosted plus still liquid glass refraction rims. " +
-                "IDGAF: live glass, moving refraction, gyro shine, parallax, album color glow and wave motion.",
+            text = "Solid: flat tint. Frosted: blurred wallpaper. Liquid: glass rims. IDGAF: live motion.",
             color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
@@ -228,8 +225,7 @@ internal fun EffectsSection(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "When on, your chosen step stays active even when battery saver or device heat " +
-                        "lowers the dial. The device can get hotter or the battery can drain faster.",
+                    text = "Ignore battery saver and heat limits.",
                     color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -264,9 +260,7 @@ internal fun EffectsSection(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "Saves battery and memory. Forces the SOLID step, stops heavy animations " +
-                        "and page transitions, and frees cached icon and blur images. " +
-                        "Android still controls the CPU and RAM.",
+                    text = "Force Solid, stop animations and free memory.",
                     color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -280,8 +274,7 @@ internal fun EffectsSection(
         if (effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Super Performance on: Solid is active and page transitions are off. " +
-                    "The saved step and transition settings come back when you turn it off.",
+                text = "SUPER PERFORMANCE ON. SOLID AND NO TRANSITIONS.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -317,7 +310,7 @@ internal fun EffectsSection(
         if (effects.reducedMotion) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Reduced motion is on in Android: loops, motion and page transitions are off.",
+                text = "REDUCED MOTION IS ON IN ANDROID.",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 9.sp,
@@ -341,12 +334,9 @@ internal fun EffectsSection(
         ConfirmDialog(
             title = "OVERRIDE SYSTEM LIMITS?",
             body = if (reason != null) {
-                "The system reports $reason. LYN lowers the dial to save battery or keep the device cool. " +
-                    "If you override, $chosenLabel runs anyway. " +
-                    "The device can get hotter or the battery can drain faster."
+                "$reason. Run $chosenLabel anyway?"
             } else {
-                "When on, $chosenLabel runs even when battery saver or device heat lowers the dial. " +
-                    "The device can get hotter or the battery can drain faster."
+                "Run $chosenLabel even when Android limits effects?"
             },
             confirmLabel = "OVERRIDE",
             onDismiss = { confirmOverride = false },
@@ -396,8 +386,7 @@ internal fun PageTransitionsSection(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Plays when you change dock pages (tabs). " +
-                "High: full motion. Balanced: less travel. Low: short fade only. None: no animation.",
+            text = "High: full motion. Balanced: less. Low: fade. None: off.",
             color = palette.mutedText,
             fontSize = 10.sp,
             lineHeight = 15.sp,
@@ -405,7 +394,7 @@ internal fun PageTransitionsSection(
         if (effects.superPerformance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Super Performance is on: page transitions are off until you turn it off.",
+                text = "SUPER PERFORMANCE ON. TRANSITIONS OFF.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -415,7 +404,7 @@ internal fun PageTransitionsSection(
         } else if (effects.reducedMotion) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Reduced motion is on in Android: page transitions are off.",
+                text = "REDUCED MOTION ON. TRANSITIONS OFF.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -425,7 +414,7 @@ internal fun PageTransitionsSection(
         } else if (effects.performance) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Solid is active: page transitions use a quick low quality fade.",
+                text = "SOLID USES A QUICK FADE.",
                 color = palette.accentCoral,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,

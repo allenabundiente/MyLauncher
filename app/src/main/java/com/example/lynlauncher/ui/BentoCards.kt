@@ -105,7 +105,7 @@ import kotlin.math.sin
 @Immutable
 data class NowPlayingState(
     val title: String = "NO ACTIVE SESSION",
-    val artist: String = "OPEN A MUSIC APP TO START",
+    val artist: String = "OPEN A MUSIC APP",
     val isPlaying: Boolean = false,
     val hasSession: Boolean = false,
     val artwork: ImageBitmap? = null,

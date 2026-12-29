@@ -213,6 +213,9 @@ internal fun DesktopScreen(
     val alarmPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
+    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) launcherViewModel.onWallpaperPicked(uri)
+    }
     val askAlarmPermission: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 33 && !CyberAlarmScheduler.canPostNotifications(context)) {
             runCatching { alarmPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -264,6 +267,7 @@ internal fun DesktopScreen(
     var widgetControls by remember { mutableStateOf<String?>(null) }
     var navPrompt by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var wallpaperOpen by remember { mutableStateOf(false) }
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -488,6 +492,7 @@ internal fun DesktopScreen(
             appGridOpen = false
             finderOpen = false
             settingsOpen = false
+            wallpaperOpen = false
             openFolderId = null
             searchOpen = true
         }
@@ -507,6 +512,7 @@ internal fun DesktopScreen(
                     appGridOpen = false
                     searchOpen = false
                     settingsOpen = false
+                    wallpaperOpen = false
                     openFolderId = null
                     finderOpen = true
                 }
@@ -540,6 +546,7 @@ internal fun DesktopScreen(
                 refocusDesktop()
             } else {
                 settingsOpen = false
+                wallpaperOpen = false
                 appGridOpen = true
             }
         }
@@ -1038,6 +1045,7 @@ internal fun DesktopScreen(
         feedback?.dockTap()
         menuOpen = false
         settingsOpen = false
+        wallpaperOpen = false
         quickOpen = false
         appGridOpen = false
         searchOpen = false
@@ -1217,7 +1225,7 @@ internal fun DesktopScreen(
                     }
                 },
                 emptyHint = if (desktop.finder && liveItems.isEmpty()) {
-                    "DESKTOP IS EMPTY. OPEN THE APP FINDER WITH $finderShortcut AND DRAG APPS OR FOLDERS HERE."
+                    "DESKTOP IS EMPTY. OPEN THE FINDER ($finderShortcut) TO ADD ITEMS."
                 } else {
                     null
                 },
@@ -1457,6 +1465,11 @@ internal fun DesktopScreen(
                     menuOpen = false
                     settingsOpen = true
                 },
+                onOpenWallpaper = {
+                    menuOpen = false
+                    settingsOpen = false
+                    wallpaperOpen = true
+                },
                 onOpenPanel = { panel ->
                     menuOpen = false
                     openPanel(panel)
@@ -1537,6 +1550,21 @@ internal fun DesktopScreen(
                 },
                 onDismiss = {
                     settingsOpen = false
+                    refocusDesktop()
+                },
+            )
+        }
+
+        if (wallpaperOpen) {
+            DesktopWallpaperDialog(
+                design = state.design,
+                wallpaperPath = state.wallpaperPath,
+                onPickImage = { pickWallpaper.launch(arrayOf("image/*")) },
+                onSetStyle = launcherViewModel::setWallpaperStyle,
+                onSetStrength = launcherViewModel::setWallpaperStrength,
+                onSetBlur = launcherViewModel::setWallpaperBlur,
+                onDismiss = {
+                    wallpaperOpen = false
                     refocusDesktop()
                 },
             )
@@ -1860,7 +1888,7 @@ internal fun DesktopScreen(
         DesktopActionDialog(
             title = "DESKTOP GRID",
             subtitle = gridMenuNote
-                ?: "AUTO ARRANGE SORTS FOLDERS THEN APPS. CLEAR EMPTY CELLS KEEPS THE ORDER.",
+                ?: "AUTO ARRANGE SORTS FOLDERS THEN APPS.",
             actions = buildList {
                 add("AUTO ARRANGE" to { arrangeGrid(true) })
                 add("CLEAR EMPTY CELLS" to { arrangeGrid(false) })
@@ -1945,7 +1973,7 @@ internal fun DesktopScreen(
                 subtitle = if (replacing != null) {
                     "PICK AN APP FOR THIS DOCK SLOT"
                 } else {
-                    "TAP AN APP TO ADD OR REMOVE IT. ${pinnedKeys.size} OF ${DesktopSettings.MAX_DOCK} PINNED."
+                    "TAP AN APP TO ADD OR REMOVE IT."
                 },
                 apps = apps,
                 pinnedKeys = pinnedKeys,
@@ -2433,7 +2461,7 @@ internal fun DesktopDockDialogs(
             }
             DesktopFolderAddDialog(
                 title = (appByKey[anchor]?.label ?: "FOLDER") + " FOLDER",
-                subtitle = "PICK AN APP TO ADD. ${folder.apps.size} OF ${DesktopSettings.MAX_DOCK_FOLDER_APPS} EXTRA APPS.",
+                subtitle = "PICK AN APP TO ADD.",
                 apps = candidates,
                 onPick = { app ->
                     val key = appKey(app)

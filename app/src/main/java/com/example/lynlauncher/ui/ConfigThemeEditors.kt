@@ -178,9 +178,7 @@ internal fun DockEditor(
     }
     FieldLabel("DOCK BUTTONS")
     Text(
-        text = "Choose which tab buttons the dock shows, their order and the icon size. " +
-            "Hidden tabs stay reachable with the shoulder keys, Back and Settings. " +
-            "AT LEAST ONE BUTTON STAYS SHOWN.",
+        text = "Choose dock tabs and icon size. At least one stays shown.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
@@ -266,7 +264,7 @@ internal fun PaletteEditor(
 
     FieldLabel("PALETTE")
     Text(
-        text = "Each card shows the real style of that palette: glass, neo, flat, outline or hud.",
+        text = "Tap a palette.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
@@ -296,9 +294,9 @@ internal fun PaletteEditor(
     Spacer(Modifier.height(6.dp))
     Text(
         text = if (theme != null) {
-            "CUSTOM PALETTE. EDITS APPLY LIVE AND SAVE."
+            "CUSTOM PALETTE."
         } else {
-            "Tap Edit, Copy or Duplicate to customize this palette."
+            "Tap Edit or Duplicate to customize."
         },
         color = palette.mutedText,
         fontSize = 10.sp,
@@ -352,8 +350,7 @@ internal fun PaletteEditor(
     }
     Spacer(Modifier.height(6.dp))
     Text(
-        text = "Copy code puts the active theme on the clipboard as text with hex colors. " +
-            "Paste code adds a theme from that text. Snapshot saves the active theme as a custom theme.",
+        text = "Copy, paste or snapshot the active theme.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
@@ -540,7 +537,7 @@ internal fun TabThemesEditor(
     val themes = state.customThemes
     FieldLabel("TAB THEMES")
     Text(
-        text = "Give each tab its own accent and background. Global follows the palette above.",
+        text = "Accent and background for each tab.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,
@@ -574,8 +571,7 @@ internal fun TabThemesEditor(
     Spacer(Modifier.height(16.dp))
     FieldLabel("HOME PAGE THEMES")
     Text(
-        text = "Give one Home page its own theme. It overrides the Home tab theme on that page. " +
-            "Global follows the Home tab theme.",
+        text = "Theme for this Home page. Global follows the tab.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,

@@ -188,6 +188,7 @@ internal fun DesktopDockPanel(
     onClearRecents: () -> Unit,
     onNativeHome: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWallpaper: () -> Unit = {},
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -218,7 +219,9 @@ internal fun DesktopDockPanel(
     Column(
         modifier = modifier
             .width(300.dp)
+            .heightIn(max = 620.dp)
             .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = 20.dp)
+            .verticalScroll(rememberScrollState())
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -316,6 +319,10 @@ internal fun DesktopDockPanel(
         DesktopMenuRow(label = "DESKTOP SETTINGS", accent = palette.accentAmber) {
             onDismiss()
             onOpenSettings()
+        }
+        DesktopMenuRow(label = "WALLPAPER SETTINGS", accent = palette.accentAmber) {
+            onDismiss()
+            onOpenWallpaper()
         }
         // Mobile LYN HOME tab. It leaves desktop mode for the normal launcher.
         DesktopMenuRow(label = "MOBILE LYN HOME") {
@@ -1953,7 +1960,7 @@ internal fun DesktopFinderCard(
                 })
             }
             Text(
-                text = "SEARCH, OR DRAG AN APP ONTO THE DESKTOP GRID OR A DOCK ICON TO ADD IT. TAP TO OPEN. BACK OR ESC CLOSES.",
+                text = "TAP TO OPEN · DRAG TO DESKTOP OR DOCK",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
@@ -2761,7 +2768,7 @@ internal fun DesktopWindowOverview(
             }
             if (windows.isEmpty()) {
                 Text(
-                    text = "NO OPEN WINDOWS. OPEN A PANEL FROM THE LYN PANEL TO SEE IT HERE.",
+                    text = "NO OPEN WINDOWS.",
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -2859,7 +2866,7 @@ internal fun DesktopWindowOverview(
                 }
             }
             Text(
-                text = "TAP A CARD TO FOCUS OR RESTORE IT. TAP THE X TO CLOSE IT. BACK CLOSES THIS VIEW.",
+                text = "TAP TO FOCUS OR RESTORE · X CLOSES",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
@@ -3180,7 +3187,7 @@ internal fun DesktopAppGrid(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "TAP SEARCH TO TYPE. USE PREV AND NEXT FOR MORE PAGES. ESC OR BACK CLOSES.",
+                text = "TAP SEARCH TO TYPE",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
@@ -3407,7 +3414,7 @@ internal fun DesktopSearchOverlay(
             )
             when {
                 tokens.isEmpty() -> Text(
-                    text = "TYPE TO FIND APPS AND SETTINGS. UP AND DOWN CHOOSE. ENTER OR CONFIRM OPENS. ESC OR BACK CLOSES.",
+                    text = "TYPE TO FIND APPS AND SETTINGS",
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,

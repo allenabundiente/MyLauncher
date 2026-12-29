@@ -339,7 +339,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "effects",
                 title = "PERFORMANCE DIAL",
-                subtitle = "Solid, frosted, liquid and IDGAF steps.",
+                subtitle = "Effects and performance.",
                 activeId = activeSectionId,
             ) {
             EffectsSection(state = state, viewModel = viewModel)            }
@@ -347,7 +347,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "addons",
                 title = "ADD-ONS",
-                subtitle = "Optional extras for LYN. Each add-on has its own on/off chips and settings.",
+                subtitle = "Optional extras.",
                 activeId = activeSectionId,
             ) {
                 AddonsConfigSection(
@@ -359,7 +359,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "cyber_glass",
                 title = "CYBER GLASS",
-                subtitle = "Optional add-on: cyberpunk accents over liquid glass for the launcher and the Dex desktop.",
+                subtitle = "Cyberpunk accents for launcher and desktop.",
                 activeId = activeSectionId,
             ) {
                 CyberGlassConfigSection(
@@ -375,7 +375,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "page_transitions",
                 title = "PAGE TRANSITIONS",
-                subtitle = "Effect, speed and quality for dock page changes.",
+                subtitle = "Page transition motion.",
                 activeId = activeSectionId,
             ) {
             PageTransitionsSection(state = state, viewModel = viewModel)
@@ -384,7 +384,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "system",
                 title = "SYSTEM LINKS",
-                subtitle = "Default launcher and notification access.",
+                subtitle = "Launcher and notifications.",
                 activeId = activeSectionId,
             ) {
             ConfigRow(
@@ -407,7 +407,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "setup",
                 title = "HOME & PERMISSIONS",
-                subtitle = "Default home, notifications and optional access in one card.",
+                subtitle = "Home and permissions.",
                 activeId = activeSectionId,
             ) {
                 SetupSection(state = state, viewModel = viewModel)
@@ -416,7 +416,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "desktop",
                 title = "DESKTOP MODE",
-                subtitle = "A second layout with a dock panel, floating dock, desktop grid, app grid and search.",
+                subtitle = "Second layout with dock and grid.",
                 activeId = activeSectionId,
             ) {
                 val freeformSupported = remember(context) { DesktopExtras.freeformSupported(context) }
@@ -427,7 +427,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DESKTOP MODE")
                     Text(
-                        text = "Desktop mode is a second layout over the wallpaper. Your normal launcher, HOME pages and folders stay as they are. The state is saved.",
+                        text = "Second layout over the wallpaper. HOME stays as it is.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -443,7 +443,7 @@ fun ConfigTabScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "SHORTCUTS: CTRL+ALT+D WHILE LYN HAS FOCUS, OR THE ${state.keyMappings.actionLabel(ControlActions.DESKTOP)} KEY. REMAP IT IN KEY MAPPING.",
+                        text = "SHORTCUT: CTRL+ALT+D OR ${state.keyMappings.actionLabel(ControlActions.DESKTOP)}.",
                         color = palette.accentAmber,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -452,7 +452,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE DESKTOP SETTINGS ITEM IN THE MENU OPENS A POPUP MODAL WITH TWO PAGES: GENERAL FOR DOCK BEHAVIOR, RECENTS, FINDER AND SHORTCUTS, AND DOCK & WIDGETS FOR THE DOCK BORDER, BORDER OPACITY, ADD WIDGET AND PER-WIDGET LOOK, STYLE AND CYBER STYLE. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE WINDOWS ITEM IN THE MENU SHOWS EVERY OPEN AND MINIMIZED WINDOW AS A CARD TO FOCUS, RESTORE OR CLOSE. THE APPS AND FINDER ITEMS SHOW THEIR CTRL KEYS. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE ADD WIDGET ITEM IN THE MENU PLACES A LYN WIDGET ON THE DESKTOP; TAP AND HOLD OR RIGHT-CLICK IT FOR LOOK, STYLE, NOTE, TILES, MOVE & RESIZE AND REMOVE, AND USE EDIT WIDGETS TO DRAG AND RESIZE THEM. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
+                        text = "The LYN dock button opens the desktop menu. Ctrl+Space opens search.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -463,7 +463,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("APP FINDER CARD")
                     Text(
-                        text = "Adds a popup card that holds all apps and HOME folders, so the desktop grid only shows the items you place. Drag an app or folder from the card onto the desktop grid to add it, or drag an app onto a pinned dock icon to make a dock folder. Turning it on clears the desktop grid, so apps stay in the card until you place them. Turning it off puts the default full desktop grid back. No permission is needed.",
+                        text = "Popup card with all apps and folders. Drag items onto the desktop or dock.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -488,7 +488,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Drop an app from the finder card or the desktop grid onto a pinned dock icon to make a dock folder. Tap the folder icon to open its apps. While the folder popup is open, drop an app onto the popup or the folder icon to add it to the folder. Right-click an app in the folder popup to open it or remove it from the folder. Right-click a pinned or recent dock app to open its options: open, move left or right, replace app and remove. Right-click a folder icon to open it, move it, remove the folder or remove it from the dock. Right-click the dock bar to edit all pinned apps. Tap ADD APP in the folder popup to pick an app to add. Tap and hold, or right-click, an app in the folder popup to open it, move it left or right, or remove it from the folder. Desktop folder tiles show up to four small app icons as a preview. Tap and hold, or right-click, a desktop icon for its options, including AUTO ARRANGE DESKTOP and CLEAR EMPTY CELLS. Right-click empty desktop space for AUTO ARRANGE and CLEAR EMPTY CELLS. The dock shows recent apps; older ones sit in a stack that pops out when you tap or hover it.",
+                        text = "Drop an app on a pinned dock icon to make a folder. Right-click items for options.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -498,7 +498,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DESKTOP SHORTCUTS")
                     Text(
-                        text = "In desktop mode, hold Ctrl and press a key to run these shortcuts. Space stays with the center search. The shortcuts run before Compose focus, so they keep working after a panel, popup or dialog closes. No permission is needed.",
+                        text = "Hold Ctrl and press a key in desktop mode.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -525,7 +525,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Open or close the app finder card. The FINDER item in the dock panel opens it too. Default Ctrl+F.",
+                        text = "Open the finder card.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -547,7 +547,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Open or close the full-screen app grid. Default Ctrl+E.",
+                        text = "Open the app grid.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -569,7 +569,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Open or close the Cyber Glass radial menu in desktop mode. Needs the CYBER GLASS DESKTOP ADD-ON. The controller RADIAL key (default R3) also opens it. Default Ctrl+R.",
+                        text = "Open the Cyber Glass radial menu.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -591,7 +591,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Open or close the LYN dock panel above the dock. Default Ctrl+L.",
+                        text = "Open the LYN dock panel.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -613,7 +613,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Remove every recent app from the dock and the pile at once. Default Ctrl+K.",
+                        text = "Clear all recent apps.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -635,7 +635,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Remove the oldest recent app from the dock and the pile. Press again to clear one more. Default Ctrl+J.",
+                        text = "Clear the oldest recent app.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -651,7 +651,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DESKTOP WIDGETS")
                     Text(
-                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL, MUSIC, APP SHORTCUT and FOLDER. APP SHORTCUT and FOLDER ask you to pick an app or a HOME folder when you add them. With the CYBER GLASS DESKTOP ADD-ON on, the ADD WIDGET dialog also lists CYBER MUSIC (spinning disc or sound bars), CYBER NOTES (checklist), CYBER CLOCK, CYBER ALARM and CYBER HUD (segmented battery and storage arcs or bars). Each Cyber widget has two styles in STYLE, and CYBER STYLE sets a per-widget accent, corner, border, blur and opacity. Use CHANGE APP or CHANGE FOLDER in the widget options to point an existing widget at another app or folder; the widget keeps its place, size and look. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. On the Cyber desktop, the corner resize grip stays hidden until you long press or right-click a widget, and hides again on a normal tap or after a resize. Desktop icons draw above widgets, so a widget never hides an icon or blocks its tap, drag or long press. In widget edit mode widgets rise above icons. Up to 8 widgets; places, looks, notes and picks are saved. Hero image widgets stay on HOME.",
+                        text = "Add widgets from the dock panel. Long press a widget to change its look or remove it.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -677,7 +677,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("NATIVE HOME & RECENTS")
                     Text(
-                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME goes to the Dex desktop home: it closes overlays, leaves widget edit mode and minimizes open LYN windows, and desktop mode stays on. The dock buttons are the only native HOME and RECENTS toggles; the dock panel does not repeat them. The panel keeps MOBILE LYN HOME and TABLET HOME (NATIVE) rows. TABLET HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks. DESKTOP SETTINGS in the dock panel turns these buttons on or off.",
+                        text = "Add HOME and RECENTS buttons to the dock. RECENTS needs the accessibility service.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -711,7 +711,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DOCK RECENTS PILE")
                     Text(
-                        text = "The dock shows recent apps as icons. Older recents sit in a small app stack at the end of the dock. Tap the stack, or point at it with a mouse or trackpad, to pop the apps out. Tap an app there to open it, or tap and hold or right-click it for its options. Recent apps are marked in the center search. With Remove animations on or SOLID, the pile opens and closes at once.",
+                        text = "Older recent apps open from the pile at the end of the dock.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -727,7 +727,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Choose how many recent apps show straight in the dock, from 1 to 5. The rest sit in the pile.",
+                        text = "Recent apps shown in the dock.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -751,7 +751,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Turn this off to hide recent apps and the pile from the dock. LYN still records recent apps.",
+                        text = "Show recent apps in the dock.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -776,7 +776,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Remove every recent app from the dock and the pile, including Usage access recents. Cleared apps stay hidden until they are used again. Shortcut: CTRL+${KeyNames.label(state.desktop.clearRecentsKey)} clears all. CTRL+${KeyNames.label(state.desktop.clearOneRecentKey)} removes the oldest recent app, press again for one more. Change both in DESKTOP SHORTCUTS.",
+                        text = "Clear recent apps from the dock and pile.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -799,7 +799,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "FAN spreads the apps in an arc. COLUMN lifts them straight up. ROW slides them out in a row.",
+                        text = "FAN: arc. COLUMN: up. ROW: across.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -824,7 +824,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Turn off the pop-out animation to open and close the pile at once, even when animations are on elsewhere.",
+                        text = "Animate the pile when it opens.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -843,7 +843,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DEX THEME")
                     Text(
-                        text = "Give desktop mode its own look, apart from the mobile launcher and its tabs. FOLLOW LAUNCHER uses the active theme. A preset or a custom theme changes the colors and glass style of desktop mode: the dock panel, dock, grid, finder card, windows and the dock over other apps. The wallpaper, layout, effects and normal launcher keep their own settings.",
+                        text = "Separate theme for desktop mode. FOLLOW LAUNCHER uses the active theme.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -898,7 +898,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Windows are LYN's own panels: Settings, Media, Widgets and Games. A normal app cannot move, close or resize other apps' windows. The window layout is saved. Quick controls open the Android panels for Wi-Fi, Bluetooth and brightness, because a normal app cannot toggle them directly. Volume changes directly.",
+                        text = "LYN panels open as desktop windows. Drag the title bar to move, the corner to resize.",
                         color = palette.mutedText,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
@@ -908,7 +908,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("OTHER APPS")
                     Text(
-                        text = "These options are optional. CONFIG explains each permission before LYN asks for it. All other desktop functions work if you refuse.",
+                        text = "Optional. LYN explains each permission before asking.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -924,7 +924,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Ask Android to open other apps in a freeform window at a set size, centered on the screen. This needs Android 11 or newer and freeform window support. A normal app cannot force this, and Android may ignore the size. No permission is needed.",
+                        text = "Open other apps in freeform windows when Android supports it.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -958,7 +958,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Show a small dock with your pinned apps on the left edge over other apps. Android needs the 'display over other apps' permission for this. While the dock shows, LYN runs a foreground service with a notification. Tap the X on the dock to turn it off.",
+                        text = "Show the dock over other apps. Needs overlay permission.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -996,7 +996,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Android usage access lets LYN read which apps you used last and show them in the desktop dock recents. Android needs 'usage access' permission for this. If you refuse, the dock still shows the apps that LYN launched.",
+                        text = "Read recent apps from Android. Needs usage access.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -1027,7 +1027,7 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(10.dp))
                 ConfigRow(
                     title = "RESET DESKTOP LAYOUT",
-                    description = "Put the desktop dock, grid and recent apps back to defaults. Desktop on or off stays.",
+                    description = "Reset desktop dock, grid and recents.",
                     actionLabel = "RESET",
                     radiusDp = geometry.cardRadiusDp,
                     onClick = { confirmDesktopReset = true },
@@ -1037,7 +1037,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "palette",
                 title = "PALETTE & THEME",
-                subtitle = "Palette, colors and custom themes.",
+                subtitle = "Colors and custom themes.",
                 activeId = activeSectionId,
             ) {
             ConfigCard {
@@ -1052,7 +1052,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "glass_layout",
                 title = "ICON SHAPE & GLASS",
-                subtitle = "Icon shape, tablet dock, cards, blur, borders and shadows.",
+                subtitle = "Shapes, cards and glass.",
                 activeId = activeSectionId,
             ) {
             ConfigCard {
@@ -1080,7 +1080,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "TABLETS ONLY. DEFAULT COMES FROM geometry.dockMode IN THE THEME PACK. PHONES USE THE SPLIT DOCK.",
+                    text = "Tablets only. Phones use the split dock.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1128,17 +1128,14 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("MAIN CARD")
                 Text(
-                    text = "The main card is the large glass window around each screen. " +
-                        "Lower opacity to see the wallpaper through it. " +
-                        "Blur applies in Frosted, Liquid and IDGAF. Solid keeps the wallpaper sharp.",
+                    text = "Glass card around each screen. Blur applies in Frosted, Liquid and IDGAF.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
                 )
                 CleanToggle(
                     title = "BACKGROUND CARD",
-                    description = "Off hides the large glass window around each screen and lightens the dark tint. " +
-                        "The wallpaper shows directly. On shows the normal card.",
+                    description = "Show the glass card around each screen.",
                     checked = state.design.backgroundCard,
                     onChange = viewModel::setBackgroundCard,
                 )
@@ -1177,7 +1174,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "home_pages",
                 title = "HOME PAGES",
-                subtitle = "Scroll direction and page rules.",
+                subtitle = "Page direction.",
                 activeId = activeSectionId,
             ) {
 
@@ -1193,9 +1190,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Horizontal swipes left and right. Vertical swipes up and down. " +
-                        "Add, delete, reorder and open pages from the page bar on Home. " +
-                        "Each page keeps its own apps, folder cards and widgets.",
+                    text = "Swipe pages evenly in the chosen direction. Each page keeps its own cards.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1212,8 +1207,7 @@ fun ConfigTabScreen(
 
             ConfigCard {
                 Text(
-                    text = "Tap an action, then press a controller button or key. " +
-                        "If the key is already used, the two actions swap keys. Touch always works.",
+                    text = "Tap an action, then press a button or key.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1299,7 +1293,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "game_intro",
                 title = "GAME INTRO",
-                subtitle = "Startup animation, color, speed and video.",
+                subtitle = "Startup animation.",
                 activeId = activeSectionId,
             ) {
 
@@ -1307,7 +1301,7 @@ fun ConfigTabScreen(
             ConfigCard {
                 CleanToggle(
                     title = "STARTUP ANIMATION",
-                    description = "Play a short intro with the app logo each time GAME mode opens.",
+                    description = "Play a short logo intro when GAME opens.",
                     checked = gameIntro.enabled,
                     onChange = viewModel::setIntroEnabled,
                 )
@@ -1356,8 +1350,7 @@ fun ConfigTabScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Speed and angle change the built-in logo animation. " +
-                        "Color tints its pattern and border. Any key or tap skips the intro.",
+                    text = "Any key or tap skips the intro.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1366,11 +1359,7 @@ fun ConfigTabScreen(
 
                 FieldLabel("CUSTOM VIDEO // 4 SEC MAX")
                 Text(
-                    text = if (gameIntro.videoPath != null) {
-                        "Custom video set. It replaces the built-in animation each time GAME mode opens."
-                    } else {
-                        "No video. The built-in logo animation plays. A custom video replaces it."
-                    },
+                    text = if (gameIntro.videoPath != null) "Custom video set." else "Built-in logo animation.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1398,8 +1387,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Pick a video up to 4 seconds. The launcher keeps a copy on this phone. " +
-                        "The intro settings go in the backup. The video stays on this phone.",
+                    text = "Up to 4 seconds. Stored on this phone.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1410,7 +1398,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "game_rules",
                 title = "GAME RULES",
-                subtitle = "Deck start view, favorite order and add tile.",
+                subtitle = "Deck layout.",
                 activeId = activeSectionId,
             ) {
 
@@ -1426,9 +1414,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Games shows apps Android marks as games plus your manual games. " +
-                        "Favorites shows only starred games. All apps shows every app. " +
-                        "The chips on the GAME tab still switch the view for one visit.",
+                    text = "Games: Android games and manual picks. Favorites: starred only. All apps: everything.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1436,13 +1422,13 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(10.dp))
                 CleanToggle(
                     title = "FAVORITES FIRST",
-                    description = "Keeps starred games at the start of the GAME deck.",
+                    description = "Show starred games first.",
                     checked = state.design.gameFavoritesFirst,
                     onChange = viewModel::setGameFavoritesFirst,
                 )
                 CleanToggle(
                     title = "ADD MORE GAMES TILE",
-                    description = "Shows the last tile that adds apps hidden from the deck. Off hides it.",
+                    description = "Show the add-games tile at the end.",
                     checked = state.design.gameShowAdd,
                     onChange = viewModel::setGameShowAdd,
                 )
@@ -1452,7 +1438,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "glass_icons",
                 title = "GLASS ICONS",
-                subtitle = "Glass tile icons, layer, color and per-app override.",
+                subtitle = "App icon look.",
                 activeId = activeSectionId,
             ) {
 
@@ -1461,7 +1447,7 @@ fun ConfigTabScreen(
             ConfigCard {
                 CleanToggle(
                     title = "GLASS ICONS",
-                    description = "Optional. Put app icons on a frosted glass tile. Off by default.",
+                    description = "Frosted glass tile behind app icons.",
                     checked = state.design.glassIcons,
                     onChange = viewModel::setGlassIcons,
                 )
@@ -1489,10 +1475,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Mono uses the monochrome layer of the app icon, then the foreground layer. " +
-                        "Foreground uses the foreground layer. " +
-                        "Apps without adaptive icons show their original icon inside the glass tile. " +
-                        "Mono uses one color: the theme tint, or the theme text color for Original.",
+                    text = "Mono uses the monochrome layer. Foreground uses the color layer.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1574,7 +1557,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "wallpaper",
                 title = "WALLPAPER",
-                subtitle = "Style, strength and custom image.",
+                subtitle = "Style and image.",
                 activeId = activeSectionId,
             ) {
 
@@ -1619,7 +1602,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "app_index",
                 title = "APP INDEX",
-                subtitle = "Layout and app icons in APPS.",
+                subtitle = "APPS layout.",
                 activeId = activeSectionId,
             ) {
 
@@ -1635,9 +1618,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Grid: even squares with drag to reorder. " +
-                        "Waterfall: staggered tiles of different heights. " +
-                        "Carousel: one large card at a time, like a game console.",
+                    text = "Grid: squares. Waterfall: staggered tiles. Carousel: one large card.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1656,9 +1637,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Sets the number of columns in the apps grid, the apps waterfall " +
-                        "and the app grid in a Home folder. Carousel shows one card at a time. " +
-                        "Bad values fall back to 4.",
+                    text = "Columns in the app grid, waterfall and folder grid.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1686,7 +1665,7 @@ fun ConfigTabScreen(
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "When off, app tiles use their titles only, with a color fill from the theme.",
+                            text = "Off shows app titles only.",
                             color = palette.mutedText,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
@@ -1711,13 +1690,13 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "cleaner",
                 title = "CLEANER SCREEN",
-                subtitle = "Hide titles, labels and help bars.",
+                subtitle = "Hide interface text.",
                 activeId = activeSectionId,
             ) {
 
             ConfigCard {
                 Text(
-                    text = "Hide parts of the interface. Error and permission messages stay visible.",
+                    text = "Hide interface parts. Errors stay visible.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1725,31 +1704,31 @@ fun ConfigTabScreen(
                 Spacer(Modifier.height(6.dp))
                 CleanToggle(
                     title = "HIDE SCREEN TITLES",
-                    description = "Hide the main header of each tab.",
+                    description = "Hide the tab header.",
                     checked = state.design.hideTitles,
                     onChange = viewModel::setHideTitles,
                 )
                 CleanToggle(
                     title = "HIDE SUBTITLES",
-                    description = "Hide the second line under each header.",
+                    description = "Hide the line under each header.",
                     checked = state.design.hideSubtitles,
                     onChange = viewModel::setHideSubtitles,
                 )
                 CleanToggle(
                     title = "HIDE CONTROLLER HELP BAR",
-                    description = "Hide the gamepad prompt bar and the tap or drag hint lines.",
+                    description = "Hide prompt bar and hint lines.",
                     checked = state.design.hideControllerHelp,
                     onChange = viewModel::setHideControllerHelp,
                 )
                 CleanToggle(
                     title = "HIDE STATUS LABELS",
-                    description = "Hide small labels and chips such as LOCAL TIME, PLAYING, ARTIFACT_04 and app counts.",
+                    description = "Hide small labels and counts.",
                     checked = state.design.hideStatusLabels,
                     onChange = viewModel::setHideStatusLabels,
                 )
                 CleanToggle(
                     title = "HIDE APP NAMES",
-                    description = "Hide app labels under icons and in lists. Title tiles keep their text.",
+                    description = "Hide labels under icons.",
                     checked = state.design.hideAppNames,
                     onChange = viewModel::setHideAppNames,
                 )
@@ -1763,7 +1742,7 @@ fun ConfigTabScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Scales all text in the launcher. Cards and icons keep their size.",
+                    text = "Scales launcher text only.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1774,7 +1753,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "prompts",
                 title = "CONTROLLER PROMPTS",
-                subtitle = "Prompt family, style and preview.",
+                subtitle = "Controller hints.",
                 activeId = activeSectionId,
             ) {
 
@@ -1784,7 +1763,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "focus_ring",
                 title = "FOCUS RING",
-                subtitle = "Color and width of the outline around the focused item.",
+                subtitle = "Focus outline.",
                 activeId = activeSectionId,
             ) {
             ConfigCard {
@@ -1811,13 +1790,13 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "artifact",
                 title = "ARTIFACT IMAGE",
-                subtitle = "Default hero image.",
+                subtitle = "Hero image.",
                 activeId = activeSectionId,
             ) {
 
             ConfigRow(
                 title = "DEFAULT HERO IMAGE",
-                description = "Pick a default image for HERO cards without their own image. Tap a HERO card on HOME to pick its own image. The launcher saves a copy.",
+                description = "Default image for HERO cards.",
                 actionLabel = "PICK",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onPickArt,
@@ -1826,7 +1805,7 @@ fun ConfigTabScreen(
             if (state.artPath != null) {
                 ConfigRow(
                     title = "REMOVE ART",
-                    description = "Clear the picked image and show the placeholder again.",
+                    description = "Remove the picked image.",
                     actionLabel = "REMOVE",
                     radiusDp = geometry.cardRadiusDp,
                     onClick = viewModel::onRemoveArt,
@@ -1837,7 +1816,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "media_wave",
                 title = "MEDIA WAVE",
-                subtitle = "Sound wave background in the MEDIA panel.",
+                subtitle = "MEDIA panel wave.",
                 activeId = activeSectionId,
             ) {
             ConfigCard {
@@ -1848,7 +1827,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "sound",
                 title = "SOUND // FEEDBACK",
-                subtitle = "Sound styles with preview, volume and haptics.",
+                subtitle = "Sounds and haptics.",
                 activeId = activeSectionId,
             ) {
 
@@ -1939,7 +1918,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Tap a style to use it. Preview plays one sound of that style without changing the active style.",
+                    text = "Tap to use. Preview plays one sound.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -1990,7 +1969,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "packs",
                 title = "PACKS // SAFE MODE",
-                subtitle = "Active pack files, import, reset and last message.",
+                subtitle = "Packs and reset.",
                 activeId = activeSectionId,
             ) {
 
@@ -2097,10 +2076,7 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Packs are data only. No code runs. Every value is clamped. " +
-                        "Fingerprint = SHA-256, first 8 hex digits. " +
-                        "Sound files: put .wav or .ogg files under sounds/ in a pack zip. They are removed with sound.json. " +
-                        "Icon files: put .png or .webp files under icons/ in a pack zip. They are removed with launcher_theme.json.",
+                    text = "Packs are data only. No code runs.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -2109,7 +2085,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "PACK IMPORT",
-                description = "Load launcher_theme, launcher_layout, sound and pack.json files, or a zip of them with sounds/ and icons/ files. Zip limit: 2 MB.",
+                description = "Load pack files or a zip up to 2 MB.",
                 actionLabel = "IMPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportPack,
@@ -2117,7 +2093,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "RESET TO DEFAULTS",
-                description = "Remove imported packs, folder edits, wallpaper, design changes, intro video and sound settings. Art stays.",
+                description = "Reset packs, folders, wallpaper, design and sounds.",
                 actionLabel = "RESET",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = { confirmReset = true },
@@ -2127,7 +2103,7 @@ fun ConfigTabScreen(
                 FieldLabel("LAST MESSAGE")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = state.message ?: "Bad pack values fall back to the defaults. Packs never run code.",
+                    text = state.message ?: "Bad pack values fall back to defaults.",
                     color = palette.mutedText,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -2138,13 +2114,13 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "backup",
                 title = "PROFILE",
-                subtitle = "Export and import the full LYN setup in one versioned file.",
+                subtitle = "Save and restore setup.",
                 activeId = activeSectionId,
             ) {
 
             ConfigRow(
                 title = "EXPORT PROFILE",
-                description = "Saves a versioned LYN profile with packs, folders, desktop grid, dock, windows, widgets, HOME pages, themes, wallpaper image, key mappings, Cyber Glass settings, web apps and sound settings to one JSON file. Hero art, web app icons and the intro video stay on this phone.",
+                description = "Save setup to a JSON file. Hero art, web icons and intro video stay on this phone.",
                 actionLabel = "EXPORT",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onExportBackup,
@@ -2152,7 +2128,7 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "IMPORT PROFILE",
-                description = "Restores a LYN profile file. Bad files, web apps and wallpaper images are rejected before any change. Old backup files still load.",
+                description = "Restore a saved profile. Bad files are rejected.",
                 actionLabel = "LOAD",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportBackup,
@@ -2161,10 +2137,9 @@ fun ConfigTabScreen(
             ConfigRow(
                 title = "RESTORE LAST SNAPSHOT",
                 description = if (state.snapshotSavedAt > 0L) {
-                    "Restores the setup LYN saved automatically before the first start of this version " +
-                        "(from v${state.snapshotFromVersion}). Use it if an update changes your layout or settings."
+                    "Restore the snapshot from v${state.snapshotFromVersion}."
                 } else {
-                    "No snapshot saved yet. LYN saves a full profile automatically before the first start after an app update."
+                    "No snapshot saved yet."
                 },
                 actionLabel = if (state.snapshotSavedAt > 0L) "RESTORE" else "NONE",
                 radiusDp = geometry.cardRadiusDp,
@@ -2176,7 +2151,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "folders",
                 title = "FOLDERS",
-                subtitle = "Home folders and apps.",
+                subtitle = "Home folders.",
                 activeId = activeSectionId,
             ) {
 
@@ -2225,8 +2200,7 @@ fun ConfigTabScreen(
                     Spacer(Modifier.height(8.dp))
                 }
                 Text(
-                    text = "Folder edits save to launcher_layout_user.json and beat the pack layout. " +
-                        "Dock pins still come from the pack.",
+                    text = "Folder edits override the pack layout. Dock pins stay from the pack.",
                     color = palette.mutedText,
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -2237,7 +2211,7 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "web_apps",
                 title = "WEB APPS // ${apps.count { it.isWebApp }}",
-                subtitle = "Add websites and installed browser web apps as apps.",
+                subtitle = "Web shortcuts.",
                 activeId = activeSectionId,
             ) {
                 WebAppsSection(
@@ -2250,14 +2224,14 @@ fun ConfigTabScreen(
             ConfigSection(
                 id = "hidden",
                 title = "HIDDEN APPS // ${hiddenApps.size + packHiddenApps.size}",
-                subtitle = "Hidden apps list.",
+                subtitle = "Hidden apps.",
                 activeId = activeSectionId,
             ) {
 
             ConfigCard {
                 if (hiddenApps.isEmpty() && packHiddenApps.isEmpty()) {
                     Text(
-                        text = "No hidden apps. Long press an app icon to hide, rename or pin it.",
+                        text = "No hidden apps. Long press an app to hide or rename it.",
                         color = palette.mutedText,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,

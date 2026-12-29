@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,6 +79,10 @@ fun BentoGrid(
     onOptions: ((BentoCard) -> Unit)? = null,
     onCardFocus: (String?) -> Unit = {},
     cyberKey: (BentoCard) -> String? = { null },
+    /** Locked decoration display layer: above widget cards, below app and folder cards. */
+    decorBetween: @Composable BoxScope.() -> Unit = {},
+    /** Decoration edit overlay: above every card and blocks app and widget touches while editing. */
+    decorEditor: @Composable BoxScope.() -> Unit = {},
     content: @Composable (BentoCard) -> Unit,
 ) {
     val palette = LocalLynPalette.current
@@ -157,6 +162,15 @@ fun BentoGrid(
                         }
                     }
                 }
+            }
+
+            // Decorations sit above widget cards (z 1) and below app/folder cards (z 2.2).
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(1.5f),
+            ) {
+                decorBetween()
             }
 
             cards.forEach { card ->
@@ -281,11 +295,14 @@ fun BentoGrid(
                         }
                 }
 
+                val isAppCard = card.type == BentoCardTypes.APP || card.type == BentoCardTypes.FOLDER
+                val baseLayer = if (isAppCard) 2.2f else 1f
+                val selectedLayer = if (isAppCard) 2.4f else 1.8f
                 Box(
                     modifier = Modifier
                         .offset(x = x, y = y)
                         .size(cardW, cardH)
-                        .zIndex(if (isDragging) 3f else if (selected) 2f else 1f)
+                        .zIndex(if (isDragging) 3.2f else if (selected) selectedLayer else baseLayer)
                         .graphicsLayer {
                             if (isDragging) {
                                 translationX = dragOffset.x
@@ -422,6 +439,14 @@ fun BentoGrid(
                         }
                     }
                 }
+            }
+            // Edit overlay sits above every card, so apps and widgets are disabled while editing decorations.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(4f),
+            ) {
+                decorEditor()
             }
         }
     }

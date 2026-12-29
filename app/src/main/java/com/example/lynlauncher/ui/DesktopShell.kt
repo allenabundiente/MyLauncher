@@ -3,6 +3,7 @@ package com.example.lynlauncher.ui
 import android.bluetooth.BluetoothAdapter
 import android.Manifest
 import android.content.Context
+import android.content.res.Configuration
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -94,6 +95,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -218,6 +220,13 @@ internal fun DesktopScreen(
     }
     val desktop = state.desktop
     val folders = state.folders
+    val decorOrientation = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        "landscape"
+    } else {
+        "portrait"
+    }
+    val decorKey = "desktop:$decorOrientation"
+    val decorItems = state.decorLayouts[decorKey].orEmpty()
     val appByKey = remember(apps) { apps.associateBy { appKey(it) } }
     val folderById = remember(folders) { folders.associateBy { it.id } }
 
@@ -258,6 +267,9 @@ internal fun DesktopScreen(
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(state.decorEditMode) {
+        if (state.decorEditMode) widgetEdit = false
+    }
 
     // ---- desktop windows: layout, drag, resize, snap, focus order and minimize ----
     var localWindows by remember { mutableStateOf(desktop.windows) }
@@ -588,6 +600,11 @@ internal fun DesktopScreen(
         bridge.desktopRadialOpen = radialOpen
         bridge.setDesktopBack(bridgeOwner) {
             when {
+                state.decorEditMode -> {
+                    launcherViewModel.setDecorEditMode(false)
+                    refocusDesktop()
+                    true
+                }
                 radialOpen -> {
                     radialOpen = false
                     refocusDesktop()
@@ -1126,8 +1143,25 @@ internal fun DesktopScreen(
                         .matchParentSize()
                         // The grid layer has a full-size right-click handler, so it takes touch
                         // events over the widgets. On the Cyber desktop the widget layer sits
-                        // above the grid: long press, options and edit drags then work on touch.
-                        .zIndex(if (widgetEdit) 2f else if (state.cyberGlass.desktopOn) 1.5f else 0f),
+                        // above the grid so widget touches work. When this desktop layout has
+                        // decorations, widgets drop below the grid so the layer order stays:
+                        // wallpaper -> widgets -> decorations -> apps/folders.
+                        .zIndex(
+                            when {
+                                widgetEdit -> 2f
+                                decorItems.isNotEmpty() -> 0.6f
+                                state.cyberGlass.desktopOn -> 1.5f
+                                else -> 0f
+                            },
+                        ),
+                )
+            }
+            if (decorItems.isNotEmpty() && !state.decorEditMode) {
+                DecorDisplayLayer(
+                    items = decorItems,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .zIndex(0.8f),
                 )
             }
             DesktopGrid(
@@ -1220,6 +1254,18 @@ internal fun DesktopScreen(
                         },
                     )
                 }
+            }
+            if (state.decorEditMode) {
+                DecorEditorLayer(
+                    layoutKey = decorKey,
+                    label = "DESKTOP · ${decorOrientation.uppercase()}",
+                    items = decorItems,
+                    selectedId = state.decorSelectedId,
+                    viewModel = launcherViewModel,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .zIndex(4f),
+                )
             }
             }
             Spacer(Modifier.height(8.dp))
@@ -1384,11 +1430,23 @@ internal fun DesktopScreen(
                 radialShortcut = radialShortcut,
                 onToggleWidgetEdit = {
                     menuOpen = false
-                    widgetEdit = !widgetEdit
+                    if (state.decorEditMode) {
+                        launcherViewModel.setDecorEditMode(false)
+                        widgetEdit = false
+                    } else {
+                        widgetEdit = !widgetEdit
+                    }
                     if (!widgetEdit) refocusDesktop()
                 },
                 widgetEdit = widgetEdit,
                 hasWidgets = desktop.widgets.isNotEmpty(),
+                decorEditMode = state.decorEditMode,
+                onEditDecor = {
+                    menuOpen = false
+                    widgetEdit = false
+                    launcherViewModel.setDecorEditMode(!state.decorEditMode)
+                    refocusDesktop()
+                },
                 hasRecents = recentKeys.isNotEmpty(),
                 onClearRecents = {
                     clearRecents()

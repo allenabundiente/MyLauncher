@@ -297,6 +297,8 @@ fun CyberGlassConfigSection(
     widgets: List<DesktopWidget>,
     onUpdate: (CyberGlassSettings) -> Unit,
     onImportWidgets: (List<DesktopWidget>) -> Unit = {},
+    wallpaperBlur: Boolean = true,
+    onWallpaperBlur: (Boolean) -> Unit = {},
 ) {
     var editingWidget by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -361,6 +363,36 @@ fun CyberGlassConfigSection(
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = 0.6.sp,
+            )
+        }
+        CyberCard {
+            CyberLabel("WALLPAPER BLUR")
+            CyberNote(
+                "Separate from panel glass blur. Turn it off to keep the wallpaper crisp and sharp " +
+                    "under the panels and icons. Panel glass blur and effect presets still work as before.",
+            )
+            Spacer(Modifier.height(10.dp))
+            CyberToggleRow(label = "BLUR WALLPAPER", value = wallpaperBlur) { on ->
+                onWallpaperBlur(on)
+            }
+            Text(
+                text = if (wallpaperBlur) "WALLPAPER BLUR: ON" else "WALLPAPER BLUR: OFF · CRISP WALLPAPER",
+                color = LocalLynPalette.current.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.6.sp,
+            )
+        }
+        CyberCard {
+            CyberLabel("PNG DECORATIONS & FREE TEXT")
+            CyberNote(
+                "Borderless PNGs and free text live on a shared layer list between widgets and apps. " +
+                    "On HOME tap the DECOR chip in the page bar. In desktop mode open the dock panel and tap " +
+                    "EDIT DECORATIONS. Add PNG or TEXT, drag freely, pinch to resize, twist to rotate, then DONE " +
+                    "to lock the layout. Text supports bundled open-license fonts, palette or custom color, " +
+                    "outline, glow and vertical mode. Shared layers are saved per HOME page and orientation " +
+                    "and separately for desktop mode.",
             )
         }
         CyberCard {

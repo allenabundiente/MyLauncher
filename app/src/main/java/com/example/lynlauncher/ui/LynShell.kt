@@ -93,6 +93,7 @@ import com.example.lynlauncher.plugin.LynGeometry
 import com.example.lynlauncher.plugin.PageTransitions
 import com.example.lynlauncher.plugin.TabThemes
 import com.example.lynlauncher.plugin.ThemeProfiles
+import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.plugin.WallpaperStyles
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -244,6 +245,8 @@ fun LynShell(
         scope.launch { scrollMemory.restore(step.scroll) }
     }
     val selectTab: (LynTab) -> Unit = { tab ->
+        // Leaving the tab while editing decorations finishes edit mode and locks the layout.
+        if (launcherState.decorEditMode) launcherViewModel.setDecorEditMode(false)
         if (tab.id != activeTabId) {
             pushHistory()
             openFolderId = null
@@ -252,6 +255,7 @@ fun LynShell(
         activeTabId = tab.id
     }
     val openCommand: () -> Unit = {
+        if (launcherState.decorEditMode) launcherViewModel.setDecorEditMode(false)
         if (activeTabId != LynTab.APPS.id) {
             pushHistory()
             focusDockOnTab = false
@@ -272,7 +276,9 @@ fun LynShell(
     }
     // Every launch from LYN goes into the desktop recent list. No Usage access is needed.
     // In desktop mode, with the option on and freeform supported, Android gets launch bounds.
-    val launchApp: (AppEntry) -> Unit = { app ->
+    val launchApp: (AppEntry) -> Unit = launchApp@{ app ->
+        // Apps, folders and widgets are disabled while the decoration editor is open.
+        if (launcherState.decorEditMode) return@launchApp
         val bounds = if (launcherState.desktop.enabled &&
             launcherState.desktop.freeformBounds &&
             DesktopExtras.canSetLaunchBounds(context)
@@ -456,7 +462,8 @@ fun LynShell(
     )
     val wallpaperBitmap = wallpaper.bitmap
     // FROSTED and LIQUID blur one cached wallpaper for every panel. IDGAF and SOLID keep it sharp.
-    val shownWallpaper = if (effects.cachedBlur) {
+    // The wallpaper blur toggle keeps the wallpaper crisp; panel glass blur is separate.
+    val shownWallpaper = if (effects.cachedBlur && launcherState.design.wallpaperBlur) {
         wallpaper.blurredBitmap ?: wallpaperBitmap
     } else {
         wallpaperBitmap
@@ -504,6 +511,9 @@ fun LynShell(
     }
     // The theme also sets the design style. A page or tab with its own theme uses that style.
     val tabStyle = ThemeProfiles.styleFor(themeId ?: launcherState.design.preset, launcherState.customThemes)
+    val hudLabel = remember(themeId, launcherState.design.preset, launcherState.customThemes) {
+        ThemeProfiles.selectedLabel(themeId ?: launcherState.design.preset, launcherState.customThemes)
+    }
     // Dex (desktop mode) can have its own theme, apart from the launcher tabs and HOME pages.
     val dexThemeId = remember(launcherState.desktop.theme, launcherState.customThemes) {
         DesktopTheme.clean(launcherState.desktop.theme, launcherState.customThemes)
@@ -575,6 +585,13 @@ fun LynShell(
                             1f to tabPalette.bg.copy(alpha = (scrim + 0.12f).coerceAtMost(0.8f)),
                         ),
                     ),
+            )
+            // HUD poster backdrop for the HUD style palettes: oversized headline, brackets, lines, barcode.
+            HudBackdrop(
+                palette = tabPalette,
+                label = hudLabel,
+                style = tabStyle,
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -1258,6 +1275,9 @@ internal fun TabBody(
             openNoteId = openNoteId,
             openNoteTick = openNoteTick,
             onNoteRequestDone = onNoteRequestDone,
+            decorLayouts = launcherState.decorLayouts,
+            decorEditMode = launcherState.decorEditMode,
+            decorSelectedId = launcherState.decorSelectedId,
         )
         LynTab.APPS -> AppListScreen(
             viewModel = viewModel,

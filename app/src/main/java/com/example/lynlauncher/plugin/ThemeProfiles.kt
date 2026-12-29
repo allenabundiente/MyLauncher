@@ -63,8 +63,9 @@ object ThemeStyles {
     const val NEO = "neo"
     const val FLAT = "flat"
     const val OUTLINE = "outline"
+    const val HUD = "hud"
 
-    val ALL: List<String> = listOf(GLASS, NEO, FLAT, OUTLINE)
+    val ALL: List<String> = listOf(GLASS, NEO, FLAT, OUTLINE, HUD)
 
     fun clean(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: GLASS
 
@@ -72,6 +73,7 @@ object ThemeStyles {
         NEO -> "NEO"
         FLAT -> "FLAT"
         OUTLINE -> "OUTLINE"
+        HUD -> "HUD"
         else -> "GLASS"
     }
 
@@ -79,6 +81,7 @@ object ThemeStyles {
         NEO -> "NEO-SKEUOMORPHISM: SOFT MATTE RAISED CARDS. LIGHT FROM THE TOP LEFT, SHADE AT THE BOTTOM RIGHT. NO BLUR."
         FLAT -> "FLAT: SOLID EVEN CARDS. NO BLUR, SHADOWS OR SHINE."
         OUTLINE -> "OUTLINE: CLEAR ACCENT FRAMES AROUND EACH CARD. ALMOST NO FILL, NO BLUR."
+        HUD -> "HUD: HARD-EDGED INK PANELS, THIN ACCENT LINES, CORNER BRACKETS, BARCODES AND OVERSIZED HEADLINE TYPE. NO BLUR OR SHADOW."
         else -> "GLASS: THE LIQUID GLASS LOOK WITH BLUR, EDGES AND GLOW."
     }
 }

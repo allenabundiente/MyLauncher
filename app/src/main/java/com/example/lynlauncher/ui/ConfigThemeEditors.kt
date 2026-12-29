@@ -266,7 +266,7 @@ internal fun PaletteEditor(
 
     FieldLabel("PALETTE")
     Text(
-        text = "Each card shows the real style of that palette: glass, neo, flat or outline.",
+        text = "Each card shows the real style of that palette: glass, neo, flat, outline or hud.",
         color = palette.mutedText,
         fontSize = 10.sp,
         lineHeight = 15.sp,

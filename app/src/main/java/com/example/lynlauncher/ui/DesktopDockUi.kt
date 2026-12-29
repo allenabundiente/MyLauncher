@@ -183,6 +183,8 @@ internal fun DesktopDockPanel(
     cyberDesktopOn: Boolean,
     radialShortcut: String,
     onToggleWidgetEdit: () -> Unit,
+    decorEditMode: Boolean = false,
+    onEditDecor: () -> Unit = {},
     onClearRecents: () -> Unit,
     onNativeHome: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -359,6 +361,13 @@ internal fun DesktopDockPanel(
                 onDismiss()
                 onToggleWidgetEdit()
             }
+        }
+        DesktopMenuRow(
+            label = if (decorEditMode) "DONE DECOR EDIT" else "EDIT DECORATIONS",
+            accent = palette.accentAmber,
+        ) {
+            onDismiss()
+            onEditDecor()
         }
         if (hasRecents) {
             DesktopMenuRow(label = "CLEAR RECENTS  $clearRecentsShortcut", accent = palette.accentAmber) {

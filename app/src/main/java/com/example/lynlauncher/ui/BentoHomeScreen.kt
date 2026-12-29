@@ -1,6 +1,7 @@
 package com.example.lynlauncher.ui
 
 import android.Manifest
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -77,6 +79,7 @@ import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
+import com.example.lynlauncher.plugin.DecorItem
 import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.GridColumns
@@ -121,6 +124,9 @@ fun BentoHomeScreen(
     openNoteId: String? = null,
     openNoteTick: Int = 0,
     onNoteRequestDone: () -> Unit = {},
+    decorLayouts: Map<String, List<DecorItem>> = emptyMap(),
+    decorEditMode: Boolean = false,
+    decorSelectedId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -153,10 +159,24 @@ fun BentoHomeScreen(
     var optionsCard by remember { mutableStateOf<BentoCard?>(null) }
     var pageManager by remember { mutableStateOf(false) }
     var deletePageTarget by remember { mutableStateOf<Pair<Int, HomePage>?>(null) }
+    val decorOrientation = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        "landscape"
+    } else {
+        "portrait"
+    }
 
     BackHandler(enabled = editMode) {
         editMode = false
         selectedId = null
+    }
+    BackHandler(enabled = decorEditMode) {
+        viewModel.setDecorEditMode(false)
+    }
+    LaunchedEffect(decorEditMode) {
+        if (decorEditMode) {
+            editMode = false
+            selectedId = null
+        }
     }
 
     val folderById = remember(folders) { folders.associateBy { it.id } }
@@ -166,6 +186,9 @@ fun BentoHomeScreen(
     val currentIndex = (pageIndices[variant] ?: 0).coerceIn(0, pages.lastIndex)
     val cards = pages[currentIndex].cards
     val vertical = HomeOrientations.clean(homeOrientation) == HomeOrientations.VERTICAL
+    LaunchedEffect(currentIndex, variant, decorEditMode) {
+        if (decorEditMode) viewModel.setDecorSelected(null)
+    }
 
     // Opens a note picked in Android search or a lyn://note/ link, and moves to its page.
     LaunchedEffect(openNoteTick, openNoteId) {
@@ -209,6 +232,7 @@ fun BentoHomeScreen(
                     controlsCard != null -> { controlsCard = null; true }
                     optionsCard != null -> { optionsCard = null; true }
                     pageManager -> { pageManager = false; true }
+                    decorEditMode -> { viewModel.setDecorEditMode(false); true }
                     editMode -> { editMode = false; selectedId = null; true }
                     else -> false
                 }
@@ -217,6 +241,7 @@ fun BentoHomeScreen(
         bridge.setContext(
             bridgeOwner,
             context@{
+                if (decorEditMode) return@context false
                 if (showAddCard || styleCard != null || cyberStyleCard != null || noteCard != null ||
                     lookCard != null || controlsCard != null || optionsCard != null || pageManager ||
                     deletePageTarget != null
@@ -287,7 +312,7 @@ fun BentoHomeScreen(
             ) {
                 HomeHeader()
 
-                if (showWallpaperPrompt && !editMode) {
+                if (showWallpaperPrompt && !editMode && !decorEditMode) {
                     WallpaperPromptCard(
                         onClick = onPickWallpaper,
                         modifier = Modifier.fillMaxWidth(),
@@ -308,6 +333,12 @@ fun BentoHomeScreen(
                     onManage = {
                         feedback?.dockTap()
                         pageManager = true
+                    },
+                    onDecor = {
+                        feedback?.dockTap()
+                        editMode = false
+                        selectedId = null
+                        viewModel.setDecorEditMode(true)
                     },
                 )
 
@@ -333,6 +364,8 @@ fun BentoHomeScreen(
             val pageContent: @Composable (Int) -> Unit = { pageIndex ->
                 val page = pages.getOrNull(pageIndex)
                 if (page != null) {
+                    val pageDecorKey = "home:${page.id}:$decorOrientation"
+                    val pageDecorItems = decorLayouts[pageDecorKey].orEmpty()
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val viewportHeight = maxHeight
                     Column(
@@ -347,7 +380,27 @@ fun BentoHomeScreen(
                             cards = page.cards,
                             columns = columns,
                             fillHeight = (viewportHeight - 18.dp).coerceAtLeast(0.dp),
-                            editMode = editMode && pageIndex == currentIndex,
+                            editMode = editMode && pageIndex == currentIndex && !decorEditMode,
+                            decorBetween = {
+                                if (!decorEditMode) {
+                                    DecorDisplayLayer(
+                                        items = pageDecorItems,
+                                        modifier = Modifier.matchParentSize(),
+                                    )
+                                }
+                            },
+                            decorEditor = {
+                                if (decorEditMode && pageIndex == currentIndex) {
+                                    DecorEditorLayer(
+                                        layoutKey = pageDecorKey,
+                                        label = "HOME ${pageIndex + 1} · ${decorOrientation.uppercase()}",
+                                        items = pageDecorItems,
+                                        selectedId = decorSelectedId,
+                                        viewModel = viewModel,
+                                        modifier = Modifier.matchParentSize(),
+                                    )
+                                }
+                            },
                             selectedId = selectedId,
                             onSelect = { id ->
                                 selectedId = id?.takeIf { wanted -> page.cards.any { it.id == wanted } }
@@ -550,7 +603,7 @@ fun BentoHomeScreen(
             if (vertical) {
                 VerticalPager(
                     state = pagerState,
-                    userScrollEnabled = !editMode,
+                    userScrollEnabled = !editMode && !decorEditMode,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -559,7 +612,7 @@ fun BentoHomeScreen(
             } else {
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = !editMode,
+                    userScrollEnabled = !editMode && !decorEditMode,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -823,6 +876,7 @@ private fun PageBar(
     onSelect: (Int) -> Unit,
     onAdd: () -> Unit,
     onManage: () -> Unit,
+    onDecor: () -> Unit,
 ) {
     val palette = LocalLynPalette.current
     Row(
@@ -874,6 +928,7 @@ private fun PageBar(
         PageArrow(">", "Next page", enabled = currentIndex < pages.lastIndex) { onSelect(currentIndex + 1) }
         EditChip(label = "+ PAGE", bg = palette.accentCoral, fg = palette.bg, onClick = onAdd)
         EditChip(label = "PAGES", bg = palette.surfaceSecondary.copy(alpha = 0.25f), fg = palette.textOnDark, onClick = onManage)
+        EditChip(label = "DECOR", bg = palette.accentAmber, fg = palette.bg, onClick = onDecor)
     }
 }
 

@@ -367,6 +367,8 @@ fun ConfigTabScreen(
                     widgets = state.desktop.widgets,
                     onUpdate = { viewModel.setCyberGlass(it) },
                     onImportWidgets = { viewModel.saveDesktopWidgets(it) },
+                    wallpaperBlur = state.design.wallpaperBlur,
+                    onWallpaperBlur = viewModel::setWallpaperBlur,
                 )
             }
 

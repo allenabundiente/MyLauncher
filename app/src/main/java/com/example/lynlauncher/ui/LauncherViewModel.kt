@@ -14,6 +14,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.content.pm.PackageInfoCompat
 import com.example.lynlauncher.data.ArtStorage
+import com.example.lynlauncher.data.DecorFiles
 import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.data.LaunchGuard
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
@@ -42,6 +43,11 @@ import com.example.lynlauncher.plugin.CardOverride
 import com.example.lynlauncher.plugin.ControllerPromptFamilies
 import com.example.lynlauncher.plugin.ControllerPromptStyles
 import com.example.lynlauncher.plugin.CustomTheme
+import com.example.lynlauncher.plugin.DecorFonts
+import com.example.lynlauncher.plugin.DecorItem
+import com.example.lynlauncher.plugin.DecorKinds
+import com.example.lynlauncher.plugin.DecorStore
+import com.example.lynlauncher.plugin.DecorTextColors
 import com.example.lynlauncher.plugin.DockFolder
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopSettings
@@ -92,6 +98,8 @@ import com.example.lynlauncher.plugin.ThemeTones
 import com.example.lynlauncher.plugin.ValueClamp
 import com.example.lynlauncher.plugin.WallpaperStyles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -214,6 +222,11 @@ data class LauncherUiState(
     val gameIntro: LynGameIntro = LynGameIntro(),
     /** Optional Cyber Glass add-on settings. Both toggles are off by default. */
     val cyberGlass: CyberGlassSettings = CyberGlassSettings(),
+    /** Free-form PNG and text decorations, keyed by "home:<pageId>:<orientation>" or "desktop:<orientation>". */
+    val decorLayouts: Map<String, List<DecorItem>> = emptyMap(),
+    /** True while the shared decoration editor overlay is open on HOME or desktop. */
+    val decorEditMode: Boolean = false,
+    val decorSelectedId: String? = null,
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
     val message: String? = null,
@@ -312,6 +325,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val design = readDesign(loaded, customThemes)
         val gameIntro = readGameIntro()
         val cyberGlass = CyberGlassSettings.decode(prefs.getString(KEY_CYBER_GLASS, null))
+        val decorLayouts = DecorStore.decode(prefs.getString(KEY_DECOR_LAYOUTS, null))
         val desktopKeys = readDesktopKeys()
         val desktop = DesktopUiState(
             enabled = prefs.getBoolean(KEY_DESKTOP_ON, false),
@@ -389,6 +403,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             wallpaperPath = wallpaperPath,
             gameIntro = gameIntro,
             cyberGlass = cyberGlass,
+            decorLayouts = decorLayouts,
             packSource = if (loaded.imported) "IMPORTED PACK" else "BUILT-IN PACK",
             packFiles = loader.packStatus(),
             snapshotSavedAt = if (snapshotExists) LaunchGuard.snapshotSavedAt(appContext) else 0L,
@@ -478,6 +493,171 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val design = _uiState.value.design.copy(wallpaperStyle = WallpaperStyles.CUSTOM)
             _uiState.update { it.copy(wallpaperPath = path, wallpaperVersion = it.wallpaperVersion + 1) }
             publish(packs, design, message = "WALLPAPER SET")
+        }
+    }
+
+    // ---- free-form decorations (PNG + text layers) ----
+
+    private var decorSaveJob: Job? = null
+
+    private fun scheduleDecorSave() {
+        if (decorSaveJob?.isActive == true) return
+        decorSaveJob = viewModelScope.launch {
+            delay(220)
+            prefs.edit().putString(KEY_DECOR_LAYOUTS, DecorStore.encode(_uiState.value.decorLayouts).toString()).apply()
+            decorSaveJob = null
+        }
+    }
+
+    /** Writes pending decoration changes right away, for example when edit mode closes. */
+    private fun flushDecorSave() {
+        decorSaveJob?.cancel()
+        decorSaveJob = null
+        prefs.edit().putString(KEY_DECOR_LAYOUTS, DecorStore.encode(_uiState.value.decorLayouts).toString()).apply()
+    }
+
+    fun setDecorEditMode(on: Boolean) {
+        if (!on) flushDecorSave()
+        _uiState.update {
+            it.copy(
+                decorEditMode = on,
+                decorSelectedId = null,
+                message = if (on) "DECOR EDIT: DRAG, PINCH, ROTATE. DONE LOCKS THE LAYOUT." else "DECOR LOCKED",
+            )
+        }
+    }
+
+    fun setDecorSelected(id: String?) {
+        _uiState.update { it.copy(decorSelectedId = id) }
+    }
+
+    private fun updateDecorList(key: String, transform: (List<DecorItem>) -> List<DecorItem>) {
+        val cleanKey = DecorStore.cleanKey(key)
+        if (cleanKey.isEmpty()) return
+        _uiState.update { state ->
+            val current = state.decorLayouts[cleanKey].orEmpty()
+            val next = transform(current).take(DecorStore.MAX_ITEMS_PER_LAYOUT).map { DecorStore.cleanItem(it) }
+            val layouts = LinkedHashMap(state.decorLayouts)
+            if (next.isEmpty()) layouts.remove(cleanKey) else layouts[cleanKey] = next
+            state.copy(decorLayouts = layouts)
+        }
+        scheduleDecorSave()
+    }
+
+    /** Copies a picked image into app storage and adds it as a borderless PNG layer. */
+    fun importDecorImage(key: String, uri: Uri, containerAspect: Float) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(message = "IMPORTING PNG...") }
+            val imported = withContext(Dispatchers.IO) { DecorFiles.importImage(appContext, uri) }
+            if (imported == null) {
+                _uiState.update { it.copy(message = "PNG NOT ADDED: PICK AN IMAGE UNDER 60 MP") }
+                return@launch
+            }
+            val cleanKey = DecorStore.cleanKey(key)
+            val existing = _uiState.value.decorLayouts[cleanKey].orEmpty()
+            val aspect = if (containerAspect.isFinite() && containerAspect > 0.05f) containerAspect else 1f
+            val imageAspect = (imported.width.toFloat() / imported.height.coerceAtLeast(1)).coerceIn(0.05f, 20f)
+            val rawW = 0.42f
+            val rawH = rawW * aspect / imageAspect
+            val h = rawH.coerceIn(0.10f, 0.75f)
+            val w = (if (rawH > 0.75f || rawH < 0.10f) h * imageAspect / aspect else rawW).coerceIn(0.08f, 0.92f)
+            val slot = existing.size % 5
+            val item = DecorStore.cleanItem(
+                DecorItem(
+                    id = DecorStore.newId(),
+                    kind = DecorKinds.IMAGE,
+                    x = (0.5f + (slot - 2) * 0.035f).coerceIn(0f, 1f),
+                    y = (0.5f + ((slot % 3) - 1) * 0.035f).coerceIn(0f, 1f),
+                    w = w,
+                    h = h,
+                    file = imported.name,
+                    locked = false,
+                ),
+            )
+            updateDecorList(cleanKey) { it + item }
+            _uiState.update { it.copy(decorSelectedId = item.id, message = "PNG ADDED · DRAG, PINCH, ROTATE") }
+        }
+    }
+
+    /** Adds a free text layer with a bundled open-license font. */
+    fun addDecorText(key: String) {
+        val cleanKey = DecorStore.cleanKey(key)
+        val existing = _uiState.value.decorLayouts[cleanKey].orEmpty()
+        val slot = existing.size % 5
+        val item = DecorStore.cleanItem(
+            DecorItem(
+                id = DecorStore.newId(),
+                kind = DecorKinds.TEXT,
+                x = (0.5f + (slot - 2) * 0.035f).coerceIn(0f, 1f),
+                y = 0.42f,
+                w = 0.55f,
+                h = 0.16f,
+                text = "LYN",
+                font = DecorFonts.ORBITRON,
+                colorRole = DecorTextColors.TEXT,
+                locked = false,
+            ),
+        )
+        updateDecorList(cleanKey) { it + item }
+        _uiState.update { it.copy(decorSelectedId = item.id, message = "TEXT ADDED · TAP TO EDIT") }
+    }
+
+    fun updateDecorItem(key: String, item: DecorItem) {
+        updateDecorList(key) { list -> list.map { if (it.id == item.id) item else it } }
+    }
+
+    /** Moves one item in the shared image/text layer list. +1 moves it forward (above), -1 back (below). */
+    fun moveDecorItem(key: String, id: String, delta: Int) {
+        updateDecorList(key) { list ->
+            val index = list.indexOfFirst { it.id == id }
+            val target = (index + delta).coerceIn(0, list.lastIndex)
+            if (index < 0 || target == index) return@updateDecorList list
+            val next = list.toMutableList()
+            val moved = next.removeAt(index)
+            next.add(target, moved)
+            next
+        }
+    }
+
+    fun duplicateDecorItem(key: String, id: String) {
+        var newId: String? = null
+        updateDecorList(key) { list ->
+            val index = list.indexOfFirst { it.id == id }
+            if (index < 0) return@updateDecorList list
+            val source = list[index]
+            val copy = DecorStore.cleanItem(
+                source.copy(
+                    id = DecorStore.newId(),
+                    x = (source.x + 0.04f).coerceIn(0f, 1f),
+                    y = (source.y + 0.04f).coerceIn(0f, 1f),
+                    locked = false,
+                ),
+            )
+            newId = copy.id
+            val next = list.toMutableList()
+            next.add(index + 1, copy)
+            next
+        }
+        newId?.let { selected -> _uiState.update { it.copy(decorSelectedId = selected) } }
+    }
+
+    fun removeDecorItem(key: String, id: String) {
+        val cleanKey = DecorStore.cleanKey(key)
+        val removed = _uiState.value.decorLayouts[cleanKey]?.firstOrNull { it.id == id } ?: return
+        updateDecorList(cleanKey) { list -> list.filterNot { it.id == id } }
+        _uiState.update {
+            it.copy(
+                decorSelectedId = if (it.decorSelectedId == id) null else it.decorSelectedId,
+                message = "DECORATION REMOVED",
+            )
+        }
+        if (removed.kind == DecorKinds.IMAGE && removed.file.isNotEmpty()) {
+            val stillUsed = _uiState.value.decorLayouts.values.any { list ->
+                list.any { it.kind == DecorKinds.IMAGE && it.file == removed.file }
+            }
+            if (!stillUsed) {
+                viewModelScope.launch(Dispatchers.IO) { DecorFiles.delete(appContext, removed.file) }
+            }
         }
     }
 
@@ -751,6 +931,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clean = ValueClamp.wallpaperStrength(value)
         prefs.edit().putFloat(KEY_WALL_STRENGTH, clean).apply()
         publish(packs, _uiState.value.design.copy(wallpaperStrength = clean))
+    }
+
+    /** Turns the wallpaper blur off (crisp wallpaper) without changing panel glass blur. */
+    fun setWallpaperBlur(on: Boolean) {
+        prefs.edit().putBoolean(KEY_WALLPAPER_BLUR, on).apply()
+        publish(
+            packs,
+            _uiState.value.design.copy(wallpaperBlur = on),
+            message = if (on) "WALLPAPER BLUR: ON" else "WALLPAPER BLUR: OFF · CRISP WALLPAPER",
+        )
     }
 
     fun setIconShape(shape: String) {
@@ -2094,7 +2284,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun resetToDefaults() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { loader.resetAll() }
+            decorSaveJob?.cancel()
+            decorSaveJob = null
+            withContext(Dispatchers.IO) {
+                loader.resetAll()
+                DecorFiles.deleteAll(appContext)
+            }
             ArtStorage.delete(appContext, prefs.getString(KEY_WALLPAPER, null))
             ArtStorage.delete(appContext, _uiState.value.gameIntro.videoPath)
             _uiState.value.heroArts.values.forEach { path -> ArtStorage.delete(appContext, path) }
@@ -2195,6 +2390,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
                 .remove(KEY_DESKTOP_THEME)
                 .remove(KEY_CYBER_GLASS)
+                .remove(KEY_DECOR_LAYOUTS)
                 .apply()
             CyberAlarmScheduler.sync(appContext, emptyList())
             DesktopDockService.stop(appContext)
@@ -2220,6 +2416,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     theme = it.theme.copy(customThemes = emptyList()),
                     gameIntro = LynGameIntro(),
                     cyberGlass = CyberGlassSettings(),
+                    decorLayouts = emptyMap(),
+                    decorEditMode = false,
+                    decorSelectedId = null,
                     dock = it.dock.copy(order = emptyList(), hidden = emptySet(), iconDp = DockSettings.DEFAULT_ICON_DP),
                     desktop = DesktopUiState(),
                 )
@@ -2755,6 +2954,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("preset", design.preset)
                             .put("wallpaperStyle", design.wallpaperStyle)
                             .put("wallpaperStrength", design.wallpaperStrength.toDouble())
+                            .put("wallpaperBlur", design.wallpaperBlur)
                             .put("iconShape", design.iconShape)
                             .put("effectPreset", design.effectPreset)
                             .put("effectForce", design.effectForce)
@@ -2878,6 +3078,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     root.put("heroArts", HeroArts.encode(state.heroArts))
                     root.put("apps", AppOverrides.encode(state.appOverrides))
                     root.put("themes", ThemeProfiles.encode(state.customThemes))
+                    root.put("decorLayouts", DecorStore.encode(state.decorLayouts))
                     root.put("webApps", WebApps.encode(WebApps.list(appContext)))
                     val intro = state.gameIntro
                     root.put(
@@ -3062,6 +3263,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             wallpaperStyle = designObj?.optString("wallpaperStyle")?.let { WallpaperStyles.clean(it) } ?: current.design.wallpaperStyle,
             wallpaperStrength = designObj?.optDouble("wallpaperStrength", Double.NaN)?.takeIf { it.isFinite() }
                 ?.let { ValueClamp.wallpaperStrength(it.toFloat()) } ?: current.design.wallpaperStrength,
+            wallpaperBlur = designObj?.optBoolean("wallpaperBlur", current.design.wallpaperBlur)
+                ?: current.design.wallpaperBlur,
             iconShape = designObj?.optString("iconShape")?.let { IconShapes.clean(it) } ?: current.design.iconShape,
             effectPreset = designObj?.optString("effectPreset")?.let { EffectPresets.clean(it) } ?: current.design.effectPreset,
             effectForce = designObj?.optBoolean("effectForce", current.design.effectForce) ?: current.design.effectForce,
@@ -3106,6 +3309,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsEdit.putString(KEY_PRESET, design.preset)
         prefsEdit.putString(KEY_WALL_STYLE, design.wallpaperStyle)
         prefsEdit.putFloat(KEY_WALL_STRENGTH, design.wallpaperStrength)
+        prefsEdit.putBoolean(KEY_WALLPAPER_BLUR, design.wallpaperBlur)
         prefsEdit.putString(KEY_ICON_SHAPE, design.iconShape)
         prefsEdit.putString(KEY_EFFECTS, design.effectPreset)
         prefsEdit.putBoolean(KEY_EFFECT_FORCE, design.effectForce)
@@ -3414,6 +3618,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             next
         } else null
+        val decorObj = settings.optJSONObject("decorLayouts")
+        val decorLayouts = if (decorObj != null) {
+            val decoded = DecorStore.decodeObject(decorObj)
+            prefsEdit.putString(KEY_DECOR_LAYOUTS, DecorStore.encode(decoded).toString())
+            decoded
+        } else {
+            current.decorLayouts
+        }
         prefsEdit.apply()
 
         // Web apps were checked by the backup import. Missing block in old backups keeps the current list.
@@ -3448,6 +3660,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 dock = it.dock.copy(order = dockOrder, hidden = dockHidden, iconDp = dockIconDp),
                 desktop = desktopState ?: it.desktop,
                 cyberGlass = cyberGlass,
+                decorLayouts = decorLayouts,
+                decorEditMode = false,
+                decorSelectedId = null,
             )
         }
         syncCyberAlarms()
@@ -3491,6 +3706,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             wallpaperStyle = WallpaperStyles.clean(prefs.getString(KEY_WALL_STYLE, null) ?: defaults.wallpaperStyle),
             wallpaperStrength = prefFloat(KEY_WALL_STRENGTH, defaults.wallpaperStrength)
                 .let { if (it.isFinite()) ValueClamp.wallpaperStrength(it) else defaults.wallpaperStrength },
+            wallpaperBlur = prefs.getBoolean(KEY_WALLPAPER_BLUR, defaults.wallpaperBlur),
             iconShape = IconShapes.clean(prefs.getString(KEY_ICON_SHAPE, null) ?: defaults.iconShape),
             effectPreset = EffectPresets.clean(prefs.getString(KEY_EFFECTS, null) ?: defaults.effectPreset),
             effectForce = prefs.getBoolean(KEY_EFFECT_FORCE, false),
@@ -3573,6 +3789,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_PRESET)
             .remove(KEY_WALL_STYLE)
             .remove(KEY_WALL_STRENGTH)
+            .remove(KEY_WALLPAPER_BLUR)
             .remove(KEY_ICON_SHAPE)
             .remove(KEY_EFFECTS)
             .remove(KEY_PROMPT_FAMILY)
@@ -3671,6 +3888,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_PRESET = "design_preset"
         const val KEY_WALL_STYLE = "design_wallpaper_style"
         const val KEY_WALL_STRENGTH = "design_wallpaper_strength"
+        const val KEY_WALLPAPER_BLUR = "design_wallpaper_blur"
         const val KEY_ICON_SHAPE = "design_icon_shape"
         const val KEY_EFFECTS = "design_effect_preset"
         const val KEY_EFFECT_FORCE = "design_effect_force"
@@ -3742,6 +3960,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_HIDDEN_USAGE = "desktop_hidden_usage"
         const val KEY_DESKTOP_USAGE_HIDDEN_AT = "desktop_usage_hidden_at"
         const val KEY_DESKTOP_THEME = "desktop_theme"
+        const val KEY_DECOR_LAYOUTS = "decor_layouts_v1"
         const val KEY_CYBER_GLASS = "cyber_glass"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"
         const val KEY_WAVE_STYLE = "media_wave_style"

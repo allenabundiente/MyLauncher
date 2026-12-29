@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.lynlauncher.plugin.LynGeometry
+import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -165,15 +168,21 @@ fun Modifier.glass(
     val backdrop = LocalLynGlassBackdrop.current
     val wallpaperTint = LocalLynGlassTint.current
     val style = ThemeStyles.clean(LocalLynThemeStyle.current)
-    val accent = LocalLynPalette.current.accentCoral
+    val palette = LocalLynPalette.current
+    val accent = palette.accentCoral
     val neo = style == ThemeStyles.NEO
+    val hud = style == ThemeStyles.HUD
+    // HUD panels are hard-edged rectangles even when the caller asks for rounded corners.
+    val frameShape = if (hud) RectangleShape else shape
     val elev = elevation * (if (neo) 1.15f else 1f) * geometry.shadowScale.coerceIn(0f, 2f)
     val borderWidth = geometry.borderWidthDp.coerceIn(0f, 3f).dp
     var result = this
-    if (style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && elev > 0.dp && effects.softShadows) {
+    if (style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && style != ThemeStyles.HUD &&
+        elev > 0.dp && effects.softShadows
+    ) {
         result = result.shadow(
             elevation = elev,
-            shape = shape,
+            shape = frameShape,
             clip = false,
             ambientColor = Color.Black.copy(alpha = if (neo) 0.30f else 0.42f),
             spotColor = Color.Black.copy(alpha = if (neo) 0.40f else 0.52f),
@@ -196,15 +205,16 @@ fun Modifier.glass(
     val config = LocalConfiguration.current
     val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
     val rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
-    result = result.clip(shape)
+    result = result.clip(frameShape)
     when (style) {
         ThemeStyles.NEO -> {
             result = result
                 .background(neoFill(fill, geometry.glassOpacity, opacityScale))
-                .neoBevel(shape)
+                .neoBevel(frameShape)
         }
         ThemeStyles.FLAT -> result = result.background(flatFill(fill, opacityScale))
         ThemeStyles.OUTLINE -> result = result.background(fill.copy(alpha = 0.12f * scale))
+        ThemeStyles.HUD -> result = result.background(flatFill(fill, scale))
         else -> {
             // API 33+ QUALITY: draw the wallpaper slice directly behind this panel, add a tint
             // blended from the wallpaper hue and palette, and faint static noise.
@@ -230,7 +240,7 @@ fun Modifier.glass(
                 result = result.background(body)
                 if (!perf) result = result.glassNoise()
             }
-            result = result.glassOptics(shape, refraction = effects.refraction)
+            result = result.glassOptics(frameShape, refraction = effects.refraction)
         }
     }
     val borderAlpha = borderOpacity.coerceIn(0f, 1f)
@@ -238,7 +248,13 @@ fun Modifier.glass(
         // A clear accent frame. The width never drops below 1.4dp so the frame stays visible.
         val frame = if (borderWidth > 1.4.dp) borderWidth else 1.4.dp
         if (borderAlpha > 0f) {
-            result = result.border(frame, accent.copy(alpha = 0.85f * borderAlpha), shape)
+            result = result.border(frame, accent.copy(alpha = 0.85f * borderAlpha), frameShape)
+        }
+    } else if (style == ThemeStyles.HUD) {
+        if (showBorder && borderAlpha > 0f && !cyberOn) {
+            result = result
+                .border(1.dp, accent.copy(alpha = 0.85f * borderAlpha), frameShape)
+                .hudFrame(palette, borderAlpha)
         }
     } else if (style == ThemeStyles.GLASS && showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
         // 1 dp rim: bright at the top-left and nearly invisible elsewhere.
@@ -249,7 +265,7 @@ fun Modifier.glass(
             start = Offset.Zero,
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
         )
-        result = result.border(borderWidth, edge, shape)
+        result = result.border(borderWidth, edge, frameShape)
     }
     // Cyber Glass frame: accent edge, notched or angled corners, brackets and hazard stripes.
     if (cyberStyle != null) {
@@ -625,3 +641,51 @@ half4 main(float2 coord) {
     return half4(acc.r, acc.g, acc.b, alpha);
 }
 """
+
+/** HUD frame drawn over a panel: corner brackets, top rule and a small barcode block. */
+private fun Modifier.hudFrame(palette: LynPalette, alpha: Float): Modifier = drawWithContent {
+    drawContent()
+    val w = size.width
+    val h = size.height
+    if (w < 32f || h < 24f) return@drawWithContent
+    val a = alpha.coerceIn(0f, 1f)
+    val accent = palette.accentCoral
+    val ink = palette.textOnDark
+    val inset = 3.dp.toPx()
+    val arm = minOf(14.dp.toPx(), w * 0.14f, h * 0.28f)
+    val stroke = 1.6.dp.toPx()
+    // Corner brackets.
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(inset, inset + arm), Offset(inset, inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(inset, inset), Offset(inset + arm, inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(w - inset - arm, inset), Offset(w - inset, inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(w - inset, inset), Offset(w - inset, inset + arm), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(inset, h - inset - arm), Offset(inset, h - inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(inset, h - inset), Offset(inset + arm, h - inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(w - inset - arm, h - inset), Offset(w - inset, h - inset), strokeWidth = stroke)
+    drawLine(accent.copy(alpha = 0.9f * a), Offset(w - inset, h - inset), Offset(w - inset, h - inset - arm), strokeWidth = stroke)
+    // Thin HUD rule along the top edge and a short accent tick.
+    drawLine(
+        color = accent.copy(alpha = 0.55f * a),
+        start = Offset(inset + arm + 5.dp.toPx(), inset),
+        end = Offset((inset + arm + 5.dp.toPx() + w * 0.22f).coerceAtMost(w - inset - arm - 5.dp.toPx()), inset),
+        strokeWidth = 1.dp.toPx(),
+    )
+    // Barcode block at the lower right inside the panel.
+    val barH = 3.5.dp.toPx()
+    val barTop = h - inset - barH - 1.dp.toPx()
+    val maxW = (w * 0.18f).coerceAtMost(46.dp.toPx())
+    var x = w - inset - 4.dp.toPx() - maxW
+    val end = w - inset - 4.dp.toPx()
+    var i = 0
+    while (x < end && i < 20) {
+        val barW = (if (i % 3 == 0) 2.2.dp.toPx() else 1.dp.toPx()).coerceAtMost(end - x)
+        if (barW <= 0f) break
+        drawRect(
+            color = (if (i % 5 == 0) accent else ink).copy(alpha = 0.55f * a),
+            topLeft = Offset(x, barTop),
+            size = Size(barW, barH),
+        )
+        x += barW + 1.6.dp.toPx()
+        i += 1
+    }
+}

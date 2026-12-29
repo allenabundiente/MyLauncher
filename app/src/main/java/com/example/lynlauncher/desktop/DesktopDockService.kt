@@ -136,6 +136,11 @@ class DesktopDockService : Service() {
                 palette.textOnDark.copy(alpha = 0.30f).toArgb(),
                 dp(1),
             )
+            ThemeStyles.HUD -> Triple(
+                palette.surfaceContrast.copy(alpha = 0.96f).toArgb(),
+                palette.accentCoral.copy(alpha = 0.85f).toArgb(),
+                dp(1),
+            )
             else -> Triple(
                 palette.surfaceContrast.copy(alpha = 0.90f).toArgb(),
                 palette.textOnDark.copy(alpha = 0.22f).toArgb(),

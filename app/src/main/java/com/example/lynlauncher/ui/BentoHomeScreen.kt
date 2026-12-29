@@ -575,8 +575,8 @@ fun BentoHomeScreen(
                 apps = apps,
                 onDismiss = { showAddCard = false },
                 onAddType = { type, cardVariant ->
-                    viewModel.addBentoCard(variant, type, cardVariant = cardVariant)
-                    if (type == CyberWidgets.CG_ALARM) askAlarmPermission()
+                    val added = viewModel.addBentoCard(variant, type, cardVariant = cardVariant)
+                    if (added && type == CyberWidgets.CG_ALARM) askAlarmPermission()
                     showAddCard = false
                 },
                 onAddFolder = { folder ->

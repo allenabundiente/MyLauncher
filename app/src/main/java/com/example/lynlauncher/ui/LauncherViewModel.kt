@@ -1224,6 +1224,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Saves desktop widgets, validated and clamped. Bad types and bounds are dropped or clamped. */
     fun saveDesktopWidgets(widgets: List<DesktopWidget>) {
         val clean = DesktopWidgets.clean(widgets)
+        val keptIds = clean.mapTo(HashSet()) { it.id }
+        clearCyberWidgetStyles(_uiState.value.desktop.widgets.map { it.id }.filterNot { it in keptIds })
         prefs.edit().apply {
             if (clean.isEmpty()) {
                 remove(KEY_DESKTOP_WIDGETS)
@@ -1237,6 +1239,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Removes every desktop widget. */
     fun clearDesktopWidgets() {
+        clearCyberWidgetStyles(_uiState.value.desktop.widgets.map { it.id })
         prefs.edit().remove(KEY_DESKTOP_WIDGETS).apply()
         _uiState.update {
             it.copy(desktop = it.desktop.copy(widgets = emptyList()), message = "DESKTOP WIDGETS REMOVED")
@@ -1342,6 +1345,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }.apply()
         _uiState.update { it.copy(cyberGlass = clean) }
+    }
+
+    /** Clears per-widget Cyber style entries for removed desktop widgets or HOME cards. */
+    private fun clearCyberWidgetStyles(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val current = _uiState.value.cyberGlass
+        val kept = current.widgetStyles.filterKeys { it !in keys }
+        if (kept.size == current.widgetStyles.size) return
+        setCyberGlass(current.copy(widgetStyles = kept))
     }
 
     /** Sets the Dex theme id, or FOLLOW to follow the active launcher theme. Bad ids fall back to FOLLOW. */
@@ -2040,6 +2052,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         val nextIndices = _uiState.value.homePageIndex + (variant to pageIndexFor(variant).coerceIn(0, next.lastIndex))
         saveHomePages(_uiState.value.homePages + (variant to next), nextIndices)
+        clearCyberWidgetStyles(removed.cards.map { CyberWidgets.homeKey(variant, it.id) })
         // A page theme belongs to that page, so it goes with the page.
         val pageThemes = _uiState.value.design.homePageThemes
         if (removed.id in pageThemes) {
@@ -2170,10 +2183,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             saveHeroArts(_uiState.value.heroArts - key)
         }
         saveCurrentCards(variant, current.filterNot { it.id == id })
+        clearCyberWidgetStyles(listOf(CyberWidgets.homeKey(variant, id)))
     }
 
     fun resetBentoLayout(variant: String) {
         if (variant !in BentoLayouts.VARIANTS) return
+        val removedStyles = pagesFor(variant).flatMap { page ->
+            page.cards.map { CyberWidgets.homeKey(variant, it.id) }
+        }
         val next = _uiState.value.homePages - variant
         val arts = _uiState.value.heroArts
         val dropped = arts.filterKeys { it.startsWith("$variant:") }
@@ -2184,6 +2201,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .putString(KEY_HERO_ARTS, HeroArts.encode(newArts).toString())
             .apply()
         saveHomePages(next, nextIndices)
+        clearCyberWidgetStyles(removedStyles)
         _uiState.update {
             it.copy(
                 home = it.home.copy(heroArts = newArts),

@@ -176,6 +176,14 @@ internal fun EffectsSection(
     val effects = LocalLynEffects.current
     val chosenLabel = EffectPresets.label(state.design.effectPreset)
     val effectiveLabel = EffectPresets.label(effects.effective)
+    val activeWhy = when {
+        effects.superPerformance -> "SUPER PERFORMANCE"
+        effects.forcedReason != null -> effects.forcedReason
+        effects.forceOverride && effects.autoReason != null -> "OVERRIDE ON · ${effects.autoReason}"
+        effects.forceOverride -> "OVERRIDE ON"
+        effects.reducedMotion -> "REDUCED MOTION"
+        else -> "SAVED CHOICE"
+    }
     var confirmOverride by remember { mutableStateOf(false) }
 
     ConfigCard {
@@ -186,6 +194,44 @@ internal fun EffectsSection(
                     label = EffectPresets.label(id),
                     selected = state.design.effectPreset == id,
                 ) { viewModel.setEffectPreset(id) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surfaceSecondary.copy(alpha = 0.18f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ACTIVE NOW: $effectiveLabel",
+                    color = palette.accentAmber,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.7.sp,
+                )
+                Text(
+                    text = "WHY: $activeWhy",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    lineHeight = 12.sp,
+                )
+            }
+            if (chosenLabel != effectiveLabel) {
+                Text(
+                    text = "SAVED: $chosenLabel",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.5.sp,
+                )
             }
         }
         Spacer(Modifier.height(10.dp))

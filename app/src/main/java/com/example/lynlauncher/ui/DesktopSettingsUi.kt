@@ -997,7 +997,37 @@ internal fun MediaControlChip(
 
 internal const val SNAP_EDGE = 0.018f
 
-internal enum class SnapHint { LEFT, RIGHT, TOP }
+internal enum class SnapHint { LEFT, RIGHT, TOP, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+/** Snap target for a window near an edge or corner. Corners win over edges. */
+internal fun windowSnapHint(w: DesktopWindow): SnapHint? {
+    if (w.maximized) return null
+    val left = w.x <= SNAP_EDGE
+    val right = w.x + w.w >= 1f - SNAP_EDGE
+    val top = w.y <= SNAP_EDGE
+    val bottom = w.y + w.h >= 1f - SNAP_EDGE
+    return when {
+        left && top -> SnapHint.TOP_LEFT
+        right && top -> SnapHint.TOP_RIGHT
+        left && bottom -> SnapHint.BOTTOM_LEFT
+        right && bottom -> SnapHint.BOTTOM_RIGHT
+        left -> SnapHint.LEFT
+        right -> SnapHint.RIGHT
+        top -> SnapHint.TOP
+        else -> null
+    }
+}
+
+/** Saved bounds after a window drop on a snap target. */
+internal fun snapWindow(w: DesktopWindow, hint: SnapHint): DesktopWindow = when (hint) {
+    SnapHint.LEFT -> w.copy(x = 0f, y = 0f, w = 0.5f, h = 1f, maximized = false)
+    SnapHint.RIGHT -> w.copy(x = 0.5f, y = 0f, w = 0.5f, h = 1f, maximized = false)
+    SnapHint.TOP -> w.copy(maximized = true)
+    SnapHint.TOP_LEFT -> w.copy(x = 0f, y = 0f, w = 0.5f, h = 0.5f, maximized = false)
+    SnapHint.TOP_RIGHT -> w.copy(x = 0.5f, y = 0f, w = 0.5f, h = 0.5f, maximized = false)
+    SnapHint.BOTTOM_LEFT -> w.copy(x = 0f, y = 0.5f, w = 0.5f, h = 0.5f, maximized = false)
+    SnapHint.BOTTOM_RIGHT -> w.copy(x = 0.5f, y = 0.5f, w = 0.5f, h = 0.5f, maximized = false)
+}
 
 // Snap helpers for Cyber Glass desktop widgets: 0.02 grid steps and the left, middle and right edges.
 internal fun snapCyberAxis(value: Float, size: Float): Float {
@@ -1070,6 +1100,30 @@ internal fun DesktopWindowLayer(
                     py = 0f
                     pw = 1f
                     ph = 1f
+                }
+                SnapHint.TOP_LEFT -> {
+                    px = 0f
+                    py = 0f
+                    pw = 0.5f
+                    ph = 0.5f
+                }
+                SnapHint.TOP_RIGHT -> {
+                    px = 0.5f
+                    py = 0f
+                    pw = 0.5f
+                    ph = 0.5f
+                }
+                SnapHint.BOTTOM_LEFT -> {
+                    px = 0f
+                    py = 0.5f
+                    pw = 0.5f
+                    ph = 0.5f
+                }
+                SnapHint.BOTTOM_RIGHT -> {
+                    px = 0.5f
+                    py = 0.5f
+                    pw = 0.5f
+                    ph = 0.5f
                 }
             }
             val previewShape = RoundedCornerShape(16.dp)
@@ -1314,6 +1368,43 @@ internal fun DesktopWindowFrame(
             }
         }
         if (!window.maximized) {
+            // Right and bottom edge grips resize one axis. The corner grip resizes both.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(14.dp)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+                    .pointerInput(window.panel) {
+                        detectDragGestures(
+                            onDragStart = { onFocus() },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                onResize(delta.x, 0f)
+                            },
+                            onDragEnd = { onResizeEnd() },
+                            onDragCancel = { onResizeEnd() },
+                        )
+                    },
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .background(palette.surfaceSecondary.copy(alpha = 0.22f))
+                    .pointerInput(window.panel) {
+                        detectDragGestures(
+                            onDragStart = { onFocus() },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                onResize(0f, delta.y)
+                            },
+                            onDragEnd = { onResizeEnd() },
+                            onDragCancel = { onResizeEnd() },
+                        )
+                    },
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

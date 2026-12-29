@@ -251,8 +251,8 @@ class LauncherPackLoader(private val context: Context) {
 
     // ---- backup ----
 
-    /** Builds a versioned full profile JSON text: imported packs, user layout and settings. */
-    fun exportBackup(settings: JSONObject): String {
+    /** Builds a versioned full profile JSON text: imported packs, user layout, settings and media. */
+    fun exportBackup(settings: JSONObject, media: JSONObject? = null): String {
         val root = JSONObject()
         root.put("format", PROFILE_FORMAT)
         root.put("version", PROFILE_VERSION)
@@ -267,15 +267,56 @@ class LauncherPackLoader(private val context: Context) {
         root.put("packs", packs)
         readUserFoldersText()?.let { root.put("userFolders", it) }
         root.put("settings", settings)
+        if (media != null && media.length() > 0) root.put("media", media)
         return root.toString(2)
+    }
+
+    /** Checks a profile without changing any file or setting. */
+    fun previewBackup(bytes: ByteArray): BackupResult {
+        val parsed = parseProfile(bytes)
+        if (!parsed.ok) return parsed
+        return parsed.copy(
+            packs = emptyMap(),
+            userFoldersText = null,
+            settings = null,
+            wallpaperBytes = null,
+            heroArtBytes = emptyMap(),
+            webIconBytes = emptyMap(),
+            introVideoBytes = null,
+        )
     }
 
     /**
      * Validates a profile (or an old version 1 backup), then replaces imported packs and the user
-     * layout. Settings stay with the caller, and the wallpaper image bytes are returned separately.
+     * layout. Settings stay with the caller, and the wallpaper and media bytes are returned separately.
      */
     fun importBackup(bytes: ByteArray): BackupResult {
-        if (bytes.size > MAX_PROFILE_BYTES) return BackupResult(false, "PROFILE IS OVER 24 MB")
+        val parsed = parseProfile(bytes)
+        if (!parsed.ok) return parsed
+        val applied = runCatching {
+            packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+            if (userLayoutFile.exists()) userLayoutFile.delete()
+            true
+        }.getOrDefault(false)
+        if (!applied) return BackupResult(false, "OLD PACKS COULD NOT BE CLEARED")
+
+        for ((name, text) in parsed.packs) {
+            if (!writeAtomic(File(packsDir, name), text)) {
+                return BackupResult(false, "BACKUP COULD NOT BE SAVED")
+            }
+        }
+        if (parsed.userFoldersText != null && !writeAtomic(userLayoutFile, parsed.userFoldersText)) {
+            return BackupResult(false, "BACKUP LAYOUT COULD NOT BE SAVED")
+        }
+        return parsed.copy(
+            message = if (parsed.preview?.legacy == true) "BACKUP RESTORED" else "PROFILE RESTORED",
+            packs = emptyMap(),
+            userFoldersText = null,
+        )
+    }
+
+    private fun parseProfile(bytes: ByteArray): BackupResult {
+        if (bytes.size > MAX_PROFILE_BYTES) return BackupResult(false, "PROFILE IS OVER 72 MB")
         val root = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
             ?: return BackupResult(false, "PROFILE IS NOT VALID JSON")
         val format = root.optString("format")
@@ -349,27 +390,95 @@ class LauncherPackLoader(private val context: Context) {
                 wallpaperBytes = decoded
             }
         }
-        val applied = runCatching {
-            packsDir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
-            if (userLayoutFile.exists()) userLayoutFile.delete()
-            true
-        }.getOrDefault(false)
-        if (!applied) return BackupResult(false, "OLD PACKS COULD NOT BE CLEARED")
 
-        for ((name, text) in files) {
-            if (!writeAtomic(File(packsDir, name), text)) {
-                return BackupResult(false, "BACKUP COULD NOT BE SAVED")
+        // Optional media blocks: hero art PNGs, web app icons and the intro video. Check all first.
+        val heroArtBytes = LinkedHashMap<String, ByteArray>()
+        val webIconBytes = LinkedHashMap<String, ByteArray>()
+        var introVideoBytes: ByteArray? = null
+        val rawMedia = root.opt("media")
+        if (rawMedia != null && rawMedia != JSONObject.NULL && rawMedia !is JSONObject) {
+            return BackupResult(false, "MEDIA IN PROFILE IS NOT VALID")
+        }
+        val mediaObj = rawMedia as? JSONObject
+        if (mediaObj != null) {
+            val heroObj = mediaObj.optJSONObject("heroArt")
+            if (heroObj != null) {
+                if (heroObj.length() > 32) return BackupResult(false, "HERO ART IN PROFILE IS TOO LARGE")
+                val names = heroObj.keys()
+                while (names.hasNext()) {
+                    val name = names.next()
+                    val key = HeroArts.cleanKey(name) ?: return BackupResult(false, "HERO ART IN PROFILE IS NOT VALID")
+                    val data = heroObj.optString(name, "")
+                    val decoded = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
+                    if (decoded == null || decoded.isEmpty() || decoded.size > MAX_MEDIA_HERO_EACH) {
+                        return BackupResult(false, "HERO ART IN PROFILE IS NOT VALID")
+                    }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(decoded, 0, decoded.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        return BackupResult(false, "HERO ART IN PROFILE IS NOT AN IMAGE")
+                    }
+                    heroArtBytes[key] = decoded
+                }
+            }
+            val iconsObj = mediaObj.optJSONObject("webIcons")
+            if (iconsObj != null) {
+                if (iconsObj.length() > 24) return BackupResult(false, "WEB ICONS IN PROFILE ARE TOO LARGE")
+                val names = iconsObj.keys()
+                while (names.hasNext()) {
+                    val name = names.next()
+                    val id = WebApps.cleanId(name) ?: return BackupResult(false, "WEB ICON IN PROFILE IS NOT VALID")
+                    val data = iconsObj.optString(name, "")
+                    val decoded = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
+                    if (decoded == null || decoded.isEmpty() || decoded.size > MAX_MEDIA_WEB_ICON) {
+                        return BackupResult(false, "WEB ICON IN PROFILE IS NOT VALID")
+                    }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(decoded, 0, decoded.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        return BackupResult(false, "WEB ICON IN PROFILE IS NOT AN IMAGE")
+                    }
+                    webIconBytes[id] = decoded
+                }
+            }
+            val rawVideo = mediaObj.opt("introVideo")
+            if (rawVideo != null && rawVideo != JSONObject.NULL) {
+                if (rawVideo !is String || rawVideo.isBlank()) {
+                    return BackupResult(false, "INTRO VIDEO IN PROFILE IS NOT VALID")
+                }
+                val decoded = runCatching { Base64.decode(rawVideo, Base64.DEFAULT) }.getOrNull()
+                    ?: return BackupResult(false, "INTRO VIDEO IN PROFILE IS NOT VALID")
+                if (decoded.isEmpty() || decoded.size > MAX_MEDIA_VIDEO_BYTES) {
+                    return BackupResult(false, "INTRO VIDEO IN PROFILE IS OVER 40 MB")
+                }
+                introVideoBytes = decoded
             }
         }
-        if (userFoldersText != null && !writeAtomic(userLayoutFile, userFoldersText)) {
-            return BackupResult(false, "BACKUP LAYOUT COULD NOT BE SAVED")
-        }
+
+        val preview = BackupPreview(
+            legacy = legacy,
+            packCount = files.size,
+            hasUserFolders = userFoldersText != null,
+            hasWallpaper = wallpaperBytes != null,
+            webAppCount = settings.optJSONArray("webApps")?.length() ?: 0,
+            customThemeCount = settings.optJSONArray("themes")?.length() ?: 0,
+            homePageCount = settings.optJSONObject("homePages")?.length() ?: 0,
+            heroArtCount = heroArtBytes.size,
+            webIconCount = webIconBytes.size,
+            introVideoIncluded = introVideoBytes != null,
+        )
         return BackupResult(
             ok = true,
-            message = if (legacy) "BACKUP RESTORED" else "PROFILE RESTORED",
+            message = "PROFILE READY",
             settings = settings,
             wallpaperBytes = wallpaperBytes,
             wallpaperIncluded = wallpaperIncluded,
+            heroArtBytes = heroArtBytes,
+            webIconBytes = webIconBytes,
+            introVideoBytes = introVideoBytes,
+            preview = preview,
+            packs = files,
+            userFoldersText = userFoldersText,
         )
     }
 
@@ -817,7 +926,7 @@ class LauncherPackLoader(private val context: Context) {
         return runCatching { androidx.compose.ui.graphics.Color(Color.parseColor(raw)) }.getOrNull()
     }
 
-    private companion object {
+    companion object {
         const val PROFILE_FORMAT = "lyn_profile"
         /** Old single-file backups still import and restore their packs, folders and settings. */
         const val LEGACY_BACKUP_FORMAT = "lyn_backup"
@@ -826,8 +935,11 @@ class LauncherPackLoader(private val context: Context) {
         const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
         const val MAX_SOUND_BYTES = 512 * 1024
         const val MAX_SOUND_FILES = 8
-        const val MAX_PROFILE_BYTES = 24 * 1024 * 1024
+        const val MAX_PROFILE_BYTES = 72 * 1024 * 1024
         const val MAX_WALLPAPER_BYTES = 12 * 1024 * 1024
+        const val MAX_MEDIA_HERO_EACH = 8 * 1024 * 1024
+        const val MAX_MEDIA_WEB_ICON = 512 * 1024
+        const val MAX_MEDIA_VIDEO_BYTES = 40 * 1024 * 1024
         const val MAX_ZIP_ENTRIES = 24
         const val MAX_OVERRIDES = 24
         const val MAX_FOLDERS = 8

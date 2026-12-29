@@ -109,6 +109,7 @@ import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.GridColumns
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.BackupMediaOptions
 import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.Changelog
@@ -152,6 +153,7 @@ import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.plugin.ThemeStyles
 import com.example.lynlauncher.plugin.ThemeTones
 import com.example.lynlauncher.plugin.WallpaperStyles
+import java.io.File
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
 import com.example.lynlauncher.theme.LocalLynGeometry
@@ -177,7 +179,7 @@ fun ConfigTabScreen(
     onPickArt: () -> Unit,
     onPickWallpaper: () -> Unit,
     onImportPack: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (BackupMediaOptions) -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit,
@@ -217,6 +219,8 @@ fun ConfigTabScreen(
     var desktopResumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { desktopResumeTick += 1 }
     var keyCapture by remember { mutableStateOf<String?>(null) }
+    var keyMapOpen by remember { mutableStateOf(false) }
+    var exportOptionsOpen by remember { mutableStateOf(false) }
     var keyNote by remember { mutableStateOf<String?>(null) }
     var shortcutCapture by remember { mutableStateOf<String?>(null) }
     var shortcutNote by remember { mutableStateOf<String?>(null) }
@@ -1213,6 +1217,13 @@ fun ConfigTabScreen(
                     lineHeight = 15.sp,
                 )
                 Spacer(Modifier.height(8.dp))
+                PillButton(
+                    label = "OPEN KEY MAP & TEST",
+                    bg = palette.accentAmber,
+                    fg = palette.bg,
+                    onClick = { keyMapOpen = true },
+                )
+                Spacer(Modifier.height(8.dp))
                 ControlActions.ALL.forEach { action ->
                     Row(
                         modifier = Modifier
@@ -2120,15 +2131,15 @@ fun ConfigTabScreen(
 
             ConfigRow(
                 title = "EXPORT PROFILE",
-                description = "Save setup to a JSON file. Hero art, web icons and intro video stay on this phone.",
+                description = "Save setup and pick optional media.",
                 actionLabel = "EXPORT",
                 radiusDp = geometry.cardRadiusDp,
-                onClick = onExportBackup,
+                onClick = { exportOptionsOpen = true },
             )
 
             ConfigRow(
                 title = "IMPORT PROFILE",
-                description = "Restore a saved profile. Bad files are rejected.",
+                description = "Preview a saved profile before restore.",
                 actionLabel = "LOAD",
                 radiusDp = geometry.cardRadiusDp,
                 onClick = onImportBackup,
@@ -2436,6 +2447,30 @@ fun ConfigTabScreen(
                 onCapture = { keyCode ->
                     keyNote = viewModel.setKeyMapping(action, keyCode)
                     keyCapture = null
+                },
+            )
+        }
+
+        if (keyMapOpen) {
+            KeyMapDialog(
+                state = state,
+                viewModel = viewModel,
+                onDismiss = { keyMapOpen = false },
+            )
+        }
+
+        if (exportOptionsOpen) {
+            val webIconCount = remember(exportOptionsOpen) {
+                WebApps.list(context).count { WebApps.iconFile(context, it.id) != null }
+            }
+            BackupExportDialog(
+                heroCount = state.heroArts.values.count { path -> File(path).isFile },
+                webIconCount = webIconCount,
+                hasIntroVideo = state.gameIntro.videoPath?.let { File(it).isFile } == true,
+                onDismiss = { exportOptionsOpen = false },
+                onExport = { options ->
+                    exportOptionsOpen = false
+                    onExportBackup(options)
                 },
             )
         }

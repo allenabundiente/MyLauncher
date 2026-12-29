@@ -271,7 +271,7 @@ private fun SetupOverlayOption(
     }
 }
 
-private fun openHomeRole(context: Context) {
+internal fun openHomeRole(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val role = runCatching {
             val manager = context.getSystemService(RoleManager::class.java)

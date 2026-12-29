@@ -75,6 +75,7 @@ import com.example.lynlauncher.data.AppShortcuts
 import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.feedback.LocalLynFeedback
+import com.example.lynlauncher.plugin.BackupMediaOptions
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
@@ -130,7 +131,7 @@ fun LynShell(
     onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onImportPack: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (BackupMediaOptions) -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit = {},
@@ -1235,7 +1236,7 @@ internal fun TabBody(
     onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onImportPack: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (BackupMediaOptions) -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit,
@@ -1367,7 +1368,7 @@ private fun TabContent(
     onPickArt: (String?) -> Unit,
     onPickWallpaper: () -> Unit,
     onImportPack: () -> Unit,
-    onExportBackup: () -> Unit,
+    onExportBackup: (BackupMediaOptions) -> Unit,
     onImportBackup: () -> Unit,
     onPickIntroVideo: () -> Unit,
     onExportPack: (String) -> Unit,

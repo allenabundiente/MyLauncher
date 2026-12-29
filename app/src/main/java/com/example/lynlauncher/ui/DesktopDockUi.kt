@@ -2714,6 +2714,7 @@ internal fun DesktopWindowOverview(
     focusedPanel: String?,
     onOpen: (String) -> Unit,
     onClose: (String) -> Unit,
+    onCloseAll: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2752,8 +2753,13 @@ internal fun DesktopWindowOverview(
                     fontSize = 13.sp,
                     letterSpacing = 1.4.sp,
                 )
+                val minimizedCount = windows.count { it.minimized }
                 Text(
-                    text = "${windows.size} OPEN",
+                    text = if (minimizedCount > 0) {
+                        "${windows.size - minimizedCount} OPEN · $minimizedCount MINIMIZED"
+                    } else {
+                        "${windows.size} OPEN"
+                    },
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -2761,6 +2767,28 @@ internal fun DesktopWindowOverview(
                     letterSpacing = 0.8.sp,
                     modifier = Modifier.weight(1f),
                 )
+                if (windows.isNotEmpty()) {
+                    val closeAllShape = RoundedCornerShape(999.dp)
+                    Row(
+                        modifier = Modifier
+                            .navFocus(closeAllShape)
+                            .clip(closeAllShape)
+                            .background(palette.accentRose.copy(alpha = 0.28f))
+                            .navClickable(onClickLabel = "Close all windows") { onCloseAll() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "CLOSE ALL",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.6.sp,
+                        )
+                    }
+                }
                 DesktopCloseChip(
                     onClick = onDismiss,
                     modifier = if (windows.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier,

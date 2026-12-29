@@ -26,6 +26,8 @@ import com.example.lynlauncher.feedback.FeedbackEngine
 import com.example.lynlauncher.plugin.AppIndexLayouts
 import com.example.lynlauncher.plugin.AppOverride
 import com.example.lynlauncher.plugin.AppOverrides
+import com.example.lynlauncher.plugin.BackupMediaOptions
+import com.example.lynlauncher.plugin.BackupPreview
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.BentoLayouts
@@ -227,12 +229,18 @@ data class LauncherUiState(
     /** True while the shared decoration editor overlay is open on HOME or desktop. */
     val decorEditMode: Boolean = false,
     val decorSelectedId: String? = null,
+    /** Layout keys with at least one decoration change that can be undone. */
+    val decorUndoKeys: Set<String> = emptySet(),
     val packSource: String = "BUILT-IN PACK",
     val packFiles: List<PackFileStatus> = emptyList(),
+    /** True while the key map tester is open, so desktop Ctrl shortcuts do not run. */
+    val keyMapTestActive: Boolean = false,
     val message: String? = null,
     /** Automatic profile snapshot saved before the first start of a new version. */
     val snapshotSavedAt: Long = 0L,
     val snapshotFromVersion: String = "",
+    /** Summary of a picked profile, shown before import replaces current data. */
+    val backupPreview: BackupPreview? = null,
 ) {
     // Flat views keep screen code short and stable while the state is stored by area.
     val palette: LynPalette get() = theme.palette
@@ -284,6 +292,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val prefs = appContext.getSharedPreferences("lyn_prefs", Context.MODE_PRIVATE)
     private val loader = LauncherPackLoader(appContext)
     private val snapshotFile = File(appContext.filesDir, "profile_snapshot.json")
+    private var pendingBackupBytes: ByteArray? = null
 
     val feedback = FeedbackEngine(appContext)
 
@@ -499,6 +508,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ---- free-form decorations (PNG + text layers) ----
 
     private var decorSaveJob: Job? = null
+    private val decorUndo = HashMap<String, ArrayDeque<List<DecorItem>>>()
+    private val decorGestureStart = HashMap<String, List<DecorItem>>()
 
     private fun scheduleDecorSave() {
         if (decorSaveJob?.isActive == true) return
@@ -517,11 +528,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDecorEditMode(on: Boolean) {
-        if (!on) flushDecorSave()
+        if (!on) {
+            flushDecorSave()
+            decorUndo.clear()
+            decorGestureStart.clear()
+            val usedFiles = _uiState.value.decorLayouts.values.flatten()
+                .filter { it.kind == DecorKinds.IMAGE && it.file.isNotEmpty() }
+                .map { it.file }
+                .toSet()
+            viewModelScope.launch(Dispatchers.IO) { DecorFiles.cleanupUnused(appContext, usedFiles) }
+        }
         _uiState.update {
             it.copy(
                 decorEditMode = on,
                 decorSelectedId = null,
+                decorUndoKeys = emptySet(),
                 message = if (on) "DECOR EDIT: DRAG, PINCH, ROTATE. DONE LOCKS THE LAYOUT." else "DECOR LOCKED",
             )
         }
@@ -531,12 +552,74 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(decorSelectedId = id) }
     }
 
-    private fun updateDecorList(key: String, transform: (List<DecorItem>) -> List<DecorItem>) {
+    fun setKeyMapTestActive(on: Boolean) {
+        _uiState.update { it.copy(keyMapTestActive = on) }
+    }
+
+    private fun pushDecorUndo(key: String, snapshot: List<DecorItem>) {
+        val stack = decorUndo.getOrPut(key) { ArrayDeque() }
+        val saved = snapshot.toList()
+        if (stack.lastOrNull() != saved) {
+            stack.addLast(saved)
+            while (stack.size > 24) stack.removeFirst()
+        }
+        val keys = decorUndo.filterValues { it.isNotEmpty() }.keys.toSet()
+        if (_uiState.value.decorUndoKeys != keys) _uiState.update { it.copy(decorUndoKeys = keys) }
+    }
+
+    /** Starts one drag, pinch or rotate gesture so it becomes one undo step. */
+    fun beginDecorGesture(key: String) {
+        val cleanKey = DecorStore.cleanKey(key)
+        if (cleanKey.isEmpty() || decorGestureStart.containsKey(cleanKey)) return
+        decorGestureStart[cleanKey] = _uiState.value.decorLayouts[cleanKey].orEmpty().toList()
+    }
+
+    fun endDecorGesture(key: String) {
+        val cleanKey = DecorStore.cleanKey(key)
+        val start = decorGestureStart.remove(cleanKey) ?: return
+        val current = _uiState.value.decorLayouts[cleanKey].orEmpty()
+        if (current != start) {
+            pushDecorUndo(cleanKey, start)
+            scheduleDecorSave()
+        }
+    }
+
+    /** Restores the layout before the last decoration change. */
+    fun undoDecor(key: String) {
+        val cleanKey = DecorStore.cleanKey(key)
+        val stack = decorUndo[cleanKey]
+        val previous = stack?.removeLastOrNull()
+        if (previous == null) {
+            _uiState.update { it.copy(message = "NOTHING TO UNDO") }
+            return
+        }
+        if (stack.isEmpty()) decorUndo.remove(cleanKey)
+        val next = previous.take(DecorStore.MAX_ITEMS_PER_LAYOUT).map { DecorStore.cleanItem(it) }
+        _uiState.update { state ->
+            val layouts = LinkedHashMap(state.decorLayouts)
+            if (next.isEmpty()) layouts.remove(cleanKey) else layouts[cleanKey] = next
+            state.copy(
+                decorLayouts = layouts,
+                decorSelectedId = state.decorSelectedId?.takeIf { id -> next.any { it.id == id } },
+                decorUndoKeys = decorUndo.filterValues { it.isNotEmpty() }.keys.toSet(),
+                message = "UNDO",
+            )
+        }
+        flushDecorSave()
+    }
+
+    private fun updateDecorList(
+        key: String,
+        history: Boolean = true,
+        transform: (List<DecorItem>) -> List<DecorItem>,
+    ) {
         val cleanKey = DecorStore.cleanKey(key)
         if (cleanKey.isEmpty()) return
+        val current = _uiState.value.decorLayouts[cleanKey].orEmpty()
+        val next = transform(current).take(DecorStore.MAX_ITEMS_PER_LAYOUT).map { DecorStore.cleanItem(it) }
+        if (next == current) return
+        if (history) pushDecorUndo(cleanKey, current)
         _uiState.update { state ->
-            val current = state.decorLayouts[cleanKey].orEmpty()
-            val next = transform(current).take(DecorStore.MAX_ITEMS_PER_LAYOUT).map { DecorStore.cleanItem(it) }
             val layouts = LinkedHashMap(state.decorLayouts)
             if (next.isEmpty()) layouts.remove(cleanKey) else layouts[cleanKey] = next
             state.copy(decorLayouts = layouts)
@@ -602,8 +685,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(decorSelectedId = item.id, message = "TEXT ADDED · TAP TO EDIT") }
     }
 
-    fun updateDecorItem(key: String, item: DecorItem) {
-        updateDecorList(key) { list -> list.map { if (it.id == item.id) item else it } }
+    fun updateDecorItem(key: String, item: DecorItem, recordHistory: Boolean = true) {
+        updateDecorList(key, history = recordHistory) { list -> list.map { if (it.id == item.id) item else it } }
     }
 
     /** Moves one item in the shared image/text layer list. +1 moves it forward (above), -1 back (below). */
@@ -651,13 +734,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 message = "DECORATION REMOVED",
             )
         }
+        // Keep the PNG file while the editor is open so UNDO can bring the layer back.
+        // The file is removed when the editor closes if no layout uses it.
         if (removed.kind == DecorKinds.IMAGE && removed.file.isNotEmpty()) {
-            val stillUsed = _uiState.value.decorLayouts.values.any { list ->
-                list.any { it.kind == DecorKinds.IMAGE && it.file == removed.file }
-            }
-            if (!stillUsed) {
-                viewModelScope.launch(Dispatchers.IO) { DecorFiles.delete(appContext, removed.file) }
-            }
+            _uiState.update { it.copy(message = "DECORATION REMOVED · UNDO AVAILABLE") }
         }
     }
 
@@ -2925,22 +3005,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // ---- backup ----
 
-    fun exportBackup(uri: Uri) {
+    fun exportBackup(uri: Uri, media: BackupMediaOptions = BackupMediaOptions()) {
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            _uiState.update { it.copy(message = "SAVING PROFILE...") }
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = buildProfileText()
-                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching false
-                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                    true
-                }.getOrDefault(false)
+                    val text = buildProfileText(media)
+                    val bytes = text.toByteArray(Charsets.UTF_8)
+                    if (bytes.size > MAX_BACKUP_INPUT_BYTES) return@runCatching "TOO_LARGE"
+                    val out = appContext.contentResolver.openOutputStream(uri) ?: return@runCatching "FAILED"
+                    out.use { it.write(bytes) }
+                    "SAVED"
+                }.getOrDefault("FAILED")
             }
-            _uiState.update { it.copy(message = if (ok) "PROFILE SAVED" else "PROFILE NOT SAVED") }
+            val message = when (result) {
+                "SAVED" -> "PROFILE SAVED"
+                "TOO_LARGE" -> "PROFILE NOT SAVED: OVER 72 MB. TURN OFF LARGE MEDIA."
+                else -> "PROFILE NOT SAVED"
+            }
+            _uiState.update { it.copy(message = message) }
         }
     }
 
     /** Builds the full profile JSON text for export and the automatic update snapshot. */
-    private fun buildProfileText(): String {
+    private fun buildProfileText(media: BackupMediaOptions = BackupMediaOptions()): String {
                     val state = _uiState.value
                     val controls = _controls.value
                     val root = JSONObject()
@@ -3090,7 +3178,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("speed", intro.speed.toDouble())
                             .put("angleDeg", intro.angleDeg.toDouble()),
                     )
-                    return loader.exportBackup(root)
+                    val mediaObj = JSONObject()
+                    if (media.heroArts) {
+                        val hero = JSONObject()
+                        state.heroArts.forEach { (key, path) ->
+                            val safeKey = HeroArts.cleanKey(key) ?: return@forEach
+                            val file = File(path)
+                            if (file.isFile && file.parentFile == appContext.filesDir &&
+                                file.length() in 1..LauncherPackLoader.MAX_MEDIA_HERO_EACH
+                            ) {
+                                runCatching {
+                                    hero.put(safeKey, Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                                }
+                            }
+                        }
+                        if (hero.length() > 0) mediaObj.put("heroArt", hero)
+                    }
+                    if (media.webIcons) {
+                        val icons = JSONObject()
+                        WebApps.list(appContext).forEach { web ->
+                            val id = WebApps.cleanId(web.id) ?: return@forEach
+                            val file = WebApps.iconFile(appContext, id) ?: return@forEach
+                            if (file.length() in 1..LauncherPackLoader.MAX_MEDIA_WEB_ICON) {
+                                runCatching {
+                                    icons.put(id, Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                                }
+                            }
+                        }
+                        if (icons.length() > 0) mediaObj.put("webIcons", icons)
+                    }
+                    if (media.introVideo) {
+                        val video = state.gameIntro.videoPath?.let { File(it) }
+                        if (video != null && video.isFile && video.parentFile == appContext.filesDir &&
+                            video.length() in 1..LauncherPackLoader.MAX_MEDIA_VIDEO_BYTES
+                        ) {
+                            runCatching {
+                                mediaObj.put("introVideo", Base64.encodeToString(video.readBytes(), Base64.NO_WRAP))
+                            }
+                        }
+                    }
+                    return loader.exportBackup(root, if (mediaObj.length() > 0) mediaObj else null)
     }
 
     fun importBackup(uri: Uri) {
@@ -3114,11 +3241,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }.getOrNull()
             }
             if (bytes == null) {
-                _uiState.update { it.copy(message = "PROFILE NOT READ: FILE CANNOT BE OPENED OR IS OVER 24 MB") }
+                _uiState.update { it.copy(message = "PROFILE NOT READ: FILE CANNOT BE OPENED OR IS OVER 72 MB") }
                 return@launch
             }
+            val preview = withContext(Dispatchers.IO) { loader.previewBackup(bytes) }
+            if (!preview.ok || preview.preview == null) {
+                _uiState.update { it.copy(message = preview.message) }
+                return@launch
+            }
+            pendingBackupBytes = bytes
+            _uiState.update { it.copy(backupPreview = preview.preview, message = "PROFILE READY TO RESTORE") }
+        }
+    }
+
+    /** Applies the profile after the user confirms the preview. */
+    fun confirmBackupImport() {
+        val bytes = pendingBackupBytes ?: return
+        pendingBackupBytes = null
+        viewModelScope.launch {
+            _uiState.update { it.copy(backupPreview = null, message = "RESTORING PROFILE...") }
             restoreBackupBytes(bytes)
         }
+    }
+
+    fun cancelBackupImport() {
+        pendingBackupBytes = null
+        _uiState.update { it.copy(backupPreview = null, message = "IMPORT CANCELLED") }
     }
 
     /** Restores the automatic snapshot saved before the first start of this version. */
@@ -3210,6 +3358,65 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }.apply()
                 _uiState.update {
                     it.copy(wallpaperPath = savedPath, wallpaperVersion = it.wallpaperVersion + 1)
+                }
+            }
+            if (result.heroArtBytes.isNotEmpty()) {
+                val savedArts = withContext(Dispatchers.IO) {
+                    result.heroArtBytes.mapNotNull { (key, data) ->
+                        val safeKey = HeroArts.cleanKey(key) ?: return@mapNotNull null
+                        val path = ArtStorage.saveBytes(appContext, data, HeroArts.fileName(safeKey))
+                        if (path != null) safeKey to path else null
+                    }.toMap()
+                }
+                if (savedArts.isNotEmpty()) {
+                    prefs.edit().putString(KEY_HERO_ARTS, HeroArts.encode(savedArts).toString()).apply()
+                    _uiState.update {
+                        it.copy(home = it.home.copy(heroArts = savedArts), artVersion = it.artVersion + 1)
+                    }
+                }
+                if (savedArts.size < result.heroArtBytes.size) {
+                    message = "PROFILE RESTORED WITHOUT SOME HERO ART"
+                }
+            }
+            if (result.webIconBytes.isNotEmpty()) {
+                val webIds = WebApps.list(appContext).map { it.id }.toSet()
+                val iconData = result.webIconBytes.filterKeys { it in webIds }
+                val savedIds = withContext(Dispatchers.IO) {
+                    iconData.mapNotNull { (rawId, data) ->
+                        val id = WebApps.cleanId(rawId) ?: return@mapNotNull null
+                        val path = ArtStorage.saveBytes(
+                            appContext,
+                            data,
+                            "webapp_$id.png",
+                            LauncherPackLoader.MAX_MEDIA_WEB_ICON,
+                        )
+                        if (path != null) id else null
+                    }.toSet()
+                }
+                if (savedIds.isNotEmpty()) {
+                    val current = WebApps.list(appContext)
+                    WebApps.save(
+                        appContext,
+                        current.map { web ->
+                            if (web.id in savedIds) web.copy(iconRev = (web.iconRev + 1).coerceAtLeast(1)) else web
+                        },
+                    )
+                }
+                if (savedIds.size < iconData.size) {
+                    message = "PROFILE RESTORED WITHOUT SOME WEB ICONS"
+                }
+            }
+            val introVideoBytes = result.introVideoBytes
+            if (introVideoBytes != null) {
+                val savedVideo = withContext(Dispatchers.IO) {
+                    ArtStorage.saveIntroVideoBytes(appContext, introVideoBytes)
+                }
+                if (savedVideo) {
+                    val path = File(appContext.filesDir, ArtStorage.INTRO_VIDEO_FILE).absolutePath
+                    prefs.edit().putString(KEY_INTRO_VIDEO, path).apply()
+                    _uiState.update { it.copy(gameIntro = it.gameIntro.copy(videoPath = path)) }
+                } else {
+                    message = "PROFILE RESTORED WITHOUT INTRO VIDEO"
                 }
             }
             val loaded = withContext(Dispatchers.IO) { loader.load() }
@@ -3973,7 +4180,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_INTRO_SPEED = "game_intro_speed"
         const val KEY_INTRO_ANGLE = "game_intro_angle"
         const val KEY_INTRO_VIDEO = "game_intro_video"
-        const val MAX_BACKUP_INPUT_BYTES = 24 * 1024 * 1024
+        const val MAX_BACKUP_INPUT_BYTES = 72 * 1024 * 1024
         const val MAX_PROFILE_WALLPAPER_BYTES = 12 * 1024 * 1024
     }
 }

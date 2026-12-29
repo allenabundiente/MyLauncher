@@ -151,6 +151,34 @@ object ArtStorage {
         return VideoSaveResult(target.absolutePath, null)
     }
 
+    /** Saves intro video bytes from a profile after checking the video is valid and short enough. */
+    fun saveIntroVideoBytes(context: Context, bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > MAX_VIDEO_BYTES) return false
+        val target = File(context.filesDir, INTRO_VIDEO_FILE)
+        val tmp = File(context.filesDir, "$INTRO_VIDEO_FILE.tmp")
+        val valid = runCatching {
+            tmp.outputStream().use { out -> out.write(bytes) }
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(tmp.absolutePath)
+                val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+                hasVideo && duration in 1L..MAX_INTRO_VIDEO_MS
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }.getOrDefault(false)
+        if (!valid) {
+            runCatching { tmp.delete() }
+            return false
+        }
+        return runCatching {
+            if (target.exists()) target.delete()
+            tmp.renameTo(target) && target.isFile
+        }.getOrDefault(false)
+    }
+
     /** Deletes a saved image or video file. */
     fun delete(context: Context, path: String?) {
         if (path == null) return

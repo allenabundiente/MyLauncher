@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.lynlauncher.R
 import com.example.lynlauncher.data.DecorFiles
 import com.example.lynlauncher.plugin.DecorFonts
@@ -422,6 +424,8 @@ internal fun DecorEditorLayer(
     var showLayers by remember { mutableStateOf(false) }
     var editTextId by remember { mutableStateOf<String?>(null) }
     var colorPickId by remember { mutableStateOf<String?>(null) }
+    val launcherState by viewModel.uiState.collectAsStateWithLifecycle()
+    val canUndo = layoutKey in launcherState.decorUndoKeys
     val keyState = rememberUpdatedState(layoutKey)
     val aspectState = rememberUpdatedState(containerAspect)
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -486,6 +490,32 @@ internal fun DecorEditorLayer(
                         glowColor = palette.accentAmber,
                         onSelect = { viewModel.setDecorSelected(item.id) },
                         onUpdate = { updated -> viewModel.updateDecorItem(layoutKey, updated) },
+                        onGestureStart = { viewModel.beginDecorGesture(layoutKey) },
+                        onGestureUpdate = { updated ->
+                            viewModel.updateDecorItem(layoutKey, updated, recordHistory = false)
+                        },
+                        onGestureEnd = { viewModel.endDecorGesture(layoutKey) },
+                    )
+                }
+            }
+            // Center alignment guides show while the selected item is snapped to a center line.
+            if (selected != null) {
+                if (abs(selected.x - 0.5f) <= 0.021f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxHeight()
+                            .width(1.5.dp)
+                            .background(palette.accentAmber.copy(alpha = 0.85f)),
+                    )
+                }
+                if (abs(selected.y - 0.5f) <= 0.021f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(1.5.dp)
+                            .background(palette.accentAmber.copy(alpha = 0.85f)),
                     )
                 }
             }
@@ -493,6 +523,8 @@ internal fun DecorEditorLayer(
         DecorEditorToolbar(
             label = label,
             count = items.size,
+            canUndo = canUndo,
+            onUndo = { viewModel.undoDecor(layoutKey) },
             onPickImage = { pickImage.launch(arrayOf("image/*")) },
             onAddText = { viewModel.addDecorText(layoutKey) },
             onLayers = { showLayers = true },
@@ -577,6 +609,9 @@ private fun DecorEditorItem(
     glowColor: Color,
     onSelect: () -> Unit,
     onUpdate: (DecorItem) -> Unit,
+    onGestureStart: () -> Unit,
+    onGestureUpdate: (DecorItem) -> Unit,
+    onGestureEnd: () -> Unit,
 ) {
     val density = LocalDensity.current
     val itemW = (item.w * widthPx).coerceAtLeast(1f)
@@ -587,7 +622,9 @@ private fun DecorEditorItem(
     val widthState = rememberUpdatedState(widthPx)
     val heightState = rememberUpdatedState(heightPx)
     val selectState = rememberUpdatedState(onSelect)
-    val updateState = rememberUpdatedState(onUpdate)
+    val gestureStartState = rememberUpdatedState(onGestureStart)
+    val gestureUpdateState = rememberUpdatedState(onGestureUpdate)
+    val gestureEndState = rememberUpdatedState(onGestureEnd)
     Box(
         modifier = Modifier
             .offset {
@@ -611,6 +648,7 @@ private fun DecorEditorItem(
                     val canvasW = widthState.value.coerceAtLeast(1f)
                     val canvasH = heightState.value.coerceAtLeast(1f)
                     var active = false
+                    var gestureStarted = false
                     var panAcc = androidx.compose.ui.geometry.Offset.Zero
                     var zoomAcc = 1f
                     var rotAcc = 0f
@@ -632,11 +670,18 @@ private fun DecorEditorItem(
                             }
                         }
                         if (active) {
-                            val nx = (start.x + panAcc.x / canvasW).coerceIn(0f, 1f)
-                            val ny = (start.y + panAcc.y / canvasH).coerceIn(0f, 1f)
+                            if (!gestureStarted) {
+                                gestureStarted = true
+                                gestureStartState.value()
+                            }
+                            var nx = (start.x + panAcc.x / canvasW).coerceIn(0f, 1f)
+                            var ny = (start.y + panAcc.y / canvasH).coerceIn(0f, 1f)
+                            // Snap the item center to the canvas center line while it is close.
+                            if (abs(nx - 0.5f) <= 0.02f) nx = 0.5f
+                            if (abs(ny - 0.5f) <= 0.02f) ny = 0.5f
                             val nw = (start.w * zoomAcc).coerceIn(0.03f, 2.2f)
                             val nh = (start.h * zoomAcc).coerceIn(0.03f, 2.2f)
-                            updateState.value(
+                            gestureUpdateState.value(
                                 start.copy(
                                     x = nx,
                                     y = ny,
@@ -650,6 +695,7 @@ private fun DecorEditorItem(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    if (gestureStarted) gestureEndState.value()
                 }
             },
     ) {
@@ -736,6 +782,8 @@ private fun DecorChip(
 private fun DecorEditorToolbar(
     label: String,
     count: Int,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
     onPickImage: () -> Unit,
     onAddText: () -> Unit,
     onLayers: () -> Unit,
@@ -786,6 +834,7 @@ private fun DecorEditorToolbar(
         ) {
             DecorChip("+ PNG", bg = palette.accentAmber, fg = palette.bg, onClick = onPickImage)
             DecorChip("+ TEXT", bg = palette.accentAmber, fg = palette.bg, onClick = onAddText)
+            DecorChip("UNDO", enabled = canUndo, bg = palette.surfaceSecondary.copy(alpha = 0.34f), onClick = onUndo)
             DecorChip("LAYERS", bg = palette.surfaceSecondary.copy(alpha = 0.34f), onClick = onLayers)
             Text(
                 text = "APPS DISABLED WHILE EDITING",

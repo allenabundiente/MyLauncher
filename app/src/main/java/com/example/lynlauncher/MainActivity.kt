@@ -39,9 +39,12 @@ import com.example.lynlauncher.data.LaunchGuard
 import com.example.lynlauncher.data.WebApps
 import com.example.lynlauncher.data.WebPinRequest
 import com.example.lynlauncher.feedback.LocalLynFeedback
+import com.example.lynlauncher.plugin.BackupMediaOptions
 import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.theme.LynTheme
 import com.example.lynlauncher.ui.AppListViewModel
+import com.example.lynlauncher.ui.BackupPreviewDialog
+import com.example.lynlauncher.ui.FirstRunSetupDialog
 import com.example.lynlauncher.ui.LauncherViewModel
 import com.example.lynlauncher.ui.LaunchRecoveryDialog
 import com.example.lynlauncher.ui.LynCommand
@@ -50,6 +53,7 @@ import com.example.lynlauncher.ui.MediaViewModel
 import com.example.lynlauncher.ui.NowPlayingState
 import com.example.lynlauncher.ui.LynShell
 import com.example.lynlauncher.ui.PinShortcutDialog
+import com.example.lynlauncher.ui.openHomeRole
 import com.example.lynlauncher.ui.rememberEffectRuntime
 import com.example.lynlauncher.ui.rememberGyroTilt
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private val desktopClearOneRecentShortcut = mutableIntStateOf(0)
     private var launchToken = 0L
     private val showRecovery = mutableStateOf(false)
+    private val showFirstRun = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +88,9 @@ class MainActivity : ComponentActivity() {
         CrashLog.install(applicationContext)
         launchToken = LaunchGuard.begin(this)
         showRecovery.value = LaunchGuard.pendingRecovery(this)
+        val firstRunPrefs = getSharedPreferences("lyn_prefs", MODE_PRIVATE)
+        showFirstRun.value = LaunchGuard.lastVersionCode(this) == 0L &&
+            !firstRunPrefs.getBoolean("first_run_setup_done", false)
         launcherViewModel.ensureUpdateSnapshot()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -128,6 +136,12 @@ class MainActivity : ComponentActivity() {
                     LaunchGuard.consumeRecovery(this)
                     showRecovery.value = false
                 },
+                showFirstRun = showFirstRun.value,
+                onFirstRunDone = {
+                    getSharedPreferences("lyn_prefs", MODE_PRIVATE)
+                        .edit().putBoolean("first_run_setup_done", true).apply()
+                    showFirstRun.value = false
+                },
             )
         }
     }
@@ -152,7 +166,7 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val ui = launcherViewModel.uiState.value
         val desktop = ui.desktop
-        if (desktop.enabled && event.isCtrlPressed && !event.isAltPressed) {
+        if (desktop.enabled && !ui.keyMapTestActive && event.isCtrlPressed && !event.isAltPressed) {
             val search = event.keyCode == KeyEvent.KEYCODE_SPACE
             val finder = desktop.finder && event.keyCode == desktop.finderKey
             val appsKey = event.keyCode == desktop.appsKey
@@ -261,6 +275,8 @@ private fun LynTerminal(
     onRecoveryConfig: () -> Unit,
     onRecoveryShare: () -> Unit,
     onRecoveryDismiss: () -> Unit,
+    showFirstRun: Boolean,
+    onFirstRunDone: () -> Unit,
 ) {
     val context = LocalContext.current
     // The launch is safe once the first frame draws. Mark it before later work can fail.
@@ -325,10 +341,11 @@ private fun LynTerminal(
     val pickIntroVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launcherViewModel.onIntroVideoPicked(uri)
     }
+    var pendingExportOptions by remember { mutableStateOf(BackupMediaOptions()) }
     val exportBackup = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri != null) launcherViewModel.exportBackup(uri)
+        if (uri != null) launcherViewModel.exportBackup(uri, pendingExportOptions)
     }
     val exportPackDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -356,8 +373,9 @@ private fun LynTerminal(
         feedback.dockTap()
         pickIntroVideo.launch(arrayOf("video/*"))
     }
-    val openBackupExport: () -> Unit = {
+    val openBackupExport: (BackupMediaOptions) -> Unit = { options ->
         feedback.dockTap()
+        pendingExportOptions = options
         exportBackup.launch("lyn_profile.json")
     }
     val openPackExport: (String) -> Unit = { name ->
@@ -450,6 +468,25 @@ private fun LynTerminal(
                     onOpenConfig = onRecoveryConfig,
                     onShare = onRecoveryShare,
                     onDismiss = onRecoveryDismiss,
+                )
+            }
+            if (showFirstRun && !showRecovery) {
+                FirstRunSetupDialog(
+                    state = launcherState,
+                    viewModel = launcherViewModel,
+                    onSetHome = { openHomeRole(context) },
+                    onRestoreBackup = {
+                        onFirstRunDone()
+                        openBackupImport()
+                    },
+                    onSkip = onFirstRunDone,
+                )
+            }
+            launcherState.backupPreview?.let { preview ->
+                BackupPreviewDialog(
+                    preview = preview,
+                    onCancel = { launcherViewModel.cancelBackupImport() },
+                    onConfirm = { launcherViewModel.confirmBackupImport() },
                 )
             }
             if (pinRequest != null) {

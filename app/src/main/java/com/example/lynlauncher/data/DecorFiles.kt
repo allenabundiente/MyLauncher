@@ -39,6 +39,19 @@ object DecorFiles {
 
     fun exists(context: Context, name: String): Boolean = fileFor(context, name)?.isFile == true
 
+    /** Deletes stored decoration PNGs that no layout uses any more. */
+    fun cleanupUnused(context: Context, keep: Set<String>) {
+        runCatching {
+            val root = File(context.filesDir, DIR_NAME)
+            root.listFiles()?.forEach { file ->
+                if (file.isFile && file.name !in keep) {
+                    cache.remove(file.name)
+                    file.delete()
+                }
+            }
+        }
+    }
+
     /** Copies a picked image into app storage, keeping transparency. Returns null if it cannot be read. */
     fun importImage(context: Context, uri: Uri): Imported? {
         val resolver = context.contentResolver

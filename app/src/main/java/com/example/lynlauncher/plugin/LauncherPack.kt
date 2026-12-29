@@ -385,6 +385,27 @@ data class ImportResult(
     val files: List<String> = emptyList(),
 )
 
+/** Options for optional media in an exported profile. */
+data class BackupMediaOptions(
+    val heroArts: Boolean = false,
+    val webIcons: Boolean = false,
+    val introVideo: Boolean = false,
+)
+
+/** What an import file contains, shown before the user replaces current data. */
+data class BackupPreview(
+    val legacy: Boolean = false,
+    val packCount: Int = 0,
+    val hasUserFolders: Boolean = false,
+    val hasWallpaper: Boolean = false,
+    val webAppCount: Int = 0,
+    val customThemeCount: Int = 0,
+    val homePageCount: Int = 0,
+    val heroArtCount: Int = 0,
+    val webIconCount: Int = 0,
+    val introVideoIncluded: Boolean = false,
+)
+
 /** Result of a profile or old backup restore, shown in CONFIG. */
 data class BackupResult(
     val ok: Boolean,
@@ -394,4 +415,11 @@ data class BackupResult(
     val wallpaperBytes: ByteArray? = null,
     /** True when a version 2 profile includes the wallpaper block, even with no image. */
     val wallpaperIncluded: Boolean = false,
+    /** Optional media files included in the profile. */
+    val heroArtBytes: Map<String, ByteArray> = emptyMap(),
+    val webIconBytes: Map<String, ByteArray> = emptyMap(),
+    val introVideoBytes: ByteArray? = null,
+    val preview: BackupPreview? = null,
+    internal val packs: Map<String, String> = emptyMap(),
+    internal val userFoldersText: String? = null,
 )

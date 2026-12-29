@@ -346,16 +346,7 @@ internal fun DesktopScreen(
             }
         }
         val moved = localWindows.firstOrNull { it.panel == panel }
-        snapHint = if (moved == null || moved.maximized) {
-            null
-        } else {
-            when {
-                moved.x <= SNAP_EDGE -> SnapHint.LEFT
-                moved.x + moved.w >= 1f - SNAP_EDGE -> SnapHint.RIGHT
-                moved.y <= SNAP_EDGE -> SnapHint.TOP
-                else -> null
-            }
-        }
+        snapHint = moved?.let { windowSnapHint(it) }
     }
     val finishMove: (String) -> Unit = { panel ->
         val hint = snapHint
@@ -363,16 +354,7 @@ internal fun DesktopScreen(
         dragPanel = null
         commitWindows(
             localWindows.map { w ->
-                if (w.panel != panel) {
-                    w
-                } else {
-                    when (hint) {
-                        SnapHint.LEFT -> w.copy(x = 0f, y = 0f, w = 0.5f, h = 1f, maximized = false)
-                        SnapHint.RIGHT -> w.copy(x = 0.5f, y = 0f, w = 0.5f, h = 1f, maximized = false)
-                        SnapHint.TOP -> w.copy(maximized = true)
-                        null -> w
-                    }
-                }
+                if (w.panel == panel && hint != null) snapWindow(w, hint) else w
             },
         )
     }
@@ -1739,6 +1721,10 @@ internal fun DesktopScreen(
                 onClose = { panel ->
                     feedback?.toggle()
                     closeWindow(panel)
+                },
+                onCloseAll = {
+                    feedback?.toggle()
+                    commitWindows(localWindows.map { it.copy(open = false, minimized = false) })
                 },
                 onDismiss = {
                     windowOverviewOpen = false

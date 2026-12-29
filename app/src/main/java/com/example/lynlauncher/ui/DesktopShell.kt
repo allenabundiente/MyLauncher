@@ -36,6 +36,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -247,6 +249,7 @@ internal fun DesktopScreen(
     var widgetNote by remember { mutableStateOf<String?>(null) }
     var widgetControls by remember { mutableStateOf<String?>(null) }
     var navPrompt by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val dragState = remember { FinderDragState() }
     val dragSpace = remember { DesktopDragSpace() }
     var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -467,6 +470,7 @@ internal fun DesktopScreen(
             quickOpen = false
             appGridOpen = false
             finderOpen = false
+            settingsOpen = false
             openFolderId = null
             searchOpen = true
         }
@@ -485,6 +489,7 @@ internal fun DesktopScreen(
                     quickOpen = false
                     appGridOpen = false
                     searchOpen = false
+                    settingsOpen = false
                     openFolderId = null
                     finderOpen = true
                 }
@@ -517,6 +522,7 @@ internal fun DesktopScreen(
                 appGridOpen = false
                 refocusDesktop()
             } else {
+                settingsOpen = false
                 appGridOpen = true
             }
         }
@@ -533,6 +539,7 @@ internal fun DesktopScreen(
             searchOpen = false
             windowOverviewOpen = false
             closePile()
+            settingsOpen = false
             if (menuOpen || quickOpen) {
                 menuOpen = false
                 quickOpen = false
@@ -543,7 +550,7 @@ internal fun DesktopScreen(
             }
         }
     }
-    // Radial shortcut (Ctrl+R or the mapped key): opens or closes the overlay when the add-on is on.
+    // Radial shortcut (Ctrl + the chosen radial key or the mapped key): toggles the overlay when the add-on is on.
     var lastRadialTick by remember { mutableIntStateOf(radialTick) }
     LaunchedEffect(radialTick) {
         if (radialTick > lastRadialTick) {
@@ -558,6 +565,7 @@ internal fun DesktopScreen(
                     appGridOpen = false
                     searchOpen = false
                     finderOpen = false
+                    settingsOpen = false
                     widgetAddOpen = false
                     windowOverviewOpen = false
                     openFolderId = null
@@ -612,6 +620,11 @@ internal fun DesktopScreen(
                 }
                 quickOpen -> {
                     quickOpen = false
+                    refocusDesktop()
+                    true
+                }
+                settingsOpen -> {
+                    settingsOpen = false
                     refocusDesktop()
                     true
                 }
@@ -1000,6 +1013,7 @@ internal fun DesktopScreen(
     val dexHome: () -> Unit = {
         feedback?.dockTap()
         menuOpen = false
+        settingsOpen = false
         quickOpen = false
         appGridOpen = false
         searchOpen = false
@@ -1048,8 +1062,8 @@ internal fun DesktopScreen(
         "CTRL+" + KeyNames.label(desktop.clearRecentsKey)
     }
     val keyMappingsNow = LocalKeyMappings.current
-    val radialShortcut = remember(keyMappingsNow) {
-        "CTRL+R · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
+    val radialShortcut = remember(keyMappingsNow, desktop.radialKey) {
+        "CTRL+" + KeyNames.label(desktop.radialKey) + " · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
     }
 
     Box(
@@ -1371,9 +1385,11 @@ internal fun DesktopScreen(
                     clearRecents()
                     refocusDesktop()
                 },
-                onDexHome = dexHome,
                 onNativeHome = nativeHome,
-                onNativeRecents = nativeRecents,
+                onOpenSettings = {
+                    menuOpen = false
+                    settingsOpen = true
+                },
                 onOpenPanel = { panel ->
                     menuOpen = false
                     openPanel(panel)
@@ -1416,6 +1432,23 @@ internal fun DesktopScreen(
                     .align(Alignment.BottomCenter)
                     .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
                     .zIndex(3f),
+            )
+        }
+
+        if (settingsOpen) {
+            DesktopSettingsDialog(
+                desktop = desktop,
+                cyberDesktopOn = state.cyberGlass.desktopOn,
+                radialControllerLabel = KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL)),
+                viewModel = launcherViewModel,
+                onOpenAllSettings = {
+                    settingsOpen = false
+                    openPanel(DesktopPanels.SETTINGS)
+                },
+                onDismiss = {
+                    settingsOpen = false
+                    refocusDesktop()
+                },
             )
         }
 
@@ -1622,7 +1655,7 @@ internal fun DesktopScreen(
         }
 
         // Cyber Glass radial shortcut menu: pinned dock apps, recents and desktop actions.
-        // Open it with Ctrl+R, the mapped RADIAL key (default R3) or the dock panel row.
+        // Open it with Ctrl + the chosen radial key (default R), the mapped RADIAL key (default R3) or the dock panel row.
         // It closes at once if the desktop add-on is turned off.
         if (!state.cyberGlass.desktopOn) {
             LaunchedEffect(Unit) { radialOpen = false }
@@ -2308,11 +2341,6 @@ internal fun DesktopScreen(
                 apps = apps,
                 pinnedKeys = pinnedKeys,
                 replaceKey = replaceKey,
-                hasRecents = recentKeys.isNotEmpty(),
-                onClearRecents = {
-                    clearRecents()
-                    dockPicker = null
-                },
                 onPick = { app ->
                     val key = appKey(app)
                     if (replaceKey == null) {
@@ -2532,9 +2560,8 @@ private fun DesktopDockPanel(
     radialShortcut: String,
     onToggleWidgetEdit: () -> Unit,
     onClearRecents: () -> Unit,
-    onDexHome: () -> Unit,
     onNativeHome: () -> Unit,
-    onNativeRecents: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2659,9 +2686,10 @@ private fun DesktopDockPanel(
             )
         }
         DesktopMenuDivider()
-        DesktopMenuRow(label = "DEX HOME", accent = palette.accentAmber) {
+        // Quick desktop settings popup: dock, recents, finder card and Ctrl shortcut keys.
+        DesktopMenuRow(label = "DESKTOP SETTINGS", accent = palette.accentAmber) {
             onDismiss()
-            onDexHome()
+            onOpenSettings()
         }
         // Mobile LYN HOME tab. It leaves desktop mode for the normal launcher.
         DesktopMenuRow(label = "MOBILE LYN HOME") {
@@ -2691,10 +2719,6 @@ private fun DesktopDockPanel(
         DesktopMenuRow(label = "TABLET HOME (NATIVE)") {
             onDismiss()
             onNativeHome()
-        }
-        DesktopMenuRow(label = "RECENTS (NATIVE)") {
-            onDismiss()
-            onNativeRecents()
         }
         DesktopMenuRow(label = "ADD WIDGET", accent = palette.accentAmber) {
             onDismiss()
@@ -4668,8 +4692,6 @@ private fun DesktopDockPickerDialog(
     apps: List<AppEntry>,
     pinnedKeys: List<String>,
     replaceKey: String?,
-    hasRecents: Boolean,
-    onClearRecents: () -> Unit,
     onPick: (AppEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -4702,14 +4724,6 @@ private fun DesktopDockPickerDialog(
                 fontSize = 9.sp,
                 letterSpacing = 0.8.sp,
             )
-            if (replaceKey == null && hasRecents) {
-                Spacer(Modifier.height(8.dp))
-                DesktopTextChip(
-                    label = "CLEAR RECENT APPS",
-                    enabled = true,
-                    onClick = onClearRecents,
-                )
-            }
             Spacer(Modifier.height(10.dp))
             LazyColumn(
                 modifier = Modifier
@@ -5854,6 +5868,353 @@ private fun DesktopSearchOverlay(
                 }
             }
         }
+    }
+}
+
+// ---- desktop settings popup ----
+
+/**
+ * Quick desktop settings popup from the LYN dock button. It changes the dock, recents, finder
+ * card and Ctrl shortcut keys without leaving desktop mode. ALL SETTINGS opens the full window.
+ */
+@Composable
+private fun DesktopSettingsDialog(
+    desktop: DesktopUiState,
+    cyberDesktopOn: Boolean,
+    radialControllerLabel: String,
+    viewModel: LauncherViewModel,
+    onOpenAllSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val feedback = LocalLynFeedback.current
+    var keyCapture by remember { mutableStateOf<String?>(null) }
+    var keyNote by remember { mutableStateOf<String?>(null) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(22.dp), elevation = 24.dp, blur = false)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "DESKTOP SETTINGS",
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Text(
+                        text = "QUICK SETTINGS FROM THE LYN BUTTON",
+                        color = palette.mutedText,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.7.sp,
+                    )
+                }
+                DesktopCloseChip(onClick = onDismiss)
+            }
+            DesktopMenuDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DesktopSettingsSection("DOCK")
+                DesktopSettingsToggle(
+                    label = "HOME & RECENTS BUTTONS",
+                    on = desktop.navButtons,
+                ) { on ->
+                    feedback?.toggle()
+                    viewModel.setDesktopNavButtons(on)
+                }
+                DesktopSettingsToggle(
+                    label = "SHOW RECENTS IN DOCK",
+                    on = desktop.showRecents,
+                ) { on ->
+                    feedback?.toggle()
+                    viewModel.setDesktopShowRecents(on)
+                }
+                DesktopSettingsChipLine(label = "RECENT DOCK ICONS") {
+                    for (count in DesktopSettings.MIN_DOCK_RECENT_ICONS..DesktopSettings.MAX_DOCK_RECENT_ICONS) {
+                        DesktopSettingsChoiceChip(
+                            label = count.toString(),
+                            selected = desktop.recentCount == count,
+                        ) {
+                            feedback?.toggle()
+                            viewModel.setDesktopRecentCount(count)
+                        }
+                    }
+                }
+                val pileStyle = RecentPileStyles.clean(desktop.pileStyle)
+                DesktopSettingsChipLine(label = "PILE STYLE") {
+                    RecentPileStyles.ALL.forEach { id ->
+                        DesktopSettingsChoiceChip(
+                            label = RecentPileStyles.label(id),
+                            selected = pileStyle == id,
+                        ) {
+                            feedback?.toggle()
+                            viewModel.setDesktopPileStyle(id)
+                        }
+                    }
+                }
+                DesktopSettingsToggle(
+                    label = "PILE ANIMATION",
+                    on = desktop.pileAnimation,
+                ) { on ->
+                    feedback?.toggle()
+                    viewModel.setDesktopPileAnimation(on)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "CLEAR RECENTS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.7.sp,
+                    )
+                    DesktopSettingsChoiceChip(
+                        label = "CLEAR RECENT APPS",
+                        selected = false,
+                        onClick = { viewModel.clearDesktopRecents() },
+                    )
+                }
+                DesktopSettingsSection("APP FINDER CARD")
+                DesktopSettingsToggle(
+                    label = "APP FINDER CARD",
+                    on = desktop.finder,
+                ) { on ->
+                    feedback?.toggle()
+                    viewModel.setDesktopFinder(on)
+                }
+                DesktopSettingsSection("SHORTCUTS  CTRL + KEY")
+                DesktopSettingsKeyRow(
+                    label = "RADIAL MENU",
+                    keyCode = desktop.radialKey,
+                    hint = if (cyberDesktopOn) {
+                        "CONTROLLER: $radialControllerLabel"
+                    } else {
+                        "NEEDS CYBER GLASS ADD-ON"
+                    },
+                ) { keyCapture = "radial" }
+                DesktopSettingsKeyRow(
+                    label = "APP FINDER",
+                    keyCode = desktop.finderKey,
+                ) { keyCapture = "finder" }
+                DesktopSettingsKeyRow(
+                    label = "APPS GRID",
+                    keyCode = desktop.appsKey,
+                ) { keyCapture = "apps" }
+                DesktopSettingsKeyRow(
+                    label = "LYN PANEL",
+                    keyCode = desktop.panelKey,
+                ) { keyCapture = "panel" }
+                DesktopSettingsKeyRow(
+                    label = "CLEAR RECENTS",
+                    keyCode = desktop.clearRecentsKey,
+                ) { keyCapture = "clear_recents" }
+                DesktopSettingsKeyRow(
+                    label = "CLEAR ONE RECENT",
+                    keyCode = desktop.clearOneRecentKey,
+                ) { keyCapture = "clear_one_recent" }
+                keyNote?.let { note ->
+                    Text(
+                        text = note,
+                        color = palette.accentAmber,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.6.sp,
+                    )
+                }
+            }
+            DesktopMenuDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                DesktopTextChip(label = "ALL SETTINGS", enabled = true, onClick = onOpenAllSettings)
+                DesktopTextChip(label = "CLOSE", enabled = true, onClick = onDismiss)
+            }
+        }
+    }
+    keyCapture?.let { which ->
+        val currentKey = when (which) {
+            "apps" -> desktop.appsKey
+            "panel" -> desktop.panelKey
+            "radial" -> desktop.radialKey
+            "clear_recents" -> desktop.clearRecentsKey
+            "clear_one_recent" -> desktop.clearOneRecentKey
+            else -> desktop.finderKey
+        }
+        val dialogTitle = when (which) {
+            "apps" -> "APPS GRID KEY"
+            "panel" -> "LYN PANEL KEY"
+            "radial" -> "RADIAL MENU KEY"
+            "clear_recents" -> "CLEAR RECENTS KEY"
+            "clear_one_recent" -> "CLEAR ONE RECENT KEY"
+            else -> "APP FINDER KEY"
+        }
+        ShortcutKeyCaptureDialog(
+            title = dialogTitle,
+            currentLabel = KeyNames.label(currentKey),
+            onDismiss = { keyCapture = null },
+            onCapture = { keyCode ->
+                keyNote = when (which) {
+                    "apps" -> viewModel.setDesktopAppsKey(keyCode)
+                    "panel" -> viewModel.setDesktopPanelKey(keyCode)
+                    "radial" -> viewModel.setDesktopRadialKey(keyCode)
+                    "clear_recents" -> viewModel.setDesktopClearRecentsKey(keyCode)
+                    "clear_one_recent" -> viewModel.setDesktopClearOneRecentKey(keyCode)
+                    else -> viewModel.setDesktopFinderKey(keyCode)
+                }
+                keyCapture = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun DesktopSettingsSection(title: String) {
+    val palette = LocalLynPalette.current
+    Text(
+        text = title,
+        color = palette.accentAmber,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 9.sp,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun DesktopSettingsToggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = label,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.7.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DesktopSettingsChoiceChip(label = "ON", selected = on) { onChange(true) }
+            DesktopSettingsChoiceChip(label = "OFF", selected = !on) { onChange(false) }
+        }
+    }
+}
+
+@Composable
+private fun DesktopSettingsChipLine(label: String, chips: @Composable () -> Unit) {
+    val palette = LocalLynPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.7.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            chips()
+        }
+    }
+}
+
+@Composable
+private fun DesktopSettingsChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = Modifier
+            .navFocus(shape)
+            .clip(shape)
+            .background(
+                if (selected) palette.accentCoral.copy(alpha = 0.24f) else palette.surfaceSecondary.copy(alpha = 0.16f),
+            )
+            .navClickable(onClickLabel = label) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) palette.accentAmber else palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+    }
+}
+
+@Composable
+private fun DesktopSettingsKeyRow(
+    label: String,
+    keyCode: Int,
+    hint: String? = null,
+    onChange: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp,
+                letterSpacing = 0.7.sp,
+            )
+            hint?.let {
+                Text(
+                    text = it,
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.sp,
+                    letterSpacing = 0.5.sp,
+                )
+            }
+        }
+        Text(
+            text = "CTRL+" + KeyNames.label(keyCode),
+            color = palette.accentAmber,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+        DesktopTextChip(label = "CHANGE", enabled = true, onClick = onChange)
     }
 }
 

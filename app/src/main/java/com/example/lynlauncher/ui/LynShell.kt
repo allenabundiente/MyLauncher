@@ -140,6 +140,7 @@ fun LynShell(
     finderShortcutTick: Int = 0,
     appsShortcutTick: Int = 0,
     panelShortcutTick: Int = 0,
+    radialShortcutTick: Int = 0,
     clearRecentsShortcutTick: Int = 0,
     clearOneRecentShortcutTick: Int = 0,
     modifier: Modifier = Modifier,
@@ -379,6 +380,16 @@ fun LynShell(
         if (desktopOn && launcherState.desktop.finder) {
             feedback?.dockTap()
             desktopFinderTick += 1
+        }
+    }
+    // Ctrl + the chosen radial key opens or closes the Cyber Glass radial menu.
+    var lastRadialShortcutTick by remember { mutableIntStateOf(radialShortcutTick) }
+    LaunchedEffect(radialShortcutTick) {
+        if (radialShortcutTick <= lastRadialShortcutTick) return@LaunchedEffect
+        lastRadialShortcutTick = radialShortcutTick
+        if (desktopOn && launcherState.cyberGlass.desktopOn) {
+            feedback?.dockTap()
+            desktopRadialTick += 1
         }
     }
     LaunchedEffect(activeTabId) {
@@ -655,17 +666,6 @@ fun LynShell(
                                     feedback?.dockTap()
                                     desktopSearchTick += 1
                                 }
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-                        // Desktop radial menu: Ctrl+R while LYN has focus. It opens, or closes when open.
-                        if (desktopOn && launcherState.cyberGlass.desktopOn &&
-                            native.keyCode == android.view.KeyEvent.KEYCODE_R &&
-                            native.isCtrlPressed && !native.isAltPressed
-                        ) {
-                            if (repeat == 0) {
-                                feedback?.dockTap()
-                                desktopRadialTick += 1
                             }
                             return@onPreviewKeyEvent true
                         }

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private val desktopFinderShortcut = mutableIntStateOf(0)
     private val desktopAppsShortcut = mutableIntStateOf(0)
     private val desktopPanelShortcut = mutableIntStateOf(0)
+    private val desktopRadialShortcut = mutableIntStateOf(0)
     private val desktopClearRecentsShortcut = mutableIntStateOf(0)
     private val desktopClearOneRecentShortcut = mutableIntStateOf(0)
 
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 desktopFinderShortcut.intValue,
                 desktopAppsShortcut.intValue,
                 desktopPanelShortcut.intValue,
+                desktopRadialShortcut.intValue,
                 desktopClearRecentsShortcut.intValue,
                 desktopClearOneRecentShortcut.intValue,
                 pinRequest.value,
@@ -114,25 +116,29 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Desktop search and app finder shortcuts. They run before Compose focus, so they still
-     * work after a panel, popup or dialog leaves no focused item behind.
+     * Desktop search, panel, radial and app finder shortcuts. They run before Compose focus,
+     * so they still work after a panel, popup or dialog leaves no focused item behind.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val desktop = launcherViewModel.uiState.value.desktop
+        val ui = launcherViewModel.uiState.value
+        val desktop = ui.desktop
         if (desktop.enabled && event.isCtrlPressed && !event.isAltPressed) {
             val search = event.keyCode == KeyEvent.KEYCODE_SPACE
             val finder = desktop.finder && event.keyCode == desktop.finderKey
             val appsKey = event.keyCode == desktop.appsKey
             val panelKey = event.keyCode == desktop.panelKey
+            // The radial menu belongs to the Cyber Glass desktop add-on.
+            val radialKey = ui.cyberGlass.desktopOn && event.keyCode == desktop.radialKey
             val clearRecentsKey = event.keyCode == desktop.clearRecentsKey
             val clearOneRecentKey = event.keyCode == desktop.clearOneRecentKey
-            if (search || finder || appsKey || panelKey || clearRecentsKey || clearOneRecentKey) {
+            if (search || finder || appsKey || panelKey || radialKey || clearRecentsKey || clearOneRecentKey) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     when {
                         search -> desktopSearchShortcut.intValue += 1
                         finder -> desktopFinderShortcut.intValue += 1
                         appsKey -> desktopAppsShortcut.intValue += 1
                         panelKey -> desktopPanelShortcut.intValue += 1
+                        radialKey -> desktopRadialShortcut.intValue += 1
                         clearRecentsKey -> desktopClearRecentsShortcut.intValue += 1
                         else -> desktopClearOneRecentShortcut.intValue += 1
                     }
@@ -201,6 +207,7 @@ private fun LynTerminal(
     desktopFinderShortcut: Int,
     desktopAppsShortcut: Int,
     desktopPanelShortcut: Int,
+    desktopRadialShortcut: Int,
     desktopClearRecentsShortcut: Int,
     desktopClearOneRecentShortcut: Int,
     pinRequest: WebPinRequest?,
@@ -380,6 +387,7 @@ private fun LynTerminal(
                 finderShortcutTick = desktopFinderShortcut,
                 appsShortcutTick = desktopAppsShortcut,
                 panelShortcutTick = desktopPanelShortcut,
+                radialShortcutTick = desktopRadialShortcut,
                 clearRecentsShortcutTick = desktopClearRecentsShortcut,
                 clearOneRecentShortcutTick = desktopClearOneRecentShortcut,
             )

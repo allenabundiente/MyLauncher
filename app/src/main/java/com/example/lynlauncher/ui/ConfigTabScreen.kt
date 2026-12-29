@@ -440,7 +440,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE WINDOWS ITEM IN THE MENU SHOWS EVERY OPEN AND MINIMIZED WINDOW AS A CARD TO FOCUS, RESTORE OR CLOSE. THE APPS AND FINDER ITEMS SHOW THEIR CTRL KEYS. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE ADD WIDGET ITEM IN THE MENU PLACES A LYN WIDGET ON THE DESKTOP; TAP AND HOLD OR RIGHT-CLICK IT FOR LOOK, STYLE, NOTE, TILES, MOVE & RESIZE AND REMOVE, AND USE EDIT WIDGETS TO DRAG AND RESIZE THEM. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
+                        text = "IN DESKTOP MODE: THERE IS NO TOP BAR. THE LYN BUTTON AT THE LEFT OF THE DOCK OPENS THE DOCK PANEL ABOVE THE DOCK WITH THE CLOCK, BATTERY, WI-FI, BT, QUICK CONTROLS AND THE LAUNCHER MENU. CTRL+SPACE OR THE SEARCH KEY OPENS THE CENTER SEARCH FOR APPS AND SETTINGS. THE CONTROLS CHIP IN THE DOCK PANEL OPENS QUICK CONTROLS. THE DESKTOP SETTINGS ITEM IN THE MENU OPENS A POPUP MODAL FOR DOCK, RECENTS, FINDER AND SHORTCUT SETTINGS. THE APPS ITEM IN THE MENU OPENS THE FULL APP GRID WITH PAGES AND SEARCH. THE WINDOWS ITEM IN THE MENU SHOWS EVERY OPEN AND MINIMIZED WINDOW AS A CARD TO FOCUS, RESTORE OR CLOSE. THE APPS AND FINDER ITEMS SHOW THEIR CTRL KEYS. THE DOCK MAGNIFIES ON MOUSE HOVER OR A FINGER SLIDE. DROP AN APP ONTO A PINNED DOCK ICON TO MAKE A DOCK FOLDER; TAP THE ICON TO OPEN ITS APPS. THE DOCK SHOWS THE LAST 3 RECENT APPS; OLDER ONES SIT IN A STACK THAT POPS OUT WHEN YOU TAP OR HOVER IT. THE ADD WIDGET ITEM IN THE MENU PLACES A LYN WIDGET ON THE DESKTOP; TAP AND HOLD OR RIGHT-CLICK IT FOR LOOK, STYLE, NOTE, TILES, MOVE & RESIZE AND REMOVE, AND USE EDIT WIDGETS TO DRAG AND RESIZE THEM. THE MENU OPENS WIDGETS, MEDIA, GAMES AND SETTINGS AS WINDOWS: DRAG THE TITLE BAR TO MOVE, DRAG THE CORNER GRIP TO RESIZE AND DRAG TO A SCREEN EDGE TO SNAP. MINIMIZE ANIMATES TO THE DOCK AREA. BACK CLOSES THE TOPMOST OVERLAY, THEN THE FOCUSED WINDOW, AND STAYS IN DESKTOP MODE. BACK AND HOME DO NOT TURN DESKTOP MODE OFF. USE TURN OFF DESKTOP MODE IN THE MENU, THE ON/OFF CHIPS OR THE SHORTCUT TO SWITCH BACK.",
                         color = palette.mutedText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
@@ -548,6 +548,28 @@ fun ConfigTabScreen(
                     ) { shortcutCapture = "apps" }
                     Spacer(Modifier.height(12.dp))
                     Text(
+                        text = "RADIAL MENU",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Open or close the Cyber Glass radial menu in desktop mode. Needs the CYBER GLASS DESKTOP ADD-ON. The controller RADIAL key (default R3) also opens it. Default Ctrl+R.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "CHANGE KEY  CTRL+${KeyNames.label(state.desktop.radialKey)}",
+                        bg = palette.accentAmber.copy(alpha = 0.22f),
+                        fg = palette.accentAmber,
+                    ) { shortcutCapture = "radial" }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
                         text = "LYN PANEL",
                         color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
@@ -643,7 +665,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("NATIVE HOME & RECENTS")
                     Text(
-                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME goes to the Dex desktop home: it closes overlays, leaves widget edit mode and minimizes open LYN windows, and desktop mode stays on. The dock panel also has DEX HOME, MOBILE LYN HOME, TABLET HOME (NATIVE) and RECENTS (NATIVE) rows. TABLET HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks.",
+                        text = "Adds HOME and RECENTS shortcut buttons at the right end of the desktop dock, so you do not need to swipe up in Dex mode. HOME goes to the Dex desktop home: it closes overlays, leaves widget edit mode and minimizes open LYN windows, and desktop mode stays on. The dock buttons are the only native HOME and RECENTS toggles; the dock panel does not repeat them. The panel keeps MOBILE LYN HOME and TABLET HOME (NATIVE) rows. TABLET HOME opens the tablet home screen, or the LYN HOME tab when LYN is the default home. RECENTS opens the Android recent apps screen. RECENTS needs the LYN Desktop Navigation accessibility service. The service only runs the Recent Apps action and does not read screen content. LYN explains before it asks. DESKTOP SETTINGS in the dock panel turns these buttons on or off.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -2422,6 +2444,7 @@ fun ConfigTabScreen(
             val currentKey = when (which) {
                 "apps" -> state.desktop.appsKey
                 "panel" -> state.desktop.panelKey
+                "radial" -> state.desktop.radialKey
                 "clear_recents" -> state.desktop.clearRecentsKey
                 "clear_one_recent" -> state.desktop.clearOneRecentKey
                 else -> state.desktop.finderKey
@@ -2429,6 +2452,7 @@ fun ConfigTabScreen(
             val dialogTitle = when (which) {
                 "apps" -> "APPS GRID KEY"
                 "panel" -> "LYN PANEL KEY"
+                "radial" -> "RADIAL MENU KEY"
                 "clear_recents" -> "CLEAR RECENTS KEY"
                 "clear_one_recent" -> "CLEAR ONE RECENT KEY"
                 else -> "APP FINDER KEY"
@@ -2441,6 +2465,7 @@ fun ConfigTabScreen(
                     shortcutNote = when (which) {
                         "apps" -> viewModel.setDesktopAppsKey(keyCode)
                         "panel" -> viewModel.setDesktopPanelKey(keyCode)
+                        "radial" -> viewModel.setDesktopRadialKey(keyCode)
                         "clear_recents" -> viewModel.setDesktopClearRecentsKey(keyCode)
                         "clear_one_recent" -> viewModel.setDesktopClearOneRecentKey(keyCode)
                         else -> viewModel.setDesktopFinderKey(keyCode)
@@ -4607,7 +4632,7 @@ private fun KeyCaptureDialog(
 
 /** Waits for one key to pair with Ctrl for a desktop view. Space stays with center search. */
 @Composable
-private fun ShortcutKeyCaptureDialog(
+internal fun ShortcutKeyCaptureDialog(
     title: String,
     currentLabel: String,
     onDismiss: () -> Unit,

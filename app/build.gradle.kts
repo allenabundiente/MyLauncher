@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.lynlauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.23.4"
+        versionCode = 44
+        versionName = "0.23.5"
     }
 
     buildTypes {

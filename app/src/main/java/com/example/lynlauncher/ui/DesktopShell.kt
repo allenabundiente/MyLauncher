@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -112,6 +113,7 @@ import androidx.compose.ui.zIndex
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.example.lynlauncher.cyberglass.CyberAlarmScheduler
+import com.example.lynlauncher.cyberglass.CyberGlassSettings
 import com.example.lynlauncher.cyberglass.CyberRadialItem
 import com.example.lynlauncher.cyberglass.CyberRadialPage
 import com.example.lynlauncher.cyberglass.CyberRadialMenu
@@ -1691,242 +1693,64 @@ internal fun DesktopScreen(
             LaunchedEffect(Unit) { radialOpen = false }
         }
         if (radialOpen && state.cyberGlass.desktopOn) {
-            val radialItem: (String, String, () -> Unit) -> CyberRadialItem = { code, label, select ->
-                CyberRadialItem(code = code, label = label, onSelect = select)
-            }
-            val closeFor: (() -> Unit) -> (() -> Unit) = { next ->
-                {
+            DesktopRadialOverlay(
+                cyber = state.cyberGlass,
+                pinnedKeys = pinnedKeys,
+                recentKeys = shownRecentKeys,
+                appByKey = appByKey,
+                onLaunch = launch,
+                onOpenApps = {
                     radialOpen = false
-                    next()
-                }
-            }
-            val openApps: () -> Unit = closeFor {
-                menuOpen = false
-                quickOpen = false
-                finderOpen = false
-                widgetAddOpen = false
-                windowOverviewOpen = false
-                openFolderId = null
-                openDockFolder = null
-                closePile()
-                appGridOpen = true
-            }
-            val openSearch: () -> Unit = closeFor {
-                menuOpen = false
-                finderOpen = false
-                appGridOpen = false
-                windowOverviewOpen = false
-                widgetAddOpen = false
-                searchOpen = true
-            }
-            val openWindows: () -> Unit = closeFor {
-                menuOpen = false
-                finderOpen = false
-                appGridOpen = false
-                searchOpen = false
-                openFolderId = null
-                openDockFolder = null
-                closePile()
-                windowOverviewOpen = true
-            }
-            val openWidgets: () -> Unit = closeFor {
-                menuOpen = false
-                finderOpen = false
-                searchOpen = false
-                appGridOpen = false
-                windowOverviewOpen = false
-                widgetAddOpen = true
-            }
-            val openControls: () -> Unit = closeFor {
-                menuOpen = false
-                quickOpen = true
-                refocusDesktop()
-            }
-
-            // Live state and direct actions for the quick-control slots while the ring is open.
-            var radialPanel by remember { mutableStateOf(readPanelState(context)) }
-            var radialBluetooth by remember { mutableStateOf(readBluetoothEnabled()) }
-            var radialTorchOn by remember { mutableStateOf(false) }
-            var radialTorchId by remember { mutableStateOf<String?>(null) }
-            val radialAudio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
-            val radialCamera = remember(context) { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
-            LaunchedEffect(Unit) {
-                while (isActive) {
-                    radialPanel = readPanelState(context)
-                    radialBluetooth = readBluetoothEnabled()
-                    delay(1_500L)
-                }
-            }
-            DisposableEffect(Unit) {
-                val callback = object : CameraManager.TorchCallback() {
-                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-                        if (cameraId == radialTorchId) radialTorchOn = enabled
-                    }
-
-                    override fun onTorchModeUnavailable(cameraId: String) {
-                        if (cameraId == radialTorchId) radialTorchOn = false
-                    }
-                }
-                var registered = false
-                if (radialCamera != null) {
-                    runCatching {
-                        var found: String? = null
-                        radialCamera.cameraIdList.forEach { id ->
-                            val chars = runCatching { radialCamera.getCameraCharacteristics(id) }.getOrNull()
-                            if (chars != null && chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true && found == null) {
-                                found = id
-                            }
-                        }
-                        radialTorchId = found
-                        radialCamera.registerTorchCallback(callback, Handler(Looper.getMainLooper()))
-                        registered = true
-                    }
-                }
-                onDispose {
-                    if (registered && radialCamera != null) runCatching { radialCamera.unregisterTorchCallback(callback) }
-                }
-            }
-            val openWifi: () -> Unit = closeFor {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    openSystemScreen(context, Settings.Panel.ACTION_WIFI)
-                } else {
-                    openSystemScreen(context, Settings.ACTION_WIFI_SETTINGS)
-                }
-            }
-            val openBluetooth: () -> Unit = closeFor {
-                openSystemScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
-            }
-            val toggleTorch: () -> Unit = {
-                val manager = radialCamera
-                val cameraId = radialTorchId
-                if (manager != null && cameraId != null) {
-                    val next = !radialTorchOn
-                    runCatching { manager.setTorchMode(cameraId, next) }
-                        .onSuccess { radialTorchOn = next }
-                }
-            }
-            val stepVolume: () -> Unit = {
-                val manager = radialAudio
-                if (manager != null) {
-                    val max = runCatching { manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
-                    if (max > 0) {
-                        val now = runCatching { manager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
-                        val next = if (now >= max) 0 else now + 1
-                        runCatching { manager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0) }
-                        radialPanel = readPanelState(context)
-                    }
-                }
-            }
-            val stepBrightness: () -> Unit = {
-                if (runCatching { Settings.System.canWrite(context) }.getOrDefault(false)) {
-                    val now = runCatching {
-                        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
-                    }.getOrDefault(128)
-                    val next = if (now + RADIAL_BRIGHTNESS_STEP > 255) {
-                        RADIAL_BRIGHTNESS_LOW
-                    } else {
-                        now + RADIAL_BRIGHTNESS_STEP
-                    }
-                    runCatching {
-                        Settings.System.putInt(
-                            context.contentResolver,
-                            Settings.System.SCREEN_BRIGHTNESS_MODE,
-                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-                        )
-                        Settings.System.putInt(
-                            context.contentResolver,
-                            Settings.System.SCREEN_BRIGHTNESS,
-                            next.coerceIn(0, 255),
-                        )
-                    }
-                    radialPanel = readPanelState(context)
-                } else {
+                    menuOpen = false
+                    quickOpen = false
+                    finderOpen = false
+                    widgetAddOpen = false
+                    windowOverviewOpen = false
+                    openFolderId = null
+                    openDockFolder = null
+                    closePile()
+                    appGridOpen = true
+                },
+                onOpenSearch = {
                     radialOpen = false
-                    openSystemScreen(context, Settings.ACTION_DISPLAY_SETTINGS)
-                }
-            }
-            val wifiLabel = when (radialPanel.wifi) {
-                true -> "WI-FI · ON"
-                false -> "WI-FI · OFF"
-                else -> "WI-FI"
-            }
-            val bluetoothLabel = when (radialBluetooth) {
-                true -> "BLUETOOTH · ON"
-                false -> "BLUETOOTH · OFF"
-                else -> "BLUETOOTH"
-            }
-            val torchLabel = when {
-                radialTorchId == null -> "TORCH · N/A"
-                radialTorchOn -> "TORCH · ON"
-                else -> "TORCH · OFF"
-            }
-            val volumeLabel = radialPanel.volumePercent?.let { "VOLUME · $it%" } ?: "VOLUME"
-            val brightnessLabel = radialPanel.brightnessPercent?.let { "BRIGHTNESS · $it%" } ?: "BRIGHTNESS"
-            val shortcutItems = ArrayList<CyberRadialItem>()
-            pinnedKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
-                val app = appByKey[key] ?: return@forEach
-                shortcutItems.add(
-                    radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
-                        radialOpen = false
-                        launch(app)
-                    },
-                )
-            }
-            val configuredSlots = state.cyberGlass.radialSlots
-            val slots = if (configuredSlots.isEmpty() && pinnedKeys.isEmpty()) {
-                CyberRadialSlots.DEFAULT
-            } else {
-                configuredSlots
-            }
-            slots.forEach { slot ->
-                when (slot) {
-                    CyberRadialSlots.APPS -> shortcutItems.add(radialItem("AP", "APPS", openApps))
-                    CyberRadialSlots.SEARCH -> shortcutItems.add(radialItem("SE", "SEARCH", openSearch))
-                    CyberRadialSlots.WINDOWS -> shortcutItems.add(radialItem("WN", "WINDOWS", openWindows))
-                    CyberRadialSlots.ADD_WIDGET -> shortcutItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
-                    CyberRadialSlots.CONTROLS -> shortcutItems.add(radialItem("CT", "CONTROLS", openControls))
-                    CyberRadialSlots.WIFI -> shortcutItems.add(
-                        CyberRadialItem("WF", wifiLabel, openWifi, active = radialPanel.wifi == true),
-                    )
-                    CyberRadialSlots.BLUETOOTH -> shortcutItems.add(
-                        CyberRadialItem("BT", bluetoothLabel, openBluetooth, active = radialBluetooth == true),
-                    )
-                    CyberRadialSlots.TORCH -> shortcutItems.add(
-                        CyberRadialItem("TL", torchLabel, { toggleTorch() }, active = radialTorchOn),
-                    )
-                    CyberRadialSlots.VOLUME -> shortcutItems.add(radialItem("VL", volumeLabel, stepVolume))
-                    CyberRadialSlots.BRIGHTNESS -> shortcutItems.add(radialItem("BR", brightnessLabel, stepBrightness))
-                }
-            }
-            val recentItems = ArrayList<CyberRadialItem>()
-            shownRecentKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
-                val app = appByKey[key] ?: return@forEach
-                recentItems.add(
-                    radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
-                        radialOpen = false
-                        launch(app)
-                    },
-                )
-            }
-            recentItems.add(radialItem("AP", "APPS", openApps))
-            recentItems.add(radialItem("CT", "CONTROLS", openControls))
-            recentItems.add(radialItem("WN", "WINDOWS", openWindows))
-            recentItems.add(radialItem("WG", "ADD WIDGET", openWidgets))
-            CyberRadialMenu(
-                pages = listOf(
-                    CyberRadialPage(name = "SHORTCUTS", items = shortcutItems),
-                    CyberRadialPage(name = "RECENTS", items = recentItems),
-                ),
+                    menuOpen = false
+                    finderOpen = false
+                    appGridOpen = false
+                    windowOverviewOpen = false
+                    widgetAddOpen = false
+                    searchOpen = true
+                },
+                onOpenWindows = {
+                    radialOpen = false
+                    menuOpen = false
+                    finderOpen = false
+                    appGridOpen = false
+                    searchOpen = false
+                    openFolderId = null
+                    openDockFolder = null
+                    closePile()
+                    windowOverviewOpen = true
+                },
+                onAddWidget = {
+                    radialOpen = false
+                    menuOpen = false
+                    finderOpen = false
+                    searchOpen = false
+                    appGridOpen = false
+                    windowOverviewOpen = false
+                    widgetAddOpen = true
+                },
+                onOpenControls = {
+                    radialOpen = false
+                    menuOpen = false
+                    quickOpen = true
+                    refocusDesktop()
+                },
+                onClose = { radialOpen = false },
                 onDismiss = {
                     radialOpen = false
                     refocusDesktop()
                 },
-                shape = state.cyberGlass.radialShape,
-                opacity = state.cyberGlass.radialOpacity,
-                menuSize = state.cyberGlass.radialSize,
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(12f),
             )
         }
     }
@@ -1952,177 +1776,26 @@ internal fun DesktopScreen(
         )
     }
 
-    dockOption?.let { option ->
-        val app = appByKey[option.key]
-        if (app == null) {
-            LaunchedEffect(option) { dockOption = null }
-        } else {
-            val folder = if (option.recent) {
-                null
-            } else {
-                desktop.dockFolders.firstOrNull { it.anchor == option.key && it.apps.isNotEmpty() }
-            }
-            val actions = ArrayList<Pair<String, () -> Unit>>()
-            if (folder != null) {
-                actions.add("OPEN FOLDER" to {
-                    dockOption = null
-                    openDockFolder = option.key
-                })
-            } else {
-                actions.add("OPEN" to {
-                    dockOption = null
-                    launch(app)
-                })
-            }
-            if (option.recent) {
-                if (option.key !in pinnedKeys) {
-                    actions.add("PIN TO DOCK" to {
-                        dockOption = null
-                        toggleDockApp(app)
-                    })
-                }
-                actions.add("REMOVE FROM RECENTS" to {
-                    dockOption = null
-                    removeRecent(option.key)
-                })
-            } else {
-                val pinIndex = pinnedKeys.indexOf(option.key)
-                val movePin: (Int) -> Unit = { step ->
-                    val idx = pinnedKeys.indexOf(option.key)
-                    val target = idx + step
-                    if (idx >= 0 && target in pinnedKeys.indices) {
-                        val next = pinnedKeys.toMutableList()
-                        val moved = next.removeAt(idx)
-                        next.add(target, moved)
-                        launcherViewModel.saveDesktopDock(next)
-                        feedback?.dockTap()
-                    }
-                    dockOption = null
-                }
-                if (pinIndex > 0) actions.add("MOVE LEFT" to { movePin(-1) })
-                if (pinIndex >= 0 && pinIndex < pinnedKeys.lastIndex) {
-                    actions.add("MOVE RIGHT" to { movePin(1) })
-                }
-                if (folder != null) {
-                    actions.add("REMOVE FOLDER" to {
-                        dockOption = null
-                        launcherViewModel.saveDesktopDockFolders(
-                            desktop.dockFolders.filterNot { it.anchor == option.key },
-                        )
-                        feedback?.toggle()
-                    })
-                } else {
-                    actions.add("REPLACE APP" to {
-                        dockOption = null
-                        dockPicker = DockPicker(option.key)
-                    })
-                }
-                actions.add("REMOVE FROM DOCK" to {
-                    dockOption = null
-                    toggleDockApp(app)
-                })
-            }
-            DesktopActionDialog(
-                title = app.label,
-                subtitle = when {
-                    option.recent -> "RECENT APP"
-                    folder != null -> "DOCK FOLDER (${folder.apps.size + 1} APPS)"
-                    else -> "PINNED APP"
-                },
-                actions = actions,
-                onDismiss = { dockOption = null },
-            )
-        }
-    }
-
-    // Right-click menu for one app inside an open dock folder popup.
-    dockFolderOption?.let { key ->
-        val app = appByKey[key]
-        val folder = openDockFolder?.let { anchor ->
-            desktop.dockFolders.firstOrNull { it.anchor == anchor }
-        }
-        val inFolder = folder != null && (key == folder.anchor || key in folder.apps)
-        if (app == null || folder == null || !inFolder) {
-            LaunchedEffect(key, folder) { dockFolderOption = null }
-        } else {
-            val actions = ArrayList<Pair<String, () -> Unit>>()
-            actions.add("OPEN" to {
-                dockFolderOption = null
-                openDockFolder = null
-                launch(app)
-            })
-            if (key != folder.anchor) {
-                val index = folder.apps.indexOf(key)
-                val moveInFolder: (Int) -> Unit = { step ->
-                    val idx = folder.apps.indexOf(key)
-                    val target = idx + step
-                    if (idx >= 0 && target in folder.apps.indices) {
-                        val next = folder.apps.toMutableList()
-                        val moved = next.removeAt(idx)
-                        next.add(target, moved)
-                        launcherViewModel.saveDesktopDockFolders(
-                            desktop.dockFolders.map { item ->
-                                if (item.anchor == folder.anchor) item.copy(apps = next) else item
-                            },
-                        )
-                        feedback?.dockTap()
-                    }
-                    dockFolderOption = null
-                }
-                if (index > 0) actions.add("MOVE LEFT" to { moveInFolder(-1) })
-                if (index >= 0 && index < folder.apps.lastIndex) actions.add("MOVE RIGHT" to { moveInFolder(1) })
-                actions.add("REMOVE FROM FOLDER" to {
-                    dockFolderOption = null
-                    val rest = folder.apps.filterNot { it == key }
-                    val nextFolders = desktop.dockFolders.mapNotNull { item ->
-                        if (item.anchor != folder.anchor) {
-                            item
-                        } else if (rest.isEmpty()) {
-                            null
-                        } else {
-                            item.copy(apps = rest)
-                        }
-                    }
-                    launcherViewModel.saveDesktopDockFolders(nextFolders)
-                    feedback?.toggle()
-                })
-            }
-            DesktopActionDialog(
-                title = app.label,
-                subtitle = if (key == folder.anchor) "DOCK FOLDER" else "IN DOCK FOLDER",
-                actions = actions,
-                onDismiss = { dockFolderOption = null },
-            )
-        }
-    }
-
-    // Picker for adding an app to the open dock folder without dragging.
-    folderAddAnchor?.let { anchor ->
-        val folder = desktop.dockFolders.firstOrNull { it.anchor == anchor }
-        if (folder == null) {
-            LaunchedEffect(anchor) { folderAddAnchor = null }
-        } else {
-            val taken = (listOf(anchor) + folder.apps).toSet()
-            val otherAnchors = desktop.dockFolders.filter { it.anchor != anchor }.map { it.anchor }.toSet()
-            val candidates = apps.filter { app ->
-                val key = appKey(app)
-                key !in taken && key !in otherAnchors
-            }
-            DesktopFolderAddDialog(
-                title = (appByKey[anchor]?.label ?: "FOLDER") + " FOLDER",
-                subtitle = "PICK AN APP TO ADD. ${folder.apps.size} OF ${DesktopSettings.MAX_DOCK_FOLDER_APPS} EXTRA APPS.",
-                apps = candidates,
-                onPick = { app ->
-                    val key = appKey(app)
-                    if (addToDockFolder(key, anchor)) {
-                        feedback?.dockTap()
-                        folderAddAnchor = null
-                    }
-                },
-                onDismiss = { folderAddAnchor = null },
-            )
-        }
-    }
+    DesktopDockDialogs(
+        launcherViewModel = launcherViewModel,
+        apps = apps,
+        appByKey = appByKey,
+        pinnedKeys = pinnedKeys,
+        desktop = desktop,
+        launch = launch,
+        toggleDockApp = toggleDockApp,
+        removeRecent = removeRecent,
+        addToDockFolder = addToDockFolder,
+        openDockFolder = openDockFolder,
+        onOpenDockFolder = { openDockFolder = it },
+        dockOption = dockOption,
+        onDockOption = { dockOption = it },
+        dockFolderOption = dockFolderOption,
+        onDockFolderOption = { dockFolderOption = it },
+        folderAddAnchor = folderAddAnchor,
+        onFolderAddAnchor = { folderAddAnchor = it },
+        onDockPicker = { dockPicker = it },
+    )
 
     // Right-click menu on the empty desktop grid: arrange icons or close gaps.
     if (gridMenuOpen) {
@@ -2172,191 +1845,36 @@ internal fun DesktopScreen(
         )
     }
 
-    if (widgetAddOpen) {
-        DesktopWidgetAddDialog(
-            apps = apps,
-            folders = folders,
-            onAdd = addWidget,
-            onAddApp = addAppWidget,
-            onAddFolder = addFolderWidget,
-            onDismiss = { widgetAddOpen = false },
-        )
-    }
-
-    widgetOptions?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget == null) {
-            LaunchedEffect(id) { widgetOptions = null }
-        } else {
-            DesktopWidgetOptionsDialog(
-                widget = widget,
-                onDismiss = { widgetOptions = null },
-                onLook = { widgetLook = id },
-                onStyle = if (BentoCardTypes.hasVariants(widget.type) || CyberWidgets.isType(widget.type)) {
-                    { widgetStyle = id }
-                } else {
-                    null
-                },
-                onNote = if (widget.type == BentoCardTypes.NOTES || widget.type == CyberWidgets.CG_NOTES) {
-                    { widgetNote = id }
-                } else {
-                    null
-                },
-                onControls = if (widget.type == BentoCardTypes.CONTROL_PANEL) {
-                    { widgetControls = id }
-                } else {
-                    null
-                },
-                onPick = if (widget.type == BentoCardTypes.APP || widget.type == BentoCardTypes.FOLDER) {
-                    { widgetPick = id }
-                } else {
-                    null
-                },
-                onCyberStyle = if (state.cyberGlass.desktopOn || state.cyberGlass.themeOn) {
-                    { widgetCyberStyle = id }
-                } else {
-                    null
-                },
-                locked = widget.locked,
-                onLock = {
-                    changeWidget(id) { it.copy(locked = !it.locked) }
-                },
-                onDuplicate = {
-                    val next = DesktopWidgets.duplicate(desktop.widgets, id)
-                    if (next != null) {
-                        launcherViewModel.saveDesktopWidgets(next)
-                        feedback?.dockTap()
-                    }
-                },
-                onMoveResize = {
-                    widgetEdit = true
-                    refocusDesktop()
-                },
-                onRemove = {
-                    launcherViewModel.saveDesktopWidgets(desktop.widgets.filterNot { it.id == id })
-                    feedback?.toggle()
-                },
-            )
-        }
-    }
-
-    // CHANGE APP or CHANGE FOLDER: point an existing APP SHORTCUT or FOLDER widget at a new
-    // app or HOME folder. Place, size, look and id stay the same.
-    widgetPick?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget == null) {
-            LaunchedEffect(id) { widgetPick = null }
-        } else {
-            DesktopWidgetPickDialog(
-                widget = widget,
-                apps = apps,
-                folders = folders,
-                onPickApp = { app ->
-                    changeWidget(id) {
-                        it.copy(packageName = app.packageName, activityName = app.activityName)
-                    }
-                    widgetPick = null
-                },
-                onPickFolder = { folder ->
-                    changeWidget(id) { it.copy(folderId = folder.id) }
-                    widgetPick = null
-                },
-                onDismiss = { widgetPick = null },
-            )
-        }
-    }
-
-    widgetLook?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget != null) {
-            WidgetLookDialog(
-                card = DesktopWidgets.toCard(widget),
-                onDismiss = { widgetLook = null },
-                onSave = { borderOn, opacity, radius ->
-                    changeWidget(id) {
-                        it.copy(borderEnabled = borderOn, borderOpacity = opacity, cornerRadiusDp = radius)
-                    }
-                    widgetLook = null
-                },
-            )
-        }
-    }
-
-    widgetStyle?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget != null) {
-            if (CyberWidgets.isType(widget.type)) {
-                CyberWidgetVariantDialog(
-                    widgetType = widget.type,
-                    variant = widget.variant,
-                    onDismiss = { widgetStyle = null },
-                    onPick = { chosen ->
-                        changeWidget(id) { it.copy(variant = chosen) }
-                        widgetStyle = null
-                    },
-                )
-            } else {
-                StyleDialog(
-                    card = DesktopWidgets.toCard(widget),
-                    onDismiss = { widgetStyle = null },
-                    onPick = { chosen ->
-                        changeWidget(id) { it.copy(variant = chosen) }
-                        widgetStyle = null
-                    },
-                )
-            }
-        }
-    }
-
-    // Per-widget Cyber Glass style: accent, corner, border, blur and opacity for one widget.
-    widgetCyberStyle?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget == null) {
-            LaunchedEffect(id) { widgetCyberStyle = null }
-        } else {
-            val cyber = state.cyberGlass
-            CyberWidgetStyleDialog(
-                widgetType = widget.type,
-                style = cyber.widgetStyles[id] ?: CyberWidgetStyle.NONE,
-                global = cyber,
-                onSave = { style ->
-                    val next = cyber.widgetStyles.toMutableMap()
-                    if (style.isEmpty) next.remove(id) else next[id] = style
-                    launcherViewModel.setCyberGlass(cyber.copy(widgetStyles = next))
-                    widgetCyberStyle = null
-                },
-                onDismiss = { widgetCyberStyle = null },
-            )
-        }
-    }
-
-    widgetNote?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget != null) {
-            NoteEditorDialog(
-                card = DesktopWidgets.toCard(widget),
-                onDismiss = { widgetNote = null },
-                onSave = { doc ->
-                    changeWidget(id) { widgetWithNote(it, doc) }
-                    widgetNote = null
-                },
-            )
-        }
-    }
-
-    widgetControls?.let { id ->
-        val widget = desktop.widgets.firstOrNull { it.id == id }
-        if (widget != null) {
-            ControlTilesDialog(
-                card = DesktopWidgets.toCard(widget),
-                onDismiss = { widgetControls = null },
-                onSave = { tiles ->
-                    changeWidget(id) { widgetWithControls(it, tiles) }
-                    widgetControls = null
-                },
-            )
-        }
-    }
+    DesktopWidgetDialogs(
+        launcherViewModel = launcherViewModel,
+        apps = apps,
+        folders = folders,
+        desktop = desktop,
+        cyberGlass = state.cyberGlass,
+        addWidget = addWidget,
+        addAppWidget = addAppWidget,
+        addFolderWidget = addFolderWidget,
+        changeWidget = changeWidget,
+        refocusDesktop = refocusDesktop,
+        widgetAddOpen = widgetAddOpen,
+        onWidgetAddOpen = { widgetAddOpen = it },
+        widgetEdit = widgetEdit,
+        onWidgetEdit = { widgetEdit = it },
+        widgetOptions = widgetOptions,
+        onWidgetOptions = { widgetOptions = it },
+        widgetPick = widgetPick,
+        onWidgetPick = { widgetPick = it },
+        widgetLook = widgetLook,
+        onWidgetLook = { widgetLook = it },
+        widgetStyle = widgetStyle,
+        onWidgetStyle = { widgetStyle = it },
+        widgetCyberStyle = widgetCyberStyle,
+        onWidgetCyberStyle = { widgetCyberStyle = it },
+        widgetNote = widgetNote,
+        onWidgetNote = { widgetNote = it },
+        widgetControls = widgetControls,
+        onWidgetControls = { widgetControls = it },
+    )
 
     dockPicker?.let { picker ->
         val replaceKey = picker.replaceKey
@@ -2458,6 +1976,638 @@ internal fun DesktopScreen(
                 subtitle = if (app != null) "DESKTOP APP" else "DESKTOP FOLDER",
                 actions = actions,
                 onDismiss = { itemOption = null },
+            )
+        }
+    }
+}
+
+/**
+ * Cyber Glass radial shortcut ring. Reads the live quick-control state while it is open and
+ * closes itself through the callbacks before it opens another desktop overlay.
+ */
+@Composable
+private fun BoxScope.DesktopRadialOverlay(
+    cyber: CyberGlassSettings,
+    pinnedKeys: List<String>,
+    recentKeys: List<String>,
+    appByKey: Map<String, AppEntry>,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenWindows: () -> Unit,
+    onAddWidget: () -> Unit,
+    onOpenControls: () -> Unit,
+    onClose: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val radialItem: (String, String, () -> Unit) -> CyberRadialItem = { code, label, select ->
+        CyberRadialItem(code = code, label = label, onSelect = select)
+    }
+    // Live state and direct actions for the quick-control slots while the ring is open.
+    var radialPanel by remember { mutableStateOf(readPanelState(context)) }
+    var radialBluetooth by remember { mutableStateOf(readBluetoothEnabled()) }
+    var radialTorchOn by remember { mutableStateOf(false) }
+    var radialTorchId by remember { mutableStateOf<String?>(null) }
+    val radialAudio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    val radialCamera = remember(context) { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            radialPanel = readPanelState(context)
+            radialBluetooth = readBluetoothEnabled()
+            delay(1_500L)
+        }
+    }
+    DisposableEffect(Unit) {
+        val callback = object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                if (cameraId == radialTorchId) radialTorchOn = enabled
+            }
+
+            override fun onTorchModeUnavailable(cameraId: String) {
+                if (cameraId == radialTorchId) radialTorchOn = false
+            }
+        }
+        var registered = false
+        if (radialCamera != null) {
+            runCatching {
+                var found: String? = null
+                radialCamera.cameraIdList.forEach { id ->
+                    val chars = runCatching { radialCamera.getCameraCharacteristics(id) }.getOrNull()
+                    if (chars != null && chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true && found == null) {
+                        found = id
+                    }
+                }
+                radialTorchId = found
+                radialCamera.registerTorchCallback(callback, Handler(Looper.getMainLooper()))
+                registered = true
+            }
+        }
+        onDispose {
+            if (registered && radialCamera != null) runCatching { radialCamera.unregisterTorchCallback(callback) }
+        }
+    }
+    val openWifi: () -> Unit = {
+        onClose()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            openSystemScreen(context, Settings.Panel.ACTION_WIFI)
+        } else {
+            openSystemScreen(context, Settings.ACTION_WIFI_SETTINGS)
+        }
+    }
+    val openBluetooth: () -> Unit = {
+        onClose()
+        openSystemScreen(context, Settings.ACTION_BLUETOOTH_SETTINGS)
+    }
+    val toggleTorch: () -> Unit = {
+        val manager = radialCamera
+        val cameraId = radialTorchId
+        if (manager != null && cameraId != null) {
+            val next = !radialTorchOn
+            runCatching { manager.setTorchMode(cameraId, next) }
+                .onSuccess { radialTorchOn = next }
+        }
+    }
+    val stepVolume: () -> Unit = {
+        val manager = radialAudio
+        if (manager != null) {
+            val max = runCatching { manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+            if (max > 0) {
+                val now = runCatching { manager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+                val next = if (now >= max) 0 else now + 1
+                runCatching { manager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0) }
+                radialPanel = readPanelState(context)
+            }
+        }
+    }
+    val stepBrightness: () -> Unit = {
+        if (runCatching { Settings.System.canWrite(context) }.getOrDefault(false)) {
+            val now = runCatching {
+                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+            }.getOrDefault(128)
+            val next = if (now + RADIAL_BRIGHTNESS_STEP > 255) {
+                RADIAL_BRIGHTNESS_LOW
+            } else {
+                now + RADIAL_BRIGHTNESS_STEP
+            }
+            runCatching {
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+                )
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    next.coerceIn(0, 255),
+                )
+            }
+            radialPanel = readPanelState(context)
+        } else {
+            onClose()
+            openSystemScreen(context, Settings.ACTION_DISPLAY_SETTINGS)
+        }
+    }
+    val wifiLabel = when (radialPanel.wifi) {
+        true -> "WI-FI · ON"
+        false -> "WI-FI · OFF"
+        else -> "WI-FI"
+    }
+    val bluetoothLabel = when (radialBluetooth) {
+        true -> "BLUETOOTH · ON"
+        false -> "BLUETOOTH · OFF"
+        else -> "BLUETOOTH"
+    }
+    val torchLabel = when {
+        radialTorchId == null -> "TORCH · N/A"
+        radialTorchOn -> "TORCH · ON"
+        else -> "TORCH · OFF"
+    }
+    val volumeLabel = radialPanel.volumePercent?.let { "VOLUME · $it%" } ?: "VOLUME"
+    val brightnessLabel = radialPanel.brightnessPercent?.let { "BRIGHTNESS · $it%" } ?: "BRIGHTNESS"
+    val shortcutItems = ArrayList<CyberRadialItem>()
+    pinnedKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
+        val app = appByKey[key] ?: return@forEach
+        shortcutItems.add(
+            radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
+                onClose()
+                onLaunch(app)
+            },
+        )
+    }
+    val configuredSlots = cyber.radialSlots
+    val slots = if (configuredSlots.isEmpty() && pinnedKeys.isEmpty()) {
+        CyberRadialSlots.DEFAULT
+    } else {
+        configuredSlots
+    }
+    slots.forEach { slot ->
+        when (slot) {
+            CyberRadialSlots.APPS -> shortcutItems.add(radialItem("AP", "APPS", onOpenApps))
+            CyberRadialSlots.SEARCH -> shortcutItems.add(radialItem("SE", "SEARCH", onOpenSearch))
+            CyberRadialSlots.WINDOWS -> shortcutItems.add(radialItem("WN", "WINDOWS", onOpenWindows))
+            CyberRadialSlots.ADD_WIDGET -> shortcutItems.add(radialItem("WG", "ADD WIDGET", onAddWidget))
+            CyberRadialSlots.CONTROLS -> shortcutItems.add(radialItem("CT", "CONTROLS", onOpenControls))
+            CyberRadialSlots.WIFI -> shortcutItems.add(
+                CyberRadialItem("WF", wifiLabel, openWifi, active = radialPanel.wifi == true),
+            )
+            CyberRadialSlots.BLUETOOTH -> shortcutItems.add(
+                CyberRadialItem("BT", bluetoothLabel, openBluetooth, active = radialBluetooth == true),
+            )
+            CyberRadialSlots.TORCH -> shortcutItems.add(
+                CyberRadialItem("TL", torchLabel, { toggleTorch() }, active = radialTorchOn),
+            )
+            CyberRadialSlots.VOLUME -> shortcutItems.add(radialItem("VL", volumeLabel, stepVolume))
+            CyberRadialSlots.BRIGHTNESS -> shortcutItems.add(radialItem("BR", brightnessLabel, stepBrightness))
+        }
+    }
+    val recentItems = ArrayList<CyberRadialItem>()
+    recentKeys.take(DesktopSettings.MAX_DOCK).forEach { key ->
+        val app = appByKey[key] ?: return@forEach
+        recentItems.add(
+            radialItem(app.label.take(2).uppercase(), app.label.uppercase()) {
+                onClose()
+                onLaunch(app)
+            },
+        )
+    }
+    recentItems.add(radialItem("AP", "APPS", onOpenApps))
+    recentItems.add(radialItem("CT", "CONTROLS", onOpenControls))
+    recentItems.add(radialItem("WN", "WINDOWS", onOpenWindows))
+    recentItems.add(radialItem("WG", "ADD WIDGET", onAddWidget))
+    CyberRadialMenu(
+        pages = listOf(
+            CyberRadialPage(name = "SHORTCUTS", items = shortcutItems),
+            CyberRadialPage(name = "RECENTS", items = recentItems),
+        ),
+        onDismiss = onDismiss,
+        shape = cyber.radialShape,
+        opacity = cyber.radialOpacity,
+        menuSize = cyber.radialSize,
+        modifier = Modifier
+            .matchParentSize()
+            .zIndex(12f),
+    )
+}
+
+/**
+ * Dock popups: one dock app actions, one app inside an open dock folder, and the picker that
+ * adds an app to that folder without dragging. The picker and the popups share the desktop
+ * dock folders and open state, so they live together outside the main desktop composable.
+ */
+@Composable
+private fun DesktopDockDialogs(
+    launcherViewModel: LauncherViewModel,
+    apps: List<AppEntry>,
+    appByKey: Map<String, AppEntry>,
+    pinnedKeys: List<String>,
+    desktop: DesktopUiState,
+    launch: (AppEntry) -> Unit,
+    toggleDockApp: (AppEntry) -> Unit,
+    removeRecent: (String) -> Unit,
+    addToDockFolder: (String, String) -> Boolean,
+    openDockFolder: String?,
+    onOpenDockFolder: (String?) -> Unit,
+    dockOption: DockOption?,
+    onDockOption: (DockOption?) -> Unit,
+    dockFolderOption: String?,
+    onDockFolderOption: (String?) -> Unit,
+    folderAddAnchor: String?,
+    onFolderAddAnchor: (String?) -> Unit,
+    onDockPicker: (DockPicker?) -> Unit,
+) {
+    val feedback = LocalLynFeedback.current
+    dockOption?.let { option ->
+        val app = appByKey[option.key]
+        if (app == null) {
+            LaunchedEffect(option) { onDockOption(null) }
+        } else {
+            val folder = if (option.recent) {
+                null
+            } else {
+                desktop.dockFolders.firstOrNull { it.anchor == option.key && it.apps.isNotEmpty() }
+            }
+            val actions = ArrayList<Pair<String, () -> Unit>>()
+            if (folder != null) {
+                actions.add("OPEN FOLDER" to {
+                    onDockOption(null)
+                    onOpenDockFolder(option.key)
+                })
+            } else {
+                actions.add("OPEN" to {
+                    onDockOption(null)
+                    launch(app)
+                })
+            }
+            if (option.recent) {
+                if (option.key !in pinnedKeys) {
+                    actions.add("PIN TO DOCK" to {
+                        onDockOption(null)
+                        toggleDockApp(app)
+                    })
+                }
+                actions.add("REMOVE FROM RECENTS" to {
+                    onDockOption(null)
+                    removeRecent(option.key)
+                })
+            } else {
+                val pinIndex = pinnedKeys.indexOf(option.key)
+                val movePin: (Int) -> Unit = { step ->
+                    val idx = pinnedKeys.indexOf(option.key)
+                    val target = idx + step
+                    if (idx >= 0 && target in pinnedKeys.indices) {
+                        val next = pinnedKeys.toMutableList()
+                        val moved = next.removeAt(idx)
+                        next.add(target, moved)
+                        launcherViewModel.saveDesktopDock(next)
+                        feedback?.dockTap()
+                    }
+                    onDockOption(null)
+                }
+                if (pinIndex > 0) actions.add("MOVE LEFT" to { movePin(-1) })
+                if (pinIndex >= 0 && pinIndex < pinnedKeys.lastIndex) {
+                    actions.add("MOVE RIGHT" to { movePin(1) })
+                }
+                if (folder != null) {
+                    actions.add("REMOVE FOLDER" to {
+                        onDockOption(null)
+                        launcherViewModel.saveDesktopDockFolders(
+                            desktop.dockFolders.filterNot { it.anchor == option.key },
+                        )
+                        feedback?.toggle()
+                    })
+                } else {
+                    actions.add("REPLACE APP" to {
+                        onDockOption(null)
+                        onDockPicker(DockPicker(option.key))
+                    })
+                }
+                actions.add("REMOVE FROM DOCK" to {
+                    onDockOption(null)
+                    toggleDockApp(app)
+                })
+            }
+            DesktopActionDialog(
+                title = app.label,
+                subtitle = when {
+                    option.recent -> "RECENT APP"
+                    folder != null -> "DOCK FOLDER (${folder.apps.size + 1} APPS)"
+                    else -> "PINNED APP"
+                },
+                actions = actions,
+                onDismiss = { onDockOption(null) },
+            )
+        }
+    }
+
+    // Right-click menu for one app inside an open dock folder popup.
+    dockFolderOption?.let { key ->
+        val app = appByKey[key]
+        val folder = openDockFolder?.let { anchor ->
+            desktop.dockFolders.firstOrNull { it.anchor == anchor }
+        }
+        val inFolder = folder != null && (key == folder.anchor || key in folder.apps)
+        if (app == null || folder == null || !inFolder) {
+            LaunchedEffect(key, folder) { onDockFolderOption(null) }
+        } else {
+            val actions = ArrayList<Pair<String, () -> Unit>>()
+            actions.add("OPEN" to {
+                onDockFolderOption(null)
+                onOpenDockFolder(null)
+                launch(app)
+            })
+            if (key != folder.anchor) {
+                val index = folder.apps.indexOf(key)
+                val moveInFolder: (Int) -> Unit = { step ->
+                    val idx = folder.apps.indexOf(key)
+                    val target = idx + step
+                    if (idx >= 0 && target in folder.apps.indices) {
+                        val next = folder.apps.toMutableList()
+                        val moved = next.removeAt(idx)
+                        next.add(target, moved)
+                        launcherViewModel.saveDesktopDockFolders(
+                            desktop.dockFolders.map { item ->
+                                if (item.anchor == folder.anchor) item.copy(apps = next) else item
+                            },
+                        )
+                        feedback?.dockTap()
+                    }
+                    onDockFolderOption(null)
+                }
+                if (index > 0) actions.add("MOVE LEFT" to { moveInFolder(-1) })
+                if (index >= 0 && index < folder.apps.lastIndex) actions.add("MOVE RIGHT" to { moveInFolder(1) })
+                actions.add("REMOVE FROM FOLDER" to {
+                    onDockFolderOption(null)
+                    val rest = folder.apps.filterNot { it == key }
+                    val nextFolders = desktop.dockFolders.mapNotNull { item ->
+                        if (item.anchor != folder.anchor) {
+                            item
+                        } else if (rest.isEmpty()) {
+                            null
+                        } else {
+                            item.copy(apps = rest)
+                        }
+                    }
+                    launcherViewModel.saveDesktopDockFolders(nextFolders)
+                    feedback?.toggle()
+                })
+            }
+            DesktopActionDialog(
+                title = app.label,
+                subtitle = if (key == folder.anchor) "DOCK FOLDER" else "IN DOCK FOLDER",
+                actions = actions,
+                onDismiss = { onDockFolderOption(null) },
+            )
+        }
+    }
+
+    // Picker for adding an app to the open dock folder without dragging.
+    folderAddAnchor?.let { anchor ->
+        val folder = desktop.dockFolders.firstOrNull { it.anchor == anchor }
+        if (folder == null) {
+            LaunchedEffect(anchor) { onFolderAddAnchor(null) }
+        } else {
+            val taken = (listOf(anchor) + folder.apps).toSet()
+            val otherAnchors = desktop.dockFolders.filter { it.anchor != anchor }.map { it.anchor }.toSet()
+            val candidates = apps.filter { app ->
+                val key = appKey(app)
+                key !in taken && key !in otherAnchors
+            }
+            DesktopFolderAddDialog(
+                title = (appByKey[anchor]?.label ?: "FOLDER") + " FOLDER",
+                subtitle = "PICK AN APP TO ADD. ${folder.apps.size} OF ${DesktopSettings.MAX_DOCK_FOLDER_APPS} EXTRA APPS.",
+                apps = candidates,
+                onPick = { app ->
+                    val key = appKey(app)
+                    if (addToDockFolder(key, anchor)) {
+                        feedback?.dockTap()
+                        onFolderAddAnchor(null)
+                    }
+                },
+                onDismiss = { onFolderAddAnchor(null) },
+            )
+        }
+    }
+}
+
+/**
+ * Desktop widget dialogs: add, options, change app/folder, look, style, Cyber style, note and
+ * control tiles. Each opens from the desktop widget layer or the DOCK & WIDGETS settings page.
+ */
+@Composable
+private fun DesktopWidgetDialogs(
+    launcherViewModel: LauncherViewModel,
+    apps: List<AppEntry>,
+    folders: List<FolderSpec>,
+    desktop: DesktopUiState,
+    cyberGlass: CyberGlassSettings,
+    addWidget: (String) -> Boolean,
+    addAppWidget: (AppEntry) -> Boolean,
+    addFolderWidget: (FolderSpec) -> Boolean,
+    changeWidget: (String, (DesktopWidget) -> DesktopWidget) -> Unit,
+    refocusDesktop: () -> Unit,
+    widgetAddOpen: Boolean,
+    onWidgetAddOpen: (Boolean) -> Unit,
+    widgetEdit: Boolean,
+    onWidgetEdit: (Boolean) -> Unit,
+    widgetOptions: String?,
+    onWidgetOptions: (String?) -> Unit,
+    widgetPick: String?,
+    onWidgetPick: (String?) -> Unit,
+    widgetLook: String?,
+    onWidgetLook: (String?) -> Unit,
+    widgetStyle: String?,
+    onWidgetStyle: (String?) -> Unit,
+    widgetCyberStyle: String?,
+    onWidgetCyberStyle: (String?) -> Unit,
+    widgetNote: String?,
+    onWidgetNote: (String?) -> Unit,
+    widgetControls: String?,
+    onWidgetControls: (String?) -> Unit,
+) {
+    val feedback = LocalLynFeedback.current
+    if (widgetAddOpen) {
+        DesktopWidgetAddDialog(
+            apps = apps,
+            folders = folders,
+            onAdd = addWidget,
+            onAddApp = addAppWidget,
+            onAddFolder = addFolderWidget,
+            onDismiss = { onWidgetAddOpen(false) },
+        )
+    }
+
+    widgetOptions?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { onWidgetOptions(null) }
+        } else {
+            DesktopWidgetOptionsDialog(
+                widget = widget,
+                onDismiss = { onWidgetOptions(null) },
+                onLook = { onWidgetLook(id) },
+                onStyle = if (BentoCardTypes.hasVariants(widget.type) || CyberWidgets.isType(widget.type)) {
+                    { onWidgetStyle(id) }
+                } else {
+                    null
+                },
+                onNote = if (widget.type == BentoCardTypes.NOTES || widget.type == CyberWidgets.CG_NOTES) {
+                    { onWidgetNote(id) }
+                } else {
+                    null
+                },
+                onControls = if (widget.type == BentoCardTypes.CONTROL_PANEL) {
+                    { onWidgetControls(id) }
+                } else {
+                    null
+                },
+                onPick = if (widget.type == BentoCardTypes.APP || widget.type == BentoCardTypes.FOLDER) {
+                    { onWidgetPick(id) }
+                } else {
+                    null
+                },
+                onCyberStyle = if (cyberGlass.desktopOn || cyberGlass.themeOn) {
+                    { onWidgetCyberStyle(id) }
+                } else {
+                    null
+                },
+                locked = widget.locked,
+                onLock = {
+                    changeWidget(id) { it.copy(locked = !it.locked) }
+                },
+                onDuplicate = {
+                    val next = DesktopWidgets.duplicate(desktop.widgets, id)
+                    if (next != null) {
+                        launcherViewModel.saveDesktopWidgets(next)
+                        feedback?.dockTap()
+                    }
+                },
+                onMoveResize = {
+                    onWidgetEdit(true)
+                    refocusDesktop()
+                },
+                onRemove = {
+                    launcherViewModel.saveDesktopWidgets(desktop.widgets.filterNot { it.id == id })
+                    feedback?.toggle()
+                },
+            )
+        }
+    }
+
+    // CHANGE APP or CHANGE FOLDER: point an existing APP SHORTCUT or FOLDER widget at a new
+    // app or HOME folder. Place, size, look and id stay the same.
+    widgetPick?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { onWidgetPick(null) }
+        } else {
+            DesktopWidgetPickDialog(
+                widget = widget,
+                apps = apps,
+                folders = folders,
+                onPickApp = { app ->
+                    changeWidget(id) {
+                        it.copy(packageName = app.packageName, activityName = app.activityName)
+                    }
+                    onWidgetPick(null)
+                },
+                onPickFolder = { folder ->
+                    changeWidget(id) { it.copy(folderId = folder.id) }
+                    onWidgetPick(null)
+                },
+                onDismiss = { onWidgetPick(null) },
+            )
+        }
+    }
+
+    widgetLook?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            WidgetLookDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { onWidgetLook(null) },
+                onSave = { borderOn, opacity, radius ->
+                    changeWidget(id) {
+                        it.copy(borderEnabled = borderOn, borderOpacity = opacity, cornerRadiusDp = radius)
+                    }
+                    onWidgetLook(null)
+                },
+            )
+        }
+    }
+
+    widgetStyle?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            if (CyberWidgets.isType(widget.type)) {
+                CyberWidgetVariantDialog(
+                    widgetType = widget.type,
+                    variant = widget.variant,
+                    onDismiss = { onWidgetStyle(null) },
+                    onPick = { chosen ->
+                        changeWidget(id) { it.copy(variant = chosen) }
+                        onWidgetStyle(null)
+                    },
+                )
+            } else {
+                StyleDialog(
+                    card = DesktopWidgets.toCard(widget),
+                    onDismiss = { onWidgetStyle(null) },
+                    onPick = { chosen ->
+                        changeWidget(id) { it.copy(variant = chosen) }
+                        onWidgetStyle(null)
+                    },
+                )
+            }
+        }
+    }
+
+    // Per-widget Cyber Glass style: accent, corner, border, blur and opacity for one widget.
+    widgetCyberStyle?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget == null) {
+            LaunchedEffect(id) { onWidgetCyberStyle(null) }
+        } else {
+            val cyber = cyberGlass
+            CyberWidgetStyleDialog(
+                widgetType = widget.type,
+                style = cyber.widgetStyles[id] ?: CyberWidgetStyle.NONE,
+                global = cyber,
+                onSave = { style ->
+                    val next = cyber.widgetStyles.toMutableMap()
+                    if (style.isEmpty) next.remove(id) else next[id] = style
+                    launcherViewModel.setCyberGlass(cyber.copy(widgetStyles = next))
+                    onWidgetCyberStyle(null)
+                },
+                onDismiss = { onWidgetCyberStyle(null) },
+            )
+        }
+    }
+
+    widgetNote?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            NoteEditorDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { onWidgetNote(null) },
+                onSave = { doc ->
+                    changeWidget(id) { widgetWithNote(it, doc) }
+                    onWidgetNote(null)
+                },
+            )
+        }
+    }
+
+    widgetControls?.let { id ->
+        val widget = desktop.widgets.firstOrNull { it.id == id }
+        if (widget != null) {
+            ControlTilesDialog(
+                card = DesktopWidgets.toCard(widget),
+                onDismiss = { onWidgetControls(null) },
+                onSave = { tiles ->
+                    changeWidget(id) { widgetWithControls(it, tiles) }
+                    onWidgetControls(null)
+                },
             )
         }
     }

@@ -11,6 +11,14 @@ data class ChangelogEntry(
 object Changelog {
     val ENTRIES: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.23.5",
+            title = "DESKTOP MODE CRASH FIX",
+            items = listOf(
+                "FIXED A CRASH WHEN LYN OPENED IN DESKTOP MODE OR AS THE DEFAULT HOME APP. THE MAIN DESKTOP SCREEN METHOD GREW TOO LARGE IN 0.23.4, SO ANDROID'S APP RUNTIME REJECTED IT ON SOME DEVICES. THE RADIAL MENU, DOCK POPUPS AND WIDGET DIALOGS NOW LIVE IN THEIR OWN SMALLER SCREENS, SO THE DESKTOP SCREEN LOADS AND RUNS AGAIN.",
+                "NO FEATURES CHANGED: THE RADIAL MENU, DOCK BORDER, DESKTOP SETTINGS POPUP, DOCK POPUPS, WIDGET DIALOGS AND RECENTS WORK AS IN 0.23.4.",
+            ),
+        ),
+        ChangelogEntry(
             version = "0.23.4",
             title = "RADIAL BEEPS AND LOOK, DOCK BORDERS AND RECENTS FIX",
             items = listOf(

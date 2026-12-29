@@ -94,6 +94,27 @@ class FeedbackEngine(context: Context) {
         haptic()
     }
 
+    /** Short tech beep and haptic tick when the radial menu selection changes. */
+    fun radialTick() {
+        play("radial_tick")
+        haptic()
+    }
+
+    /** Rising beep when the radial menu opens. */
+    fun radialOpen() {
+        play("radial_open")
+    }
+
+    /** Beep when the radial menu switches rings. */
+    fun radialSwitch() {
+        play("radial_switch")
+    }
+
+    /** Falling beep when the radial menu closes. */
+    fun radialClose() {
+        play("radial_close")
+    }
+
     /** Plays one style sound once for the CONFIG preview buttons. The active style stays the same. */
     fun preview(fileName: String) {
         val id = previews[fileName] ?: return
@@ -187,10 +208,13 @@ class FeedbackEngine(context: Context) {
                     loadPacked(fileName)
                 } else {
                     runCatching {
-                        // Placeholder sound: a short generated tone stored once as a small WAV file.
-                        val wav = File(dir, "gen2_$profile.wav")
+                        // Placeholder sound: a short generated beep stored once as a small WAV file.
+                        // The file name includes the style file, so each style keeps its own tone.
+                        val safe = fileName.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                            .ifEmpty { profile }
+                        val wav = File(dir, "gen3_$safe.wav")
                         if (!wav.exists() || wav.length() == 0L) {
-                            val tone = toneFor(profile)
+                            val tone = toneFor(profile, fileName)
                             synthWav(wav, tone.first, tone.second)
                         }
                         pool.load(wav.absolutePath, 1)
@@ -206,15 +230,93 @@ class FeedbackEngine(context: Context) {
             val id = loadPacked(fileName)
             if (id != 0) previews[fileName] = id
         }
+        // Built-in styles without an asset file (the new TECH and NEON presets) get a generated
+        // preview beep, so their PREVIEW buttons play a sound too.
+        SoundStyles.ALL.forEach { style ->
+            val fileName = style.preview
+            if (fileName in assetSounds) return@forEach
+            val id = runCatching {
+                val safe = fileName.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                    .ifEmpty { "preview" }
+                val wav = File(dir, "gen3_$safe.wav")
+                if (!wav.exists() || wav.length() == 0L) {
+                    val tone = toneFor("media_button", fileName)
+                    synthWav(wav, tone.first, tone.second)
+                }
+                pool.load(wav.absolutePath, 1)
+            }.getOrDefault(0)
+            if (id != 0) previews[fileName] = id
+        }
     }
 
-    private fun toneFor(profile: String): Pair<Double, Int> = when (profile) {
-        "dock_tap" -> 175.0 to 110
-        "folder_open" -> 250.0 to 170
-        "media_button" -> 390.0 to 130
-        "toggle" -> 290.0 to 90
-        "back" -> 250.0 to 125
-        else -> 280.0 to 100
+    private fun toneFor(profile: String, fileName: String): Pair<Double, Int> {
+        val prefix = fileName.substringBefore('_').lowercase()
+        if (profile.startsWith("radial")) {
+            return when (prefix) {
+                "soft" -> when (profile) {
+                    "radial_open" -> 660.0 to 75
+                    "radial_switch" -> 580.0 to 55
+                    "radial_close" -> 420.0 to 70
+                    else -> 520.0 to 45
+                }
+                "thock" -> when (profile) {
+                    "radial_open" -> 260.0 to 110
+                    "radial_switch" -> 230.0 to 85
+                    "radial_close" -> 180.0 to 100
+                    else -> 210.0 to 70
+                }
+                "clack" -> when (profile) {
+                    "radial_open" -> 900.0 to 45
+                    "radial_switch" -> 800.0 to 35
+                    "radial_close" -> 620.0 to 45
+                    else -> 760.0 to 30
+                }
+                "tech" -> when (profile) {
+                    "radial_open" -> 1320.0 to 90
+                    "radial_switch" -> 1180.0 to 60
+                    "radial_close" -> 760.0 to 80
+                    else -> 1040.0 to 50
+                }
+                "neon" -> when (profile) {
+                    "radial_open" -> 1760.0 to 80
+                    "radial_switch" -> 1568.0 to 55
+                    "radial_close" -> 990.0 to 75
+                    else -> 1480.0 to 45
+                }
+                else -> when (profile) {
+                    "radial_open" -> 1175.0 to 80
+                    "radial_switch" -> 988.0 to 60
+                    "radial_close" -> 659.0 to 75
+                    else -> 880.0 to 45
+                }
+            }
+        }
+        return when (prefix) {
+            "tech" -> when (profile) {
+                "dock_tap" -> 740.0 to 70
+                "folder_open" -> 1040.0 to 110
+                "media_button" -> 1280.0 to 80
+                "toggle" -> 880.0 to 60
+                "back" -> 560.0 to 80
+                else -> 960.0 to 70
+            }
+            "neon" -> when (profile) {
+                "dock_tap" -> 990.0 to 65
+                "folder_open" -> 1320.0 to 100
+                "media_button" -> 1560.0 to 80
+                "toggle" -> 1120.0 to 60
+                "back" -> 690.0 to 80
+                else -> 1180.0 to 70
+            }
+            else -> when (profile) {
+                "dock_tap" -> 175.0 to 110
+                "folder_open" -> 250.0 to 170
+                "media_button" -> 390.0 to 130
+                "toggle" -> 290.0 to 90
+                "back" -> 250.0 to 125
+                else -> 280.0 to 100
+            }
+        }
     }
 
     /** Writes a small mono 16-bit WAV with a soft attack and a short decay. */

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +39,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -66,6 +71,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -94,13 +100,18 @@ data class CyberRadialPage(
  * the bottom do the same on touch. The menu pops in with a short spring. All the chrome (halo,
  * ticks, rings, selected wedge, pointer ray and center disc) is drawn with Canvas and Compose
  * shapes. Nodes use a short spring when selected and have labels for TalkBack. Each new node
- * selection gives a light haptic tick that follows the app HAPTICS setting.
+ * selection gives a light haptic tick and a short tech beep that follows the active SOUND STYLE.
+ * [shape] picks CIRCLE, HEXAGON or OCTAGON for the ring and center. [opacity] fades the menu
+ * chrome and backdrop. [size] scales the whole ring, its nodes and labels.
  */
 @Composable
 fun CyberRadialMenu(
     pages: List<CyberRadialPage>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: String = CyberRadialShapes.CIRCLE,
+    opacity: Float = 1f,
+    menuSize: Float = 1f,
 ) {
     val safePages = pages.filter { it.items.isNotEmpty() }
     if (safePages.isEmpty()) return
@@ -116,8 +127,17 @@ fun CyberRadialMenu(
     val focus = remember { FocusRequester() }
     val pop = remember { Animatable(0f) }
     val pagePop = remember { Animatable(1f) }
+    val shapeId = CyberRadialShapes.clean(shape)
+    val sides = CyberRadialShapes.sides(shapeId)
+    val menuOpacity = opacity.takeIf { it.isFinite() }?.coerceIn(0.35f, 1f) ?: 1f
+    val sizeScale = menuSize.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.35f) ?: 1f
+    val closeMenu: () -> Unit = {
+        feedback?.radialClose()
+        onDismiss()
+    }
 
     LaunchedEffect(Unit) {
+        feedback?.radialOpen()
         runCatching { pop.animateTo(1f, CyberMotion.springSpec()) }
     }
     LaunchedEffect(page) {
@@ -131,12 +151,12 @@ fun CyberRadialMenu(
         runCatching { focus.requestFocus() }
     }
 
-    // A new selection gives one light haptic tick. The tick follows the app HAPTICS setting.
+    // A new selection gives one light haptic tick and a short tech beep.
     val selectNode: (Int) -> Unit = { index ->
         val next = index.coerceIn(0, count - 1)
         if (next != cursor) {
             cursor = next
-            feedback?.haptic()
+            feedback?.radialTick()
         }
     }
     // Select the node closest to a compass direction. 0 degrees is right, 90 is down.
@@ -157,6 +177,7 @@ fun CyberRadialMenu(
     val switchPage: (Int) -> Unit = { delta ->
         if (pageCount > 1) {
             page = ((page + delta) % pageCount + pageCount) % pageCount
+            feedback?.radialSwitch()
         }
     }
     val openSelected: () -> Unit = { items[cursor.coerceIn(0, count - 1)].onSelect() }
@@ -197,7 +218,7 @@ fun CyberRadialMenu(
                         true
                     }
                     Key.Back, Key.Escape -> {
-                        onDismiss()
+                        closeMenu()
                         true
                     }
                     else -> false
@@ -206,7 +227,7 @@ fun CyberRadialMenu(
             .focusable()
             // Radial pointer pick: the node in the direction of the mouse hover or finger drag
             // lights up, so the ring follows the pointer direction. Events pass to children.
-            .pointerInput(count, page) {
+            .pointerInput(count, page, sizeScale) {
                 val density = this
                 awaitPointerEventScope {
                     while (true) {
@@ -222,8 +243,8 @@ fun CyberRadialMenu(
                         val dy = change.position.y - cy
                         val dist = hypot(dx, dy)
                         val minSide = minOf(size.width, size.height).toFloat()
-                        val innerPx = with(density) { 86.dp.toPx() }
-                        val ringPx = with(density) { 168.dp.toPx() }
+                        val innerPx = with(density) { 86.dp.toPx() } * sizeScale
+                        val ringPx = with(density) { 168.dp.toPx() } * sizeScale
                         val innerCut = minOf(minSide * 0.16f, innerPx) * 0.9f
                         val outerCut = minOf(minSide * 0.33f, ringPx) * 1.9f
                         if (dist < innerCut || dist > outerCut) continue
@@ -241,18 +262,18 @@ fun CyberRadialMenu(
                         }
                         if (best != cursor) {
                             cursor = best
-                            feedback?.haptic()
+                            feedback?.radialTick()
                         }
                     }
                 }
             },
     ) {
         // Dim backdrop with a soft radial falloff. A tap outside the ring closes the menu.
-        val dim = (0.58f * pop.value.coerceIn(0f, 1f))
+        val dim = (0.58f * pop.value.coerceIn(0f, 1f) * menuOpacity)
         Canvas(
             modifier = Modifier
                 .matchParentSize()
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+                .pointerInput(Unit) { detectTapGestures { closeMenu() } },
         ) {
             drawRect(
                 brush = Brush.radialGradient(
@@ -279,13 +300,34 @@ fun CyberRadialMenu(
         ) {
             val density = LocalDensity.current
             val minSide = minOf(maxWidth, maxHeight)
-            val radius = minOf(minSide * 0.33f, 168.dp)
-            val nodeSize = 62.dp
-            val innerRadius = minOf(minSide * 0.16f, 86.dp)
+            val radius = minOf(minSide * 0.33f, 168.dp) * sizeScale
+            val nodeSize = 62.dp * (0.85f + 0.15f * sizeScale)
+            val innerRadius = minOf(minSide * 0.16f, 86.dp) * sizeScale
             val radiusPx = with(density) { radius.toPx() }
             val nodePx = with(density) { nodeSize.toPx() }
             val sweep = 360f / count
             val cursorDeg = -90f + cursor * sweep
+            val chrome = menuOpacity
+            val nodeAlpha = (0.5f + 0.5f * menuOpacity).coerceIn(0f, 1f)
+            val centerFill = (0.45f + 0.55f * menuOpacity).coerceIn(0f, 1f)
+            val centerShape: Shape = remember(sides) {
+                if (sides <= 0) {
+                    CircleShape
+                } else {
+                    GenericShape { area, _ ->
+                        val cx = area.width / 2f
+                        val cy = area.height / 2f
+                        val r = minOf(area.width, area.height) / 2f
+                        for (i in 0 until sides) {
+                            val a = Math.toRadians(-90.0 + i * 360.0 / sides)
+                            val x = cx + cos(a).toFloat() * r
+                            val y = cy + sin(a).toFloat() * r
+                            if (i == 0) moveTo(x, y) else lineTo(x, y)
+                        }
+                        close()
+                    }
+                }
+            }
 
             // Halo, ticks, rings, selected wedge, pointer ray and center disc with Canvas.
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -299,8 +341,8 @@ fun CyberRadialMenu(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.20f),
-                            accent.copy(alpha = 0.06f),
+                            accent.copy(alpha = 0.20f * chrome),
+                            accent.copy(alpha = 0.06f * chrome),
                             Color.Transparent,
                         ),
                         center = center,
@@ -317,88 +359,149 @@ fun CyberRadialMenu(
                     val dir = Offset(cos(a).toFloat(), sin(a).toFloat())
                     val major = i % 4 == 0
                     drawLine(
-                        color = accent.copy(alpha = if (major) 0.55f else 0.22f),
+                        color = accent.copy(alpha = (if (major) 0.55f else 0.22f) * chrome),
                         start = center + dir * tickInner,
                         end = center + dir * (tickInner + (if (major) 8.dp else 4.dp).toPx()),
                         strokeWidth = (if (major) 1.6.dp else 1.dp).toPx(),
                         cap = StrokeCap.Round,
                     )
                 }
-                // Dashed inner guide ring.
-                drawCircle(
-                    color = accent.copy(alpha = 0.30f),
-                    radius = radiusPx * 0.60f,
-                    center = center,
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx())),
-                    ),
-                )
+                // Dashed inner guide ring or polygon.
+                if (sides > 0) {
+                    drawPath(
+                        path = polygonPath(center, radiusPx * 0.60f, sides, -90f),
+                        color = accent.copy(alpha = 0.30f * chrome),
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx())),
+                        ),
+                    )
+                } else {
+                    drawCircle(
+                        color = accent.copy(alpha = 0.30f * chrome),
+                        radius = radiusPx * 0.60f,
+                        center = center,
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx())),
+                        ),
+                    )
+                }
                 // Selected sector: a soft wedge with a brighter core.
-                drawArc(
-                    color = accent.copy(alpha = 0.17f),
-                    startAngle = cursorDeg - sweep / 2f,
-                    sweepAngle = sweep,
-                    useCenter = true,
-                    topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
-                    size = Size(radiusPx * 2f, radiusPx * 2f),
-                )
-                drawArc(
-                    color = accent.copy(alpha = 0.13f),
-                    startAngle = cursorDeg - sweep / 4f,
-                    sweepAngle = sweep / 2f,
-                    useCenter = true,
-                    topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
-                    size = Size(radiusPx * 2f, radiusPx * 2f),
-                )
+                if (sides > 0) {
+                    drawPath(
+                        path = polygonSectorPath(center, radiusPx, sides, -90f, cursorDeg - sweep / 2f, sweep),
+                        color = accent.copy(alpha = 0.17f * chrome),
+                    )
+                    drawPath(
+                        path = polygonSectorPath(center, radiusPx, sides, -90f, cursorDeg - sweep / 4f, sweep / 2f),
+                        color = accent.copy(alpha = 0.13f * chrome),
+                    )
+                } else {
+                    drawArc(
+                        color = accent.copy(alpha = 0.17f * chrome),
+                        startAngle = cursorDeg - sweep / 2f,
+                        sweepAngle = sweep,
+                        useCenter = true,
+                        topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
+                        size = Size(radiusPx * 2f, radiusPx * 2f),
+                    )
+                    drawArc(
+                        color = accent.copy(alpha = 0.13f * chrome),
+                        startAngle = cursorDeg - sweep / 4f,
+                        sweepAngle = sweep / 2f,
+                        useCenter = true,
+                        topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
+                        size = Size(radiusPx * 2f, radiusPx * 2f),
+                    )
+                }
                 // Spokes from the center to the ring.
                 for (i in 0 until count) {
-                    val angle = (-90.0 + i * sweep) * PI / 180.0
+                    val deg = -90f + i * sweep
+                    val angle = deg * PI / 180.0
                     val dir = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+                    val edge = if (sides > 0) {
+                        polygonEdgePoint(center, deg, radiusPx, sides, -90f)
+                    } else {
+                        center + dir * radiusPx
+                    }
+                    val edgeDist = hypot(edge.x - center.x, edge.y - center.y)
                     drawLine(
-                        color = accent.copy(alpha = if (i == cursor) 0.85f else 0.22f),
+                        color = accent.copy(alpha = (if (i == cursor) 0.85f else 0.22f) * chrome),
                         start = center + dir * (innerPx + 2.dp.toPx()),
-                        end = center + dir * (radiusPx - nodePx / 2f - 4.dp.toPx()),
+                        end = center + dir * (edgeDist - nodePx / 2f - 4.dp.toPx()),
                         strokeWidth = (if (i == cursor) 2.2.dp else 1.2.dp).toPx(),
                         cap = StrokeCap.Round,
                     )
                 }
                 // Ring: soft track, sweep-gradient rim and the selected arc segment.
-                drawCircle(
-                    color = accent.copy(alpha = 0.08f),
-                    radius = radiusPx,
-                    center = center,
-                    style = Stroke(width = 18.dp.toPx()),
-                )
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.90f),
-                            accent.copy(alpha = 0.25f),
-                            accent.copy(alpha = 0.75f),
-                            accent.copy(alpha = 0.28f),
-                            accent.copy(alpha = 0.90f),
+                if (sides > 0) {
+                    drawPath(
+                        path = polygonPath(center, radiusPx, sides, -90f),
+                        color = accent.copy(alpha = 0.08f * chrome),
+                        style = Stroke(width = 18.dp.toPx(), join = StrokeJoin.Round),
+                    )
+                    drawPath(
+                        path = polygonPath(center, radiusPx, sides, -90f),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.90f * chrome),
+                                accent.copy(alpha = 0.35f * chrome),
+                                accent.copy(alpha = 0.75f * chrome),
+                            ),
+                            start = center - Offset(radiusPx, radiusPx),
+                            end = center + Offset(radiusPx, radiusPx),
                         ),
+                        style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round),
+                    )
+                    drawPath(
+                        path = polygonArcPath(center, radiusPx, sides, -90f, cursorDeg - sweep * 0.36f, sweep * 0.72f),
+                        color = accent.copy(alpha = chrome),
+                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                } else {
+                    drawCircle(
+                        color = accent.copy(alpha = 0.08f * chrome),
+                        radius = radiusPx,
                         center = center,
-                    ),
-                    radius = radiusPx,
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx()),
-                )
-                drawArc(
-                    color = accent,
-                    startAngle = cursorDeg - sweep * 0.36f,
-                    sweepAngle = sweep * 0.72f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
-                    size = Size(radiusPx * 2f, radiusPx * 2f),
-                    style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
-                )
+                        style = Stroke(width = 18.dp.toPx()),
+                    )
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.90f * chrome),
+                                accent.copy(alpha = 0.25f * chrome),
+                                accent.copy(alpha = 0.75f * chrome),
+                                accent.copy(alpha = 0.28f * chrome),
+                                accent.copy(alpha = 0.90f * chrome),
+                            ),
+                            center = center,
+                        ),
+                        radius = radiusPx,
+                        center = center,
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                    drawArc(
+                        color = accent.copy(alpha = chrome),
+                        startAngle = cursorDeg - sweep * 0.36f,
+                        sweepAngle = sweep * 0.72f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radiusPx, center.y - radiusPx),
+                        size = Size(radiusPx * 2f, radiusPx * 2f),
+                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
                 // Pointer ray and arrow toward the selected node.
+                val ringEdge = if (sides > 0) {
+                    polygonEdgePoint(center, cursorDeg, radiusPx, sides, -90f)
+                } else {
+                    center + cDir * radiusPx
+                }
+                val ringDist = hypot(ringEdge.x - center.x, ringEdge.y - center.y)
+                val rayEnd = center + cDir * (ringDist - nodePx / 2f - 12.dp.toPx())
                 val rayStart = center + cDir * (innerPx + 7.dp.toPx())
-                val rayEnd = center + cDir * (radiusPx - nodePx / 2f - 12.dp.toPx())
                 drawLine(
-                    color = accent.copy(alpha = 0.55f),
+                    color = accent.copy(alpha = 0.55f * chrome),
                     start = rayStart,
                     end = rayEnd,
                     strokeWidth = 1.6.dp.toPx(),
@@ -406,54 +509,95 @@ fun CyberRadialMenu(
                 )
                 val arrowBack = rayEnd - cDir * 8.dp.toPx()
                 drawLine(
-                    color = accent,
+                    color = accent.copy(alpha = chrome),
                     start = rayEnd,
                     end = arrowBack + cPerp * 5.dp.toPx(),
                     strokeWidth = 2.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
                 drawLine(
-                    color = accent,
+                    color = accent.copy(alpha = chrome),
                     start = rayEnd,
                     end = arrowBack - cPerp * 5.dp.toPx(),
                     strokeWidth = 2.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
                 // Center disc: deep panel, top light sheen, sweep rim and dashed inner ring.
-                drawCircle(color = palette.surfaceContrast, radius = innerPx, center = center)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                        center = center + Offset(0f, -innerPx * 0.35f),
-                        radius = innerPx,
-                    ),
-                    radius = innerPx,
-                    center = center,
-                )
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.85f),
-                            accent.copy(alpha = 0.35f),
-                            accent.copy(alpha = 0.80f),
-                            accent.copy(alpha = 0.35f),
-                            accent.copy(alpha = 0.85f),
+                if (sides > 0) {
+                    val centerPath = polygonPath(center, innerPx, sides, -90f)
+                    drawPath(centerPath, color = palette.surfaceContrast.copy(alpha = centerFill))
+                    clipPath(centerPath) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.10f * chrome), Color.Transparent),
+                                center = center + Offset(0f, -innerPx * 0.35f),
+                                radius = innerPx,
+                            ),
+                            radius = innerPx,
+                            center = center,
+                        )
+                    }
+                    drawPath(
+                        path = centerPath,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.85f * chrome),
+                                accent.copy(alpha = 0.35f * chrome),
+                                accent.copy(alpha = 0.80f * chrome),
+                            ),
+                            start = center - Offset(innerPx, innerPx),
+                            end = center + Offset(innerPx, innerPx),
                         ),
+                        style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round),
+                    )
+                    drawPath(
+                        path = polygonPath(center, innerPx * 0.87f, sides, -90f),
+                        color = accent.copy(alpha = 0.38f * chrome),
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())),
+                        ),
+                    )
+                } else {
+                    drawCircle(
+                        color = palette.surfaceContrast.copy(alpha = centerFill),
+                        radius = innerPx,
                         center = center,
-                    ),
-                    radius = innerPx,
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx()),
-                )
-                drawCircle(
-                    color = accent.copy(alpha = 0.38f),
-                    radius = innerPx * 0.87f,
-                    center = center,
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())),
-                    ),
-                )
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.10f * chrome), Color.Transparent),
+                            center = center + Offset(0f, -innerPx * 0.35f),
+                            radius = innerPx,
+                        ),
+                        radius = innerPx,
+                        center = center,
+                    )
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.85f * chrome),
+                                accent.copy(alpha = 0.35f * chrome),
+                                accent.copy(alpha = 0.80f * chrome),
+                                accent.copy(alpha = 0.35f * chrome),
+                                accent.copy(alpha = 0.85f * chrome),
+                            ),
+                            center = center,
+                        ),
+                        radius = innerPx,
+                        center = center,
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                    drawCircle(
+                        color = accent.copy(alpha = 0.38f * chrome),
+                        radius = innerPx * 0.87f,
+                        center = center,
+                        style = Stroke(
+                            width = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())),
+                        ),
+                    )
+                }
             }
 
             items.forEachIndexed { index, item ->
@@ -468,18 +612,21 @@ fun CyberRadialMenu(
                 )
                 val nodeFill = when {
                     chosen -> Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.38f), accent),
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.38f * nodeAlpha),
+                            accent.copy(alpha = nodeAlpha),
+                        ),
                     )
                     item.active -> Brush.linearGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.86f),
-                            accent.copy(alpha = 0.58f),
+                            accent.copy(alpha = 0.86f * nodeAlpha),
+                            accent.copy(alpha = 0.58f * nodeAlpha),
                         ),
                     )
                     else -> Brush.linearGradient(
                         colors = listOf(
-                            palette.surfaceSecondary.copy(alpha = 0.94f),
-                            palette.surfaceContrast.copy(alpha = 0.98f),
+                            palette.surfaceSecondary.copy(alpha = 0.94f * nodeAlpha),
+                            palette.surfaceContrast.copy(alpha = 0.98f * nodeAlpha),
                         ),
                     )
                 }
@@ -512,7 +659,7 @@ fun CyberRadialMenu(
                             selected = chosen
                         }
                         .clickable(onClickLabel = "Open ${item.label}") {
-                            if (cursor != index) selectNode(index) else feedback?.haptic()
+                            if (cursor != index) selectNode(index) else feedback?.radialTick()
                             item.onSelect()
                         },
                     contentAlignment = Alignment.Center,
@@ -534,8 +681,8 @@ fun CyberRadialMenu(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(innerRadius * 2f - 8.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = "Close radial menu") { onDismiss() }
+                    .clip(centerShape)
+                    .clickable(onClickLabel = "Close radial menu") { closeMenu() }
                     .semantics { contentDescription = "Radial menu. Tap to close." },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -583,7 +730,7 @@ fun CyberRadialMenu(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 44.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(palette.surfaceContrast.copy(alpha = 0.94f))
+                        .background(palette.surfaceContrast.copy(alpha = 0.94f * (0.6f + 0.4f * menuOpacity)))
                         .border(1.dp, accent.copy(alpha = 0.60f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -604,6 +751,71 @@ fun CyberRadialMenu(
             }
         }
     }
+}
+
+/** Builds a regular polygon path with one vertex at [offsetDeg]. */
+private fun polygonPath(center: Offset, radius: Float, sides: Int, offsetDeg: Float): Path {
+    val path = Path()
+    for (i in 0 until sides) {
+        val a = Math.toRadians(offsetDeg + i * 360.0 / sides)
+        val x = center.x + cos(a).toFloat() * radius
+        val y = center.y + sin(a).toFloat() * radius
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
+/** Point on the polygon edge along [angleDeg] from the center. */
+private fun polygonEdgePoint(center: Offset, angleDeg: Float, radius: Float, sides: Int, offsetDeg: Float): Offset {
+    val step = 2.0 * PI / sides
+    val offset = Math.toRadians(offsetDeg.toDouble())
+    val theta = Math.toRadians(angleDeg.toDouble())
+    val edgeIndex = floor((theta - offset) / step)
+    val normal = offset + (edgeIndex + 0.5) * step
+    val delta = theta - normal
+    val apothem = radius * cos(PI / sides).toFloat()
+    val fit = cos(delta).toFloat()
+    val dist = if (abs(fit) < 0.0001f) radius else apothem / fit
+    return Offset(center.x + cos(theta).toFloat() * dist, center.y + sin(theta).toFloat() * dist)
+}
+
+/** Open path that follows the polygon edge from [startDeg] through [sweepDeg]. */
+private fun polygonArcPath(
+    center: Offset,
+    radius: Float,
+    sides: Int,
+    offsetDeg: Float,
+    startDeg: Float,
+    sweepDeg: Float,
+    steps: Int = 24,
+): Path {
+    val path = Path()
+    for (i in 0..steps) {
+        val p = polygonEdgePoint(center, startDeg + sweepDeg * i / steps, radius, sides, offsetDeg)
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+    }
+    return path
+}
+
+/** Closed wedge from the center out to the polygon edge. */
+private fun polygonSectorPath(
+    center: Offset,
+    radius: Float,
+    sides: Int,
+    offsetDeg: Float,
+    startDeg: Float,
+    sweepDeg: Float,
+    steps: Int = 24,
+): Path {
+    val path = Path()
+    path.moveTo(center.x, center.y)
+    for (i in 0..steps) {
+        val p = polygonEdgePoint(center, startDeg + sweepDeg * i / steps, radius, sides, offsetDeg)
+        path.lineTo(p.x, p.y)
+    }
+    path.close()
+    return path
 }
 
 @Composable

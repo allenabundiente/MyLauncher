@@ -148,7 +148,14 @@ object DesktopExtras {
     }.getOrDefault(false)
 
     /** Recent package names from Usage access, newest first. Empty when access is missing. */
-    fun usageRecentPackages(context: Context): List<String> {
+    fun usageRecentPackages(context: Context): List<String> =
+        usageRecentEntries(context).map { it.first }
+
+    /**
+     * Recent apps from Usage access with their last-used time in millis, newest first.
+     * Apps last used at or before [after] are left out, so a cleared list stays clear.
+     */
+    fun usageRecentEntries(context: Context, after: Long = 0L): List<Pair<String, Long>> {
         if (!usageGranted(context)) return emptyList()
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return emptyList()
@@ -161,11 +168,11 @@ object DesktopExtras {
             val pkg = stat.packageName ?: return@forEach
             if (pkg.isEmpty() || pkg == context.packageName) return@forEach
             val used = stat.lastTimeUsed
-            if (used > 0 && used > (latest[pkg] ?: 0L)) latest[pkg] = used
+            if (used > 0 && used > after && used > (latest[pkg] ?: 0L)) latest[pkg] = used
         }
         return latest.entries
             .sortedByDescending { it.value }
-            .map { it.key }
+            .map { it.key to it.value }
             .take(USAGE_LIMIT)
     }
 }

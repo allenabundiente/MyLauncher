@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -766,7 +769,7 @@ internal fun DesktopScreen(
         }
     }
     val removeRecent: (String) -> Unit = { key ->
-        launcherViewModel.saveDesktopRecents(desktop.recents.filterNot { it == key })
+        launcherViewModel.removeDesktopRecent(key)
     }
     // Clears every recent app from the dock and the pile.
     val clearRecents: () -> Unit = {
@@ -779,15 +782,17 @@ internal fun DesktopScreen(
     LaunchedEffect(clearRecentsTick) {
         if (clearRecentsTick > lastClearRecentsTick) {
             lastClearRecentsTick = clearRecentsTick
-            if (desktop.recents.isNotEmpty()) clearRecents()
+            if (recentKeys.isNotEmpty()) clearRecents()
         }
     }
     // Ctrl + the chosen clear-one key removes the oldest recent app. Press again for one more.
+    // The merged list covers both launcher recents and Usage access recents.
     var lastClearOneRecentTick by remember { mutableIntStateOf(clearOneRecentTick) }
     LaunchedEffect(clearOneRecentTick) {
         if (clearOneRecentTick > lastClearOneRecentTick) {
             lastClearOneRecentTick = clearOneRecentTick
-            if (launcherViewModel.removeOldestDesktopRecent()) feedback?.toggle()
+            val oldest = recentKeys.lastOrNull()
+            if (oldest != null && launcherViewModel.removeDesktopRecent(oldest)) feedback?.toggle()
         }
     }
     val launch: (AppEntry) -> Unit = { app ->
@@ -1288,6 +1293,8 @@ internal fun DesktopScreen(
                 showNavButtons = desktop.navButtons,
                 onHome = dexHome,
                 onRecents = nativeRecents,
+                dockBorderEnabled = desktop.dockBorderEnabled,
+                dockBorderOpacity = desktop.dockBorderOpacity,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -1438,12 +1445,35 @@ internal fun DesktopScreen(
         if (settingsOpen) {
             DesktopSettingsDialog(
                 desktop = desktop,
+                widgets = desktop.widgets,
                 cyberDesktopOn = state.cyberGlass.desktopOn,
+                cyberAddonOn = state.cyberGlass.desktopOn || state.cyberGlass.themeOn,
                 radialControllerLabel = KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL)),
                 viewModel = launcherViewModel,
                 onOpenAllSettings = {
                     settingsOpen = false
                     openPanel(DesktopPanels.SETTINGS)
+                },
+                onAddWidget = {
+                    settingsOpen = false
+                    widgetAddOpen = true
+                },
+                onWidgetEdit = {
+                    settingsOpen = false
+                    widgetEdit = true
+                    refocusDesktop()
+                },
+                onWidgetLook = { id ->
+                    settingsOpen = false
+                    widgetLook = id
+                },
+                onWidgetStyle = { id ->
+                    settingsOpen = false
+                    widgetStyle = id
+                },
+                onWidgetCyberStyle = { id ->
+                    settingsOpen = false
+                    widgetCyberStyle = id
                 },
                 onDismiss = {
                     settingsOpen = false
@@ -1891,6 +1921,9 @@ internal fun DesktopScreen(
                     radialOpen = false
                     refocusDesktop()
                 },
+                shape = state.cyberGlass.radialShape,
+                opacity = state.cyberGlass.radialOpacity,
+                menuSize = state.cyberGlass.radialSize,
                 modifier = Modifier
                     .matchParentSize()
                     .zIndex(12f),
@@ -3325,6 +3358,8 @@ private fun DesktopDock(
     showNavButtons: Boolean = true,
     onHome: () -> Unit = {},
     onRecents: () -> Unit = {},
+    dockBorderEnabled: Boolean = true,
+    dockBorderOpacity: Float = 1f,
     folders: Map<String, List<String>> = emptyMap(),
     dropTarget: String? = null,
     onOpenFolder: (String) -> Unit = {},
@@ -3420,7 +3455,13 @@ private fun DesktopDock(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .glass(palette.surfaceContrast, RoundedCornerShape(26.dp), elevation = 20.dp),
+                    .glass(
+                        palette.surfaceContrast,
+                        RoundedCornerShape(26.dp),
+                        elevation = 20.dp,
+                        showBorder = dockBorderEnabled,
+                        borderOpacity = dockBorderOpacity,
+                    ),
             )
             Row(
                 modifier = Modifier
@@ -5874,22 +5915,31 @@ private fun DesktopSearchOverlay(
 // ---- desktop settings popup ----
 
 /**
- * Quick desktop settings popup from the LYN dock button. It changes the dock, recents, finder
- * card and Ctrl shortcut keys without leaving desktop mode. ALL SETTINGS opens the full window.
+ * Quick desktop settings popup from the LYN dock button. Page 1 holds dock behavior, recents,
+ * finder card and Ctrl shortcut keys. Page 2 holds dock look (border and opacity) and desktop
+ * widget customization. ALL SETTINGS opens the full window.
  */
 @Composable
 private fun DesktopSettingsDialog(
     desktop: DesktopUiState,
+    widgets: List<DesktopWidget>,
     cyberDesktopOn: Boolean,
+    cyberAddonOn: Boolean,
     radialControllerLabel: String,
     viewModel: LauncherViewModel,
     onOpenAllSettings: () -> Unit,
+    onAddWidget: () -> Unit,
+    onWidgetEdit: () -> Unit,
+    onWidgetLook: (String) -> Unit,
+    onWidgetStyle: (String) -> Unit,
+    onWidgetCyberStyle: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(0) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -5924,14 +5974,24 @@ private fun DesktopSettingsDialog(
                 }
                 DesktopCloseChip(onClick = onDismiss)
             }
-            DesktopMenuDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                DesktopSettingsChoiceChip(label = "GENERAL", selected = page == 0) { page = 0 }
+                DesktopSettingsChoiceChip(label = "DOCK & WIDGETS", selected = page == 1) { page = 1 }
+            }
+            DesktopMenuDivider()
+            key(page) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (page == 0) {
                 DesktopSettingsSection("DOCK")
                 DesktopSettingsToggle(
                     label = "HOME & RECENTS BUTTONS",
@@ -6043,6 +6103,108 @@ private fun DesktopSettingsDialog(
                         fontSize = 8.sp,
                         letterSpacing = 0.6.sp,
                     )
+                }
+                    } else {
+                        DesktopSettingsSection("DOCK LOOK")
+                        DesktopSettingsToggle(
+                            label = "DOCK BORDER",
+                            on = desktop.dockBorderEnabled,
+                        ) { on ->
+                            feedback?.toggle()
+                            viewModel.setDesktopDockBorder(on)
+                        }
+                        if (desktop.dockBorderEnabled) {
+                            DesktopSettingsSlider(
+                                label = "BORDER OPACITY",
+                                value = desktop.dockBorderOpacity,
+                                range = 0.05f..1f,
+                                format = { "${(it * 100).toInt()}%" },
+                            ) { value -> viewModel.setDesktopDockBorderOpacity(value) }
+                        }
+                        Text(
+                            text = "THE DOCK BAR BORDER WORKS LIKE THE WIDGET LOOK BORDER AND OPACITY.",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            lineHeight = 12.sp,
+                        )
+                        DesktopSettingsSection("DESKTOP WIDGETS")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            DesktopSettingsChoiceChip(label = "ADD WIDGET", selected = false) { onAddWidget() }
+                            if (widgets.isNotEmpty()) {
+                                DesktopSettingsChoiceChip(label = "MOVE & RESIZE", selected = false) { onWidgetEdit() }
+                            }
+                        }
+                        if (widgets.isEmpty()) {
+                            Text(
+                                text = "NO DESKTOP WIDGETS YET. TAP ADD WIDGET TO PLACE ONE, THEN CHANGE ITS LOOK HERE.",
+                                color = palette.mutedText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.sp,
+                                lineHeight = 12.sp,
+                            )
+                        } else {
+                            widgets.forEach { widget ->
+                                val cardShape = RoundedCornerShape(12.dp)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(cardShape)
+                                        .background(palette.surfaceSecondary.copy(alpha = 0.12f))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = BentoCardTypes.label(widget.type),
+                                            color = palette.textOnDark,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.sp,
+                                            letterSpacing = 0.7.sp,
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = if (widget.borderEnabled) {
+                                                "BORDER ${(widget.borderOpacity.coerceIn(0f, 1f) * 100).toInt()}%"
+                                            } else {
+                                                "BORDER OFF"
+                                            },
+                                            color = palette.mutedText,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 7.sp,
+                                            letterSpacing = 0.5.sp,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        DesktopSettingsChoiceChip(label = "LOOK", selected = false) {
+                                            onWidgetLook(widget.id)
+                                        }
+                                        if (BentoCardTypes.hasVariants(widget.type) || CyberWidgets.isType(widget.type)) {
+                                            DesktopSettingsChoiceChip(label = "STYLE", selected = false) {
+                                                onWidgetStyle(widget.id)
+                                            }
+                                        }
+                                        if (cyberAddonOn) {
+                                            DesktopSettingsChoiceChip(label = "CYBER STYLE", selected = false) {
+                                                onWidgetCyberStyle(widget.id)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             DesktopMenuDivider()
@@ -6171,6 +6333,54 @@ private fun DesktopSettingsChoiceChip(label: String, selected: Boolean, onClick:
             letterSpacing = 0.6.sp,
         )
     }
+}
+
+@Composable
+private fun DesktopSettingsSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    format: (Float) -> String,
+    onCommit: (Float) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    var local by remember(value) { mutableFloatStateOf(value) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            letterSpacing = 0.7.sp,
+        )
+        Text(
+            text = format(local),
+            color = palette.accentAmber,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+    }
+    Slider(
+        value = local,
+        onValueChange = { local = it.coerceIn(range.start, range.endInclusive) },
+        onValueChangeFinished = { onCommit(local) },
+        valueRange = range,
+        colors = SliderDefaults.colors(
+            thumbColor = palette.accentCoral,
+            activeTrackColor = palette.accentCoral,
+            inactiveTrackColor = palette.surfaceSecondary.copy(alpha = 0.35f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .navFocus(RoundedCornerShape(12.dp)),
+    )
 }
 
 @Composable

@@ -84,6 +84,31 @@ object CyberBorders {
     }
 }
 
+/** Shape of the Cyber Glass radial menu: its ring and center disc. */
+object CyberRadialShapes {
+    const val CIRCLE = "circle"
+    const val HEXAGON = "hexagon"
+    const val OCTAGON = "octagon"
+
+    val ALL: List<String> = listOf(CIRCLE, HEXAGON, OCTAGON)
+
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: CIRCLE
+
+    fun label(id: String): String = when (clean(id)) {
+        HEXAGON -> "HEXAGON"
+        OCTAGON -> "OCTAGON"
+        else -> "CIRCLE"
+    }
+
+    /** Number of polygon sides, or 0 for the classic circle ring. */
+    fun sides(id: String): Int = when (clean(id)) {
+        HEXAGON -> 6
+        OCTAGON -> 8
+        else -> 0
+    }
+}
+
 /** Actions that can sit on the Cyber Glass radial SHORTCUTS ring, after the pinned dock apps. */
 object CyberRadialSlots {
     const val APPS = "apps"
@@ -231,6 +256,12 @@ data class CyberGlassSettings(
     val widgetStyles: Map<String, CyberWidgetStyle> = emptyMap(),
     /** Actions on the radial SHORTCUTS ring after the pinned dock apps, in order. */
     val radialSlots: List<String> = CyberRadialSlots.DEFAULT,
+    /** Ring shape of the radial menu: CIRCLE, HEXAGON or OCTAGON. */
+    val radialShape: String = CyberRadialShapes.CIRCLE,
+    /** Opacity of the radial menu chrome and backdrop, from 0.35 to 1. */
+    val radialOpacity: Float = 1f,
+    /** Overall size scale of the radial menu, from 0.75 to 1.35. */
+    val radialSize: Float = 1f,
 ) {
     /** Resolves the style for a widget: its own overrides first, then the global values. */
     fun surfaceFor(widgetId: String? = null, autoAccent: Color? = null): CyberSurfaceStyle {
@@ -278,6 +309,9 @@ data class CyberGlassSettings(
                 autoPerformance = raw.autoPerformance,
                 widgetStyles = cleanStyles,
                 radialSlots = CyberRadialSlots.cleanList(raw.radialSlots),
+                radialShape = CyberRadialShapes.clean(raw.radialShape),
+                radialOpacity = raw.radialOpacity.takeIf { it.isFinite() }?.coerceIn(0.35f, 1f) ?: 1f,
+                radialSize = raw.radialSize.takeIf { it.isFinite() }?.coerceIn(0.75f, 1.35f) ?: 1f,
             )
         }
 
@@ -310,6 +344,9 @@ data class CyberGlassSettings(
             val slots = JSONArray()
             clean.radialSlots.forEach { slots.put(it) }
             obj.put("radialSlots", slots)
+            obj.put("radialShape", clean.radialShape)
+            obj.put("radialOpacity", clean.radialOpacity.toDouble())
+            obj.put("radialSize", clean.radialSize.toDouble())
             return obj.toString()
         }
 
@@ -350,6 +387,9 @@ data class CyberGlassSettings(
                     autoPerformance = obj.optBoolean("autoPerformance", false),
                     widgetStyles = styles,
                     radialSlots = if (obj.has("radialSlots")) slots else CyberRadialSlots.DEFAULT,
+                    radialShape = obj.optString("radialShape", CyberRadialShapes.CIRCLE),
+                    radialOpacity = obj.optDouble("radialOpacity", 1.0).toFloat(),
+                    radialSize = obj.optDouble("radialSize", 1.0).toFloat(),
                 ),
             )
         }

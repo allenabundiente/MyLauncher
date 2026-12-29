@@ -551,6 +551,35 @@ fun CyberGlassConfigSection(
             }
         }
         CyberCard {
+            CyberLabel("RADIAL MENU LOOK")
+            CyberNote(
+                "Choose the ring shape, opacity and size of the Cyber Glass radial menu. CIRCLE " +
+                    "is the classic ring. HEXAGON and OCTAGON draw the ring, the guide lines and the " +
+                    "center as a polygon. OPACITY fades the menu and its backdrop. SIZE scales the " +
+                    "ring, its nodes and labels. Each new selection gives a light haptic tick and a " +
+                    "short tech beep that follows the active SOUND STYLE.",
+            )
+            Spacer(Modifier.height(10.dp))
+            CyberLabel("SHAPE")
+            CyberChips(
+                CyberRadialShapes.ALL.map { CyberRadialShapes.label(it) to (it == settings.radialShape) },
+            ) { index ->
+                onUpdate(settings.copy(radialShape = CyberRadialShapes.ALL[index]))
+            }
+            CyberSliderRow(
+                label = "OPACITY",
+                value = settings.radialOpacity,
+                range = 0.35f..1f,
+                format = { (it * 100).toInt().toString() + "%" },
+            ) { next -> onUpdate(settings.copy(radialOpacity = next)) }
+            CyberSliderRow(
+                label = "SIZE",
+                value = settings.radialSize,
+                range = 0.75f..1.35f,
+                format = { (it * 100).toInt().toString() + "%" },
+            ) { next -> onUpdate(settings.copy(radialSize = next)) }
+        }
+        CyberCard {
             CyberLabel("ADD-ON PROFILE")
             CyberNote(
                 "Export or import the add-on settings, per-widget styles and desktop widget layout in one JSON " +

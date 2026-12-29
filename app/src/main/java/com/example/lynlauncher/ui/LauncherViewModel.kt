@@ -184,6 +184,10 @@ data class DesktopUiState(
     val pileStyle: String = RecentPileStyles.FAN,
     /** Pile pop-out animation. Off: the pile opens and closes at once. */
     val pileAnimation: Boolean = true,
+    /** Draw the dock bar border, like the WIDGET LOOK border control. */
+    val dockBorderEnabled: Boolean = true,
+    /** Border opacity for the dock bar, from 0.05 to 1. */
+    val dockBorderOpacity: Float = 1f,
     /** Dex (desktop mode) theme id, or DesktopTheme.FOLLOW for the active launcher theme. */
     val theme: String = DesktopTheme.FOLLOW,
 )
@@ -329,6 +333,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             navButtons = prefs.getBoolean(KEY_DESKTOP_NAV_BUTTONS, true),
             pileStyle = RecentPileStyles.clean(prefs.getString(KEY_DESKTOP_PILE_STYLE, null)),
             pileAnimation = prefs.getBoolean(KEY_DESKTOP_PILE_ANIMATION, true),
+            dockBorderEnabled = prefs.getBoolean(KEY_DESKTOP_DOCK_BORDER, true),
+            dockBorderOpacity = prefs.getFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, 1f)
+                .takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
@@ -1205,10 +1212,80 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(desktop = it.desktop.copy(recents = clean)) }
     }
 
-    /** Clears the desktop recent apps shown in the dock and the pile. */
+    /** Package names hidden from Usage access recents after a clear or a remove. */
+    private fun hiddenUsagePackages(): List<String> =
+        prefs.getString(KEY_DESKTOP_HIDDEN_USAGE, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?: emptyList()
+
+    /**
+     * Clears the desktop recent apps shown in the dock and the pile. Usage access recents are
+     * cleared too: apps last used before now stay hidden until they are used again.
+     */
     fun clearDesktopRecents() {
+        val now = System.currentTimeMillis()
         saveDesktopRecents(emptyList())
-        _uiState.update { it.copy(message = "RECENT APPS CLEARED") }
+        prefs.edit()
+            .putLong(KEY_DESKTOP_USAGE_CLEARED_AT, now)
+            .remove(KEY_DESKTOP_HIDDEN_USAGE)
+            .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
+            .apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(usageRecentPackages = emptyList()),
+                message = "RECENT APPS CLEARED",
+            )
+        }
+    }
+
+    /**
+     * Removes one recent app from the dock and pile. A Usage access recent stays hidden until
+     * that app is used again. Returns false when the app is not in the recents.
+     */
+    fun removeDesktopRecent(key: String): Boolean {
+        val clean = DesktopSettings.cleanAppKey(key)
+        if (clean == null) {
+            _uiState.update { it.copy(message = "NO RECENT APPS") }
+            return false
+        }
+        val current = _uiState.value.desktop
+        val hadLauncher = clean in current.recents
+        val pkg = AppOverrides.keyPackage(clean)
+        val hiddenNow = hiddenUsagePackages()
+        val hadUsage = current.usageRecents && pkg.isNotBlank() && pkg in current.usageRecentPackages
+        val hideUsage = current.usageRecents && pkg.isNotBlank() && pkg !in hiddenNow && (hadUsage || hadLauncher)
+        if (!hadLauncher && !hadUsage && !hideUsage) {
+            _uiState.update { it.copy(message = "NO RECENT APPS") }
+            return false
+        }
+        val nextRecents = if (hadLauncher) current.recents.filterNot { it == clean } else current.recents
+        if (hadLauncher) {
+            prefs.edit().putString(KEY_DESKTOP_RECENTS, DesktopSettings.encodeKeyList(nextRecents)).apply()
+        }
+        if (hideUsage) {
+            val nextHidden = (hiddenNow + pkg).distinct().take(64)
+            prefs.edit()
+                .putString(KEY_DESKTOP_HIDDEN_USAGE, nextHidden.joinToString(","))
+                .putLong(KEY_DESKTOP_USAGE_HIDDEN_AT, System.currentTimeMillis())
+                .apply()
+        }
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(
+                    recents = nextRecents,
+                    usageRecentPackages = if (hideUsage) {
+                        it.desktop.usageRecentPackages.filterNot { p -> p == pkg }
+                    } else {
+                        it.desktop.usageRecentPackages
+                    },
+                ),
+                message = "ONE RECENT APP REMOVED",
+            )
+        }
+        return true
     }
 
     /** Removes the oldest launcher recent app. Returns false when there is none. */
@@ -1226,6 +1303,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Puts a launched app at the front of the desktop recent list. */
     fun recordRecentApp(packageName: String, activityName: String) {
         val key = DesktopSettings.cleanAppKey(AppOverrides.key(packageName, activityName)) ?: return
+        val pkg = AppOverrides.keyPackage(key)
+        val hidden = hiddenUsagePackages()
+        if (pkg in hidden) {
+            val rest = hidden.filterNot { it == pkg }
+            prefs.edit().apply {
+                if (rest.isEmpty()) {
+                    remove(KEY_DESKTOP_HIDDEN_USAGE)
+                } else {
+                    putString(KEY_DESKTOP_HIDDEN_USAGE, rest.joinToString(","))
+                }
+            }.apply()
+        }
         val current = _uiState.value.desktop.recents
         if (current.firstOrNull() == key) return
         saveDesktopRecents(listOf(key) + current.filterNot { it == key })
@@ -1463,6 +1552,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Turns the dock bar border on or off, like the WIDGET LOOK border control. */
+    fun setDesktopDockBorder(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_DOCK_BORDER, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockBorderEnabled = on),
+                message = if (on) "DOCK BORDER: ON" else "DOCK BORDER: OFF",
+            )
+        }
+    }
+
+    /** Sets the dock bar border opacity, clamped from 0.05 to 1. */
+    fun setDesktopDockBorderOpacity(value: Float) {
+        val clean = value.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f
+        prefs.edit().putFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, clean).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockBorderOpacity = clean),
+                message = "DOCK BORDER OPACITY: ${(clean * 100).toInt()}%",
+            )
+        }
+    }
+
     /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
     fun setDesktopFinderKey(keyCode: Int): String {
         val current = _uiState.value.desktop
@@ -1628,7 +1740,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        prefs.edit().putBoolean(KEY_DESKTOP_USAGE, on).apply()
+        prefs.edit().apply {
+            putBoolean(KEY_DESKTOP_USAGE, on)
+            if (!on) {
+                remove(KEY_DESKTOP_USAGE_CLEARED_AT)
+                remove(KEY_DESKTOP_HIDDEN_USAGE)
+                remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
+            }
+        }.apply()
         _uiState.update {
             it.copy(
                 desktop = it.desktop.copy(
@@ -1649,7 +1768,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            val packages = withContext(Dispatchers.IO) { DesktopExtras.usageRecentPackages(appContext) }
+            val clearedAt = prefs.getLong(KEY_DESKTOP_USAGE_CLEARED_AT, 0L)
+            val hiddenAt = prefs.getLong(KEY_DESKTOP_USAGE_HIDDEN_AT, 0L)
+            val hidden = hiddenUsagePackages()
+            val entries = withContext(Dispatchers.IO) {
+                DesktopExtras.usageRecentEntries(appContext, clearedAt)
+            }
+            val keptHidden = hidden.toMutableList()
+            val packages = entries.filter { entry ->
+                if (entry.first !in hidden) {
+                    true
+                } else if (entry.second > hiddenAt) {
+                    keptHidden.remove(entry.first)
+                    true
+                } else {
+                    false
+                }
+            }.map { it.first }
+            if (keptHidden != hidden) {
+                prefs.edit().apply {
+                    if (keptHidden.isEmpty()) {
+                        remove(KEY_DESKTOP_HIDDEN_USAGE)
+                    } else {
+                        putString(KEY_DESKTOP_HIDDEN_USAGE, keptHidden.joinToString(","))
+                    }
+                }.apply()
+            }
             _uiState.update {
                 it.copy(desktop = it.desktop.copy(usageRecentPackages = packages))
             }
@@ -1718,6 +1862,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_WIDGETS)
             .remove(KEY_DESKTOP_PILE_STYLE)
             .remove(KEY_DESKTOP_PILE_ANIMATION)
+            .remove(KEY_DESKTOP_DOCK_BORDER)
+            .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
+            .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
+            .remove(KEY_DESKTOP_HIDDEN_USAGE)
+            .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
             .remove(KEY_DESKTOP_RECENT_COUNT)
             .remove(KEY_DESKTOP_SHOW_RECENTS)
             .remove(KEY_DESKTOP_NAV_BUTTONS)
@@ -1736,6 +1885,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     recentCount = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
                     showRecents = true,
                     navButtons = true,
+                    dockBorderEnabled = true,
+                    dockBorderOpacity = 1f,
+                    usageRecentPackages = emptyList(),
                 ),
                 message = "DESKTOP LAYOUT RESET",
             )
@@ -2027,6 +2179,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_NAV_BUTTONS)
                 .remove(KEY_DESKTOP_PILE_STYLE)
                 .remove(KEY_DESKTOP_PILE_ANIMATION)
+                .remove(KEY_DESKTOP_DOCK_BORDER)
+                .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
+                .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
+                .remove(KEY_DESKTOP_HIDDEN_USAGE)
+                .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
                 .remove(KEY_DESKTOP_THEME)
                 .remove(KEY_CYBER_GLASS)
                 .apply()
@@ -2669,6 +2826,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("navButtons", desktop.navButtons)
                             .put("pileStyle", desktop.pileStyle)
                             .put("pileAnimation", desktop.pileAnimation)
+                            .put("dockBorderEnabled", desktop.dockBorderEnabled)
+                            .put("dockBorderOpacity", desktop.dockBorderOpacity.toDouble())
                             .put("theme", desktop.theme),
                     )
                     val wallpaperFile = state.wallpaperPath?.let { path ->
@@ -3084,6 +3243,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val freeformOn = desktopObj.optBoolean("freeformBounds", cur.freeformBounds) &&
                 DesktopExtras.canSetLaunchBounds(appContext)
             val finderOn = desktopObj.optBoolean("finder", cur.finder)
+            val dockBorderOn = desktopObj.optBoolean("dockBorderEnabled", cur.dockBorderEnabled)
+            val dockBorderOpacity = (desktopObj.opt("dockBorderOpacity") as? Number)
+                ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: cur.dockBorderOpacity
             val keys = cleanDesktopKeys(
                 desktopObj.optInt("finderKey", cur.finderKey),
                 desktopObj.optInt("appsKey", cur.appsKey),
@@ -3118,6 +3280,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 navButtons = desktopObj.optBoolean("navButtons", cur.navButtons),
                 pileStyle = RecentPileStyles.clean(desktopObj.optString("pileStyle", cur.pileStyle)),
                 pileAnimation = desktopObj.optBoolean("pileAnimation", cur.pileAnimation),
+                dockBorderEnabled = dockBorderOn,
+                dockBorderOpacity = dockBorderOpacity,
                 theme = DesktopTheme.clean(desktopObj.optString("theme", cur.theme), customThemes),
             )
             prefsEdit.putBoolean(KEY_DESKTOP_ON, next.enabled)
@@ -3158,6 +3322,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putBoolean(KEY_DESKTOP_NAV_BUTTONS, next.navButtons)
             prefsEdit.putString(KEY_DESKTOP_PILE_STYLE, next.pileStyle)
             prefsEdit.putBoolean(KEY_DESKTOP_PILE_ANIMATION, next.pileAnimation)
+            prefsEdit.putBoolean(KEY_DESKTOP_DOCK_BORDER, next.dockBorderEnabled)
+            prefsEdit.putFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, next.dockBorderOpacity)
             if (next.theme == DesktopTheme.FOLLOW) {
                 prefsEdit.remove(KEY_DESKTOP_THEME)
             } else {
@@ -3487,6 +3653,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_NAV_BUTTONS = "desktop_nav_buttons"
         const val KEY_DESKTOP_PILE_STYLE = "desktop_pile_style"
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
+        const val KEY_DESKTOP_DOCK_BORDER = "desktop_dock_border"
+        const val KEY_DESKTOP_DOCK_BORDER_OPACITY = "desktop_dock_border_opacity"
+        const val KEY_DESKTOP_USAGE_CLEARED_AT = "desktop_usage_cleared_at"
+        const val KEY_DESKTOP_HIDDEN_USAGE = "desktop_hidden_usage"
+        const val KEY_DESKTOP_USAGE_HIDDEN_AT = "desktop_usage_hidden_at"
         const val KEY_DESKTOP_THEME = "desktop_theme"
         const val KEY_CYBER_GLASS = "cyber_glass"
         const val KEY_WAVE_ENABLED = "media_wave_enabled"

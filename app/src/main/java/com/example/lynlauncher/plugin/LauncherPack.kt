@@ -186,6 +186,10 @@ object SoundStyles {
             "media_button" to "soft_select.wav",
             "toggle" to "soft_toggle.wav",
             "back" to "soft_back.wav",
+            "radial_tick" to "soft_radial_tick.wav",
+            "radial_open" to "soft_radial_open.wav",
+            "radial_switch" to "soft_radial_switch.wav",
+            "radial_close" to "soft_radial_close.wav",
         ),
         preview = "soft_select.wav",
     )
@@ -200,6 +204,10 @@ object SoundStyles {
             "media_button" to "thock_select.wav",
             "toggle" to "thock_toggle.wav",
             "back" to "thock_back.wav",
+            "radial_tick" to "thock_radial_tick.wav",
+            "radial_open" to "thock_radial_open.wav",
+            "radial_switch" to "thock_radial_switch.wav",
+            "radial_close" to "thock_radial_close.wav",
         ),
         preview = "thock_select.wav",
     )
@@ -214,6 +222,10 @@ object SoundStyles {
             "media_button" to "clack_select.wav",
             "toggle" to "clack_toggle.wav",
             "back" to "clack_back.wav",
+            "radial_tick" to "clack_radial_tick.wav",
+            "radial_open" to "clack_radial_open.wav",
+            "radial_switch" to "clack_radial_switch.wav",
+            "radial_close" to "clack_radial_close.wav",
         ),
         preview = "clack_select.wav",
     )
@@ -221,18 +233,66 @@ object SoundStyles {
     val DIGITAL = SoundStyle(
         id = "digital",
         label = "DIGITAL",
-        description = "Clean synth beeps.",
+        description = "Clean synth beeps with radial tech ticks.",
         profiles = mapOf(
             "dock_tap" to "digital_tap.wav",
             "folder_open" to "digital_open.wav",
             "media_button" to "digital_select.wav",
             "toggle" to "digital_toggle.wav",
             "back" to "digital_back.wav",
+            "radial_tick" to "digital_radial_tick.wav",
+            "radial_open" to "digital_radial_open.wav",
+            "radial_switch" to "digital_radial_switch.wav",
+            "radial_close" to "digital_radial_close.wav",
         ),
         preview = "digital_select.wav",
     )
 
-    val ALL: List<SoundStyle> = listOf(SOFT, THOCK, CLACK, DIGITAL)
+    val TECH = SoundStyle(
+        id = "tech",
+        label = "TECH",
+        description = "Sci-fi HUD beeps and soft chirps.",
+        profiles = mapOf(
+            "dock_tap" to "tech_tap.wav",
+            "folder_open" to "tech_open.wav",
+            "media_button" to "tech_select.wav",
+            "toggle" to "tech_toggle.wav",
+            "back" to "tech_back.wav",
+            "radial_tick" to "tech_radial_tick.wav",
+            "radial_open" to "tech_radial_open.wav",
+            "radial_switch" to "tech_radial_switch.wav",
+            "radial_close" to "tech_radial_close.wav",
+        ),
+        preview = "tech_select.wav",
+    )
+
+    val NEON = SoundStyle(
+        id = "neon",
+        label = "NEON",
+        description = "Bright high two-tone synth beeps.",
+        profiles = mapOf(
+            "dock_tap" to "neon_tap.wav",
+            "folder_open" to "neon_open.wav",
+            "media_button" to "neon_select.wav",
+            "toggle" to "neon_toggle.wav",
+            "back" to "neon_back.wav",
+            "radial_tick" to "neon_radial_tick.wav",
+            "radial_open" to "neon_radial_open.wav",
+            "radial_switch" to "neon_radial_switch.wav",
+            "radial_close" to "neon_radial_close.wav",
+        ),
+        preview = "neon_select.wav",
+    )
+
+    val ALL: List<SoundStyle> = listOf(SOFT, THOCK, CLACK, DIGITAL, TECH, NEON)
+
+    /** Radial menu beeps used when the active pack profile set has no radial sounds. */
+    private val RADIAL_FALLBACK: Map<String, String> = mapOf(
+        "radial_tick" to "lyn_radial_tick.wav",
+        "radial_open" to "lyn_radial_open.wav",
+        "radial_switch" to "lyn_radial_switch.wav",
+        "radial_close" to "lyn_radial_close.wav",
+    )
 
     /** Every WAV file the styles use, so the engine can preload them for the preview buttons. */
     val FILES: List<String> = ALL.flatMap { style -> style.profiles.values + style.preview }.distinct()
@@ -249,9 +309,16 @@ object SoundStyles {
 
     fun label(id: String?): String = style(id)?.label ?: "PACK"
 
-    /** Keeps the pack volume, pitch, haptics and profiles, and swaps profiles only for a picked style. */
+    /**
+     * Keeps the pack volume, pitch, haptics and profiles, and swaps profiles only for a picked
+     * style. With PACK, adds the radial menu beeps when the pack has none.
+     */
     fun withProfiles(pack: SoundPack, id: String?): SoundPack {
-        val picked = style(id) ?: return pack
+        val picked = style(id)
+        if (picked == null) {
+            val missing = RADIAL_FALLBACK.filterKeys { it !in pack.profiles }
+            return if (missing.isEmpty()) pack else pack.copy(profiles = pack.profiles + missing)
+        }
         return pack.copy(profiles = picked.profiles)
     }
 }

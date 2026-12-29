@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private val desktopFinderShortcut = mutableIntStateOf(0)
     private val desktopAppsShortcut = mutableIntStateOf(0)
     private val desktopPanelShortcut = mutableIntStateOf(0)
+    private val desktopClearRecentsShortcut = mutableIntStateOf(0)
+    private val desktopClearOneRecentShortcut = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +89,8 @@ class MainActivity : ComponentActivity() {
                 desktopFinderShortcut.intValue,
                 desktopAppsShortcut.intValue,
                 desktopPanelShortcut.intValue,
+                desktopClearRecentsShortcut.intValue,
+                desktopClearOneRecentShortcut.intValue,
                 pinRequest.value,
                 pinBusy.value,
                 pinNote.value,
@@ -120,13 +124,17 @@ class MainActivity : ComponentActivity() {
             val finder = desktop.finder && event.keyCode == desktop.finderKey
             val appsKey = event.keyCode == desktop.appsKey
             val panelKey = event.keyCode == desktop.panelKey
-            if (search || finder || appsKey || panelKey) {
+            val clearRecentsKey = event.keyCode == desktop.clearRecentsKey
+            val clearOneRecentKey = event.keyCode == desktop.clearOneRecentKey
+            if (search || finder || appsKey || panelKey || clearRecentsKey || clearOneRecentKey) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     when {
                         search -> desktopSearchShortcut.intValue += 1
                         finder -> desktopFinderShortcut.intValue += 1
                         appsKey -> desktopAppsShortcut.intValue += 1
-                        else -> desktopPanelShortcut.intValue += 1
+                        panelKey -> desktopPanelShortcut.intValue += 1
+                        clearRecentsKey -> desktopClearRecentsShortcut.intValue += 1
+                        else -> desktopClearOneRecentShortcut.intValue += 1
                     }
                 }
                 return true
@@ -193,6 +201,8 @@ private fun LynTerminal(
     desktopFinderShortcut: Int,
     desktopAppsShortcut: Int,
     desktopPanelShortcut: Int,
+    desktopClearRecentsShortcut: Int,
+    desktopClearOneRecentShortcut: Int,
     pinRequest: WebPinRequest?,
     pinBusy: Boolean,
     pinNote: String?,
@@ -370,6 +380,8 @@ private fun LynTerminal(
                 finderShortcutTick = desktopFinderShortcut,
                 appsShortcutTick = desktopAppsShortcut,
                 panelShortcutTick = desktopPanelShortcut,
+                clearRecentsShortcutTick = desktopClearRecentsShortcut,
+                clearOneRecentShortcutTick = desktopClearOneRecentShortcut,
             )
             if (pinRequest != null) {
                 PinShortcutDialog(

@@ -168,6 +168,10 @@ data class DesktopUiState(
     val appsKey: Int = KeyEvent.KEYCODE_E,
     /** Key code combined with Ctrl to open or close the LYN dock panel. Default L. */
     val panelKey: Int = KeyEvent.KEYCODE_L,
+    /** Key code combined with Ctrl to clear every dock recent app. Default K. */
+    val clearRecentsKey: Int = KeyEvent.KEYCODE_K,
+    /** Key code combined with Ctrl to clear the oldest dock recent app. Default J. */
+    val clearOneRecentKey: Int = KeyEvent.KEYCODE_J,
     /** How many recent apps show straight in the dock. The rest sit in the pile. */
     val recentCount: Int = DesktopSettings.DEFAULT_DOCK_RECENT_ICONS,
     /** Show recent apps and the pile in the dock. */
@@ -241,6 +245,14 @@ data class LauncherControls(
  * Loads packs, design choices and art, imports packs and backups,
  * saves folders, and keeps the feedback engine in sync.
  */
+private data class DesktopShortcutKeys(
+    val finder: Int,
+    val apps: Int,
+    val panel: Int,
+    val clearRecents: Int,
+    val clearOneRecent: Int,
+)
+
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
@@ -301,9 +313,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             overlayDock = prefs.getBoolean(KEY_DESKTOP_OVERLAY, false),
             usageRecents = prefs.getBoolean(KEY_DESKTOP_USAGE, false),
             finder = prefs.getBoolean(KEY_DESKTOP_FINDER, false),
-            finderKey = desktopKeys.first,
-            appsKey = desktopKeys.second,
-            panelKey = desktopKeys.third,
+            finderKey = desktopKeys.finder,
+            appsKey = desktopKeys.apps,
+            panelKey = desktopKeys.panel,
+            clearRecentsKey = desktopKeys.clearRecents,
+            clearOneRecentKey = desktopKeys.clearOneRecent,
             recentCount = DesktopSettings.cleanRecentCount(
                 prefs.getInt(KEY_DESKTOP_RECENT_COUNT, DesktopSettings.DEFAULT_DOCK_RECENT_ICONS),
             ),
@@ -1193,6 +1207,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(message = "RECENT APPS CLEARED") }
     }
 
+    /** Removes the oldest launcher recent app. Returns false when there is none. */
+    fun removeOldestDesktopRecent(): Boolean {
+        val current = _uiState.value.desktop.recents
+        if (current.isEmpty()) {
+            _uiState.update { it.copy(message = "NO RECENT APPS") }
+            return false
+        }
+        saveDesktopRecents(current.dropLast(1))
+        _uiState.update { it.copy(message = "ONE RECENT APP REMOVED") }
+        return true
+    }
+
     /** Puts a launched app at the front of the desktop recent list. */
     fun recordRecentApp(packageName: String, activityName: String) {
         val key = DesktopSettings.cleanAppKey(AppOverrides.key(packageName, activityName)) ?: return
@@ -1437,7 +1463,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDesktopFinderKey(keyCode: Int): String {
         val current = _uiState.value.desktop
         if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE APP FINDER"
-        if (keyCode == current.appsKey || keyCode == current.panelKey) {
+        if (keyCode == current.appsKey || keyCode == current.panelKey ||
+            keyCode == current.clearRecentsKey || keyCode == current.clearOneRecentKey
+        ) {
             return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
         }
         prefs.edit().putInt(KEY_DESKTOP_FINDER_KEY, keyCode).apply()
@@ -1449,7 +1477,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDesktopAppsKey(keyCode: Int): String {
         val current = _uiState.value.desktop
         if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE APPS GRID"
-        if (keyCode == current.finderKey || keyCode == current.panelKey) {
+        if (keyCode == current.finderKey || keyCode == current.panelKey ||
+            keyCode == current.clearRecentsKey || keyCode == current.clearOneRecentKey
+        ) {
             return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
         }
         prefs.edit().putInt(KEY_DESKTOP_APPS_KEY, keyCode).apply()
@@ -1461,7 +1491,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDesktopPanelKey(keyCode: Int): String {
         val current = _uiState.value.desktop
         if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR THE LYN PANEL"
-        if (keyCode == current.finderKey || keyCode == current.appsKey) {
+        if (keyCode == current.finderKey || keyCode == current.appsKey ||
+            keyCode == current.clearRecentsKey || keyCode == current.clearOneRecentKey
+        ) {
             return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
         }
         prefs.edit().putInt(KEY_DESKTOP_PANEL_KEY, keyCode).apply()
@@ -1469,19 +1501,82 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return "PANEL KEY: CTRL+${KeyNames.label(keyCode)}"
     }
 
-    /** Reads the finder, APPS and panel keys, with defaults when saved values are bad or clash. */
-    private fun readDesktopKeys(): Triple<Int, Int, Int> {
-        val finder = prefs.getInt(KEY_DESKTOP_FINDER_KEY, KeyEvent.KEYCODE_F)
-            .let { if (isDesktopShortcutKey(it)) it else KeyEvent.KEYCODE_F }
-        var apps = prefs.getInt(KEY_DESKTOP_APPS_KEY, KeyEvent.KEYCODE_E)
-        if (!isDesktopShortcutKey(apps) || apps == finder) apps = KeyEvent.KEYCODE_E
-        if (apps == finder) apps = KeyEvent.KEYCODE_G
-        if (apps == finder) apps = KeyEvent.KEYCODE_J
-        var panel = prefs.getInt(KEY_DESKTOP_PANEL_KEY, KeyEvent.KEYCODE_L)
-        if (!isDesktopShortcutKey(panel) || panel == finder || panel == apps) panel = KeyEvent.KEYCODE_L
-        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_P
-        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_H
-        return Triple(finder, apps, panel)
+    /** Sets the Ctrl key to clear every dock recent app. Bad and duplicate keys are refused. */
+    fun setDesktopClearRecentsKey(keyCode: Int): String {
+        val current = _uiState.value.desktop
+        if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR CLEAR RECENTS"
+        if (keyCode == current.finderKey || keyCode == current.appsKey || keyCode == current.panelKey ||
+            keyCode == current.clearOneRecentKey
+        ) {
+            return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
+        }
+        prefs.edit().putInt(KEY_DESKTOP_CLEAR_RECENTS_KEY, keyCode).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(clearRecentsKey = keyCode)) }
+        return "CLEAR RECENTS KEY: CTRL+${KeyNames.label(keyCode)}"
+    }
+
+    /** Sets the Ctrl key to clear the oldest dock recent app. Bad and duplicate keys are refused. */
+    fun setDesktopClearOneRecentKey(keyCode: Int): String {
+        val current = _uiState.value.desktop
+        if (!isDesktopShortcutKey(keyCode)) return "KEY NOT ALLOWED FOR CLEAR ONE RECENT"
+        if (keyCode == current.finderKey || keyCode == current.appsKey || keyCode == current.panelKey ||
+            keyCode == current.clearRecentsKey
+        ) {
+            return "KEY ALREADY USED BY ANOTHER DESKTOP SHORTCUT"
+        }
+        prefs.edit().putInt(KEY_DESKTOP_CLEAR_ONE_RECENT_KEY, keyCode).apply()
+        _uiState.update { it.copy(desktop = it.desktop.copy(clearOneRecentKey = keyCode)) }
+        return "CLEAR ONE RECENT KEY: CTRL+${KeyNames.label(keyCode)}"
+    }
+
+    /** Reads the desktop shortcut keys, with defaults when saved values are bad or clash. */
+    private fun readDesktopKeys(): DesktopShortcutKeys {
+        val keys = cleanDesktopShortcutKeys(
+            listOf(
+                prefs.getInt(KEY_DESKTOP_FINDER_KEY, KeyEvent.KEYCODE_F),
+                prefs.getInt(KEY_DESKTOP_APPS_KEY, KeyEvent.KEYCODE_E),
+                prefs.getInt(KEY_DESKTOP_PANEL_KEY, KeyEvent.KEYCODE_L),
+                prefs.getInt(KEY_DESKTOP_CLEAR_RECENTS_KEY, KeyEvent.KEYCODE_K),
+                prefs.getInt(KEY_DESKTOP_CLEAR_ONE_RECENT_KEY, KeyEvent.KEYCODE_J),
+            ),
+        )
+        return DesktopShortcutKeys(keys[0], keys[1], keys[2], keys[3], keys[4])
+    }
+
+    /**
+     * Cleans the finder, APPS, panel, clear recents and clear one recent Ctrl keys.
+     * Bad or duplicate values fall back to unused keys, so every shortcut keeps its own key.
+     */
+    private fun cleanDesktopShortcutKeys(raw: List<Int>): List<Int> {
+        val defaults = listOf(
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_E,
+            KeyEvent.KEYCODE_L,
+            KeyEvent.KEYCODE_K,
+            KeyEvent.KEYCODE_J,
+        )
+        val fallbacks = listOf(
+            KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_H, KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_B,
+            KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_A,
+        )
+        val used = HashSet<Int>()
+        return raw.mapIndexed { index, code ->
+            var pick = if (isDesktopShortcutKey(code)) code else defaults[index]
+            if (!used.add(pick)) {
+                pick = defaults[index]
+                if (!used.add(pick)) {
+                    val alt = fallbacks.firstOrNull { it !in used && isDesktopShortcutKey(it) }
+                    if (alt != null) {
+                        pick = alt
+                        used.add(alt)
+                    }
+                }
+            }
+            pick
+        }
     }
 
     /** A real key, not a system key, not Space (center search) and not a bare modifier. */
@@ -1904,6 +1999,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_FINDER_KEY)
                 .remove(KEY_DESKTOP_APPS_KEY)
                 .remove(KEY_DESKTOP_PANEL_KEY)
+                .remove(KEY_DESKTOP_CLEAR_RECENTS_KEY)
+                .remove(KEY_DESKTOP_CLEAR_ONE_RECENT_KEY)
                 .remove(KEY_DESKTOP_RECENT_COUNT)
                 .remove(KEY_DESKTOP_SHOW_RECENTS)
                 .remove(KEY_DESKTOP_NAV_BUTTONS)
@@ -2543,6 +2640,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("finderKey", desktop.finderKey)
                             .put("appsKey", desktop.appsKey)
                             .put("panelKey", desktop.panelKey)
+                            .put("clearRecentsKey", desktop.clearRecentsKey)
+                            .put("clearOneRecentKey", desktop.clearOneRecentKey)
                             .put("recentCount", desktop.recentCount)
                             .put("showRecents", desktop.showRecents)
                             .put("navButtons", desktop.navButtons)
@@ -2967,6 +3066,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 desktopObj.optInt("finderKey", cur.finderKey),
                 desktopObj.optInt("appsKey", cur.appsKey),
                 desktopObj.optInt("panelKey", cur.panelKey),
+                desktopObj.optInt("clearRecentsKey", cur.clearRecentsKey),
+                desktopObj.optInt("clearOneRecentKey", cur.clearOneRecentKey),
             )
             val next = cur.copy(
                 enabled = desktopObj.optBoolean("enabled", cur.enabled),
@@ -2981,9 +3082,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 usageRecents = usageOn,
                 usageRecentPackages = if (usageOn) cur.usageRecentPackages else emptyList(),
                 finder = finderOn,
-                finderKey = keys.first,
-                appsKey = keys.second,
-                panelKey = keys.third,
+                finderKey = keys.finder,
+                appsKey = keys.apps,
+                panelKey = keys.panel,
+                clearRecentsKey = keys.clearRecents,
+                clearOneRecentKey = keys.clearOneRecent,
                 recentCount = DesktopSettings.cleanRecentCount(
                     desktopObj.optInt("recentCount", cur.recentCount),
                 ),
@@ -3020,9 +3123,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putBoolean(KEY_DESKTOP_OVERLAY, overlayOn)
             prefsEdit.putBoolean(KEY_DESKTOP_USAGE, usageOn)
             prefsEdit.putBoolean(KEY_DESKTOP_FINDER, finderOn)
-            prefsEdit.putInt(KEY_DESKTOP_FINDER_KEY, keys.first)
-            prefsEdit.putInt(KEY_DESKTOP_APPS_KEY, keys.second)
-            prefsEdit.putInt(KEY_DESKTOP_PANEL_KEY, keys.third)
+            prefsEdit.putInt(KEY_DESKTOP_FINDER_KEY, keys.finder)
+            prefsEdit.putInt(KEY_DESKTOP_APPS_KEY, keys.apps)
+            prefsEdit.putInt(KEY_DESKTOP_PANEL_KEY, keys.panel)
+            prefsEdit.putInt(KEY_DESKTOP_CLEAR_RECENTS_KEY, keys.clearRecents)
+            prefsEdit.putInt(KEY_DESKTOP_CLEAR_ONE_RECENT_KEY, keys.clearOneRecent)
             prefsEdit.putInt(KEY_DESKTOP_RECENT_COUNT, next.recentCount)
             prefsEdit.putBoolean(KEY_DESKTOP_SHOW_RECENTS, next.showRecents)
             prefsEdit.putBoolean(KEY_DESKTOP_NAV_BUTTONS, next.navButtons)
@@ -3079,19 +3184,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Cleans restored desktop shortcut keys and resolves clashes like the saved-key reader. */
-    private fun cleanDesktopKeys(finderRaw: Int, appsRaw: Int, panelRaw: Int): Triple<Int, Int, Int> {
-        var finder = if (isDesktopShortcutKey(finderRaw)) finderRaw else KeyEvent.KEYCODE_F
-        var apps = if (isDesktopShortcutKey(appsRaw) && appsRaw != finder) appsRaw else KeyEvent.KEYCODE_E
-        if (apps == finder) apps = KeyEvent.KEYCODE_G
-        if (apps == finder) apps = KeyEvent.KEYCODE_J
-        var panel = if (isDesktopShortcutKey(panelRaw) && panelRaw != finder && panelRaw != apps) {
-            panelRaw
-        } else {
-            KeyEvent.KEYCODE_L
-        }
-        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_P
-        if (panel == finder || panel == apps) panel = KeyEvent.KEYCODE_H
-        return Triple(finder, apps, panel)
+    private fun cleanDesktopKeys(
+        finderRaw: Int,
+        appsRaw: Int,
+        panelRaw: Int,
+        clearRaw: Int,
+        clearOneRaw: Int,
+    ): DesktopShortcutKeys {
+        val keys = cleanDesktopShortcutKeys(listOf(finderRaw, appsRaw, panelRaw, clearRaw, clearOneRaw))
+        return DesktopShortcutKeys(keys[0], keys[1], keys[2], keys[3], keys[4])
     }
 
     private fun readPageIndex(): Map<String, Int> {
@@ -3352,6 +3453,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_FINDER_KEY = "desktop_finder_key"
         const val KEY_DESKTOP_APPS_KEY = "desktop_apps_key"
         const val KEY_DESKTOP_PANEL_KEY = "desktop_panel_key"
+        const val KEY_DESKTOP_CLEAR_RECENTS_KEY = "desktop_clear_recents_key"
+        const val KEY_DESKTOP_CLEAR_ONE_RECENT_KEY = "desktop_clear_one_recent_key"
         const val KEY_DESKTOP_RECENT_COUNT = "desktop_recent_count"
         const val KEY_DESKTOP_SHOW_RECENTS = "desktop_show_recents"
         const val KEY_DESKTOP_NAV_BUTTONS = "desktop_nav_buttons"

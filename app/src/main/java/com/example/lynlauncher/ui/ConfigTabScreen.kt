@@ -486,7 +486,7 @@ fun ConfigTabScreen(
                 ConfigCard {
                     FieldLabel("DESKTOP SHORTCUTS")
                     Text(
-                        text = "In desktop mode, hold Ctrl and press a key to open or close these views. Space stays with the center search. The shortcuts run before Compose focus, so they keep working after a panel, popup or dialog closes. No permission is needed.",
+                        text = "In desktop mode, hold Ctrl and press a key to run these shortcuts. Space stays with the center search. The shortcuts run before Compose focus, so they keep working after a panel, popup or dialog closes. No permission is needed.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -568,12 +568,56 @@ fun ConfigTabScreen(
                         bg = palette.accentAmber.copy(alpha = 0.22f),
                         fg = palette.accentAmber,
                     ) { shortcutCapture = "panel" }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "CLEAR RECENTS",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Remove every recent app from the dock and the pile at once. Default Ctrl+K.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "CHANGE KEY  CTRL+${KeyNames.label(state.desktop.clearRecentsKey)}",
+                        bg = palette.accentAmber.copy(alpha = 0.22f),
+                        fg = palette.accentAmber,
+                    ) { shortcutCapture = "clear_recents" }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "CLEAR ONE RECENT",
+                        color = palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Remove the oldest recent app from the dock and the pile. Press again to clear one more. Default Ctrl+J.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PillButton(
+                        label = "CHANGE KEY  CTRL+${KeyNames.label(state.desktop.clearOneRecentKey)}",
+                        bg = palette.accentAmber.copy(alpha = 0.22f),
+                        fg = palette.accentAmber,
+                    ) { shortcutCapture = "clear_one_recent" }
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
                     FieldLabel("DESKTOP WIDGETS")
                     Text(
-                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL, MUSIC, APP SHORTCUT and FOLDER. APP SHORTCUT and FOLDER ask you to pick an app or a HOME folder when you add them. With the CYBER GLASS DESKTOP ADD-ON on, the ADD WIDGET dialog also lists CYBER MUSIC (spinning disc or sound bars), CYBER NOTES (checklist), CYBER CLOCK, CYBER ALARM and CYBER HUD (segmented battery and storage arcs or bars). Each Cyber widget has two styles in STYLE, and CYBER STYLE sets a per-widget accent, corner, border, blur and opacity. Use CHANGE APP or CHANGE FOLDER in the widget options to point an existing widget at another app or folder; the widget keeps its place, size and look. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. Desktop icons draw above widgets, so a widget never hides an icon or blocks its tap, drag or long press. In widget edit mode widgets rise above icons. Up to 8 widgets; places, looks, notes and picks are saved. Hero image widgets stay on HOME.",
+                        text = "Add LYN widgets to the desktop in Dex mode: CLOCK, BATTERY, STORAGE, MEMORY, UPTIME, CALENDAR, TEXT NOTE, CONTROL PANEL, MUSIC, APP SHORTCUT and FOLDER. APP SHORTCUT and FOLDER ask you to pick an app or a HOME folder when you add them. With the CYBER GLASS DESKTOP ADD-ON on, the ADD WIDGET dialog also lists CYBER MUSIC (spinning disc or sound bars), CYBER NOTES (checklist), CYBER CLOCK, CYBER ALARM and CYBER HUD (segmented battery and storage arcs or bars). Each Cyber widget has two styles in STYLE, and CYBER STYLE sets a per-widget accent, corner, border, blur and opacity. Use CHANGE APP or CHANGE FOLDER in the widget options to point an existing widget at another app or folder; the widget keeps its place, size and look. Open the dock panel and tap ADD WIDGET, or right-click empty desktop space and tap ADD WIDGET. Tap and hold or right-click a widget for WIDGET LOOK, STYLE, EDIT NOTE, EDIT TILES, MOVE & RESIZE and REMOVE WIDGET. In widget edit mode, drag a widget to move it and drag its corner grip to resize it. On the Cyber desktop, the corner resize grip stays hidden until you long press or right-click a widget, and hides again on a normal tap or after a resize. Desktop icons draw above widgets, so a widget never hides an icon or blocks its tap, drag or long press. In widget edit mode widgets rise above icons. Up to 8 widgets; places, looks, notes and picks are saved. Hero image widgets stay on HOME.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -698,7 +742,7 @@ fun ConfigTabScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Remove every recent app from the dock and the pile. LYN adds new recents as you open apps. Usage access recents, when on, still follow Android.",
+                        text = "Remove every recent app from the dock and the pile. LYN adds new recents as you open apps. Usage access recents, when on, still follow Android. Shortcut: CTRL+${KeyNames.label(state.desktop.clearRecentsKey)} clears all. CTRL+${KeyNames.label(state.desktop.clearOneRecentKey)} removes the oldest recent app, press again for one more. Change both in DESKTOP SHORTCUTS.",
                         color = palette.mutedText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -2378,11 +2422,15 @@ fun ConfigTabScreen(
             val currentKey = when (which) {
                 "apps" -> state.desktop.appsKey
                 "panel" -> state.desktop.panelKey
+                "clear_recents" -> state.desktop.clearRecentsKey
+                "clear_one_recent" -> state.desktop.clearOneRecentKey
                 else -> state.desktop.finderKey
             }
             val dialogTitle = when (which) {
                 "apps" -> "APPS GRID KEY"
                 "panel" -> "LYN PANEL KEY"
+                "clear_recents" -> "CLEAR RECENTS KEY"
+                "clear_one_recent" -> "CLEAR ONE RECENT KEY"
                 else -> "APP FINDER KEY"
             }
             ShortcutKeyCaptureDialog(
@@ -2393,6 +2441,8 @@ fun ConfigTabScreen(
                     shortcutNote = when (which) {
                         "apps" -> viewModel.setDesktopAppsKey(keyCode)
                         "panel" -> viewModel.setDesktopPanelKey(keyCode)
+                        "clear_recents" -> viewModel.setDesktopClearRecentsKey(keyCode)
+                        "clear_one_recent" -> viewModel.setDesktopClearOneRecentKey(keyCode)
                         else -> viewModel.setDesktopFinderKey(keyCode)
                     }
                     shortcutCapture = null
@@ -4666,7 +4716,7 @@ internal val ConfigSectionSearch: List<Pair<String, String>> = listOf(
     "effects" to "PERFORMANCE DIAL effects preset solid frosted liquid idgaf override force battery heat blur animation super performance mode memory saver reduced motion animations",
     "page_transitions" to "PAGE TRANSITIONS dock pages tabs transition effect speed quality fade slide zoom rise none",
     "system" to "SYSTEM LINKS default launcher home app notification access media session permission",
-    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps app shortcut folder pick change switch replace home recents native cyber spinning disc sound bars checklist alarm hud segmented arcs accessibility navigation swipe up",
+    "desktop" to "DESKTOP MODE second layout dock panel menu bar floating dock pinned recent apps grid folders wallpaper toggle ctrl alt d controller shortcut freeform android version tablet reset magnification hover app grid pages search ctrl space quick controls brightness volume media windows window title bar minimize maximize close restore drag resize edge snapping focus order layout save tray other apps launch bounds overlay dock permission foreground service usage access recents allow refuse finder popup card hide apps drag into grid right click dock edit replace move left right back home stay dex theme separate custom preset follow launcher colors glass style recents pile fan column row stack pop out animation windows overview task switcher folder preview add app auto arrange clear empty cells recent count show hide recents apps panel shortcut desktop widgets clock battery storage memory uptime calendar text note control music look border radius style resize add remove clear recent apps app shortcut folder pick change switch replace home recents native cyber spinning disc sound bars checklist alarm hud segmented arcs accessibility navigation swipe up clear one by one oldest key ctrl k j",
     "addons" to "ADD-ONS addons add-on optional extras installed manager slots theme desktop enable disable",
     "cyber_glass" to "CYBER GLASS addon add-on cyberpunk neon lime accent blur opacity corner notched angled round hazard stripe frame liquid glass hud widgets alarm radial menu radial slots quick controls wifi wi-fi bluetooth torch flashlight volume brightness haptic tick ring performance per widget override spinning disc profile export import system notification exact snooze",
     "palette" to "PALETTE & THEME colors custom themes edit copy duplicate snapshot reset saturation tone mode style neo skeuomorphism flat outline wallpaper suggested combos tab themes per tab accent background share hex code clipboard paste",

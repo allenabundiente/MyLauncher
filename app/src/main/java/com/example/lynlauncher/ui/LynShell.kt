@@ -140,6 +140,8 @@ fun LynShell(
     finderShortcutTick: Int = 0,
     appsShortcutTick: Int = 0,
     panelShortcutTick: Int = 0,
+    clearRecentsShortcutTick: Int = 0,
+    clearOneRecentShortcutTick: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -958,6 +960,8 @@ fun LynShell(
                         appsTick = appsShortcutTick,
                         panelTick = panelShortcutTick,
                         radialTick = desktopRadialTick,
+                        clearRecentsTick = clearRecentsShortcutTick,
+                        clearOneRecentTick = clearOneRecentShortcutTick,
                         panelContent = { tab ->
                             TabBody(
                                 tab = tab,

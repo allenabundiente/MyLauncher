@@ -189,6 +189,8 @@ internal fun DesktopScreen(
     appsTick: Int = 0,
     panelTick: Int = 0,
     radialTick: Int = 0,
+    clearRecentsTick: Int = 0,
+    clearOneRecentTick: Int = 0,
     firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -759,6 +761,22 @@ internal fun DesktopScreen(
         closePile()
         feedback?.toggle()
     }
+    // Ctrl + the chosen clear key removes every recent app from the dock and pile.
+    var lastClearRecentsTick by remember { mutableIntStateOf(clearRecentsTick) }
+    LaunchedEffect(clearRecentsTick) {
+        if (clearRecentsTick > lastClearRecentsTick) {
+            lastClearRecentsTick = clearRecentsTick
+            if (desktop.recents.isNotEmpty()) clearRecents()
+        }
+    }
+    // Ctrl + the chosen clear-one key removes the oldest recent app. Press again for one more.
+    var lastClearOneRecentTick by remember { mutableIntStateOf(clearOneRecentTick) }
+    LaunchedEffect(clearOneRecentTick) {
+        if (clearOneRecentTick > lastClearOneRecentTick) {
+            lastClearOneRecentTick = clearOneRecentTick
+            if (launcherViewModel.removeOldestDesktopRecent()) feedback?.toggle()
+        }
+    }
     val launch: (AppEntry) -> Unit = { app ->
         feedback?.mediaButton()
         onLaunchApp(app)
@@ -1026,6 +1044,9 @@ internal fun DesktopScreen(
         if (!DesktopNavService.recents()) navPrompt = true
     }
     val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
+    val clearRecentsShortcut = remember(desktop.clearRecentsKey) {
+        "CTRL+" + KeyNames.label(desktop.clearRecentsKey)
+    }
     val keyMappingsNow = LocalKeyMappings.current
     val radialShortcut = remember(keyMappingsNow) {
         "CTRL+R · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
@@ -1297,6 +1318,7 @@ internal fun DesktopScreen(
                 finder = desktop.finder,
                 finderShortcut = finderShortcut,
                 appsShortcut = appsShortcut,
+                clearRecentsShortcut = clearRecentsShortcut,
                 onOpenTab = onOpenTab,
                 onOpenApps = {
                     menuOpen = false
@@ -2494,6 +2516,7 @@ private fun DesktopDockPanel(
     finder: Boolean,
     finderShortcut: String,
     appsShortcut: String,
+    clearRecentsShortcut: String,
     widgetEdit: Boolean,
     hasWidgets: Boolean,
     hasRecents: Boolean,
@@ -2690,7 +2713,7 @@ private fun DesktopDockPanel(
             }
         }
         if (hasRecents) {
-            DesktopMenuRow(label = "CLEAR RECENTS", accent = palette.accentAmber) {
+            DesktopMenuRow(label = "CLEAR RECENTS  $clearRecentsShortcut", accent = palette.accentAmber) {
                 onDismiss()
                 onClearRecents()
             }

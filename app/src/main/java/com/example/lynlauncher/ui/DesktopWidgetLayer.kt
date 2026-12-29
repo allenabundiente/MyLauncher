@@ -27,12 +27,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,9 +87,10 @@ internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): Des
  * Desktop (Dex) widget layer. It sits on the desktop surface under the icon grid, windows,
  * dock and overlays. In normal mode the icon grid draws above the widgets, so icons stay
  * visible and reachable. Widgets work like on HOME where no icon covers them. Long press a
- * widget, or right-click it through the grid, for its options. In edit mode the layer rises
- * above the grid: a drag moves a widget, the corner grip resizes it, and the DONE chip leaves
- * edit mode. Bounds are fractions of the desktop area, so they fit any size.
+ * widget, or right-click it through the grid, for its options. On the Cyber desktop the corner
+ * resize grip stays hidden until a widget is long pressed or right-clicked. In edit mode the
+ * layer rises above the grid: a drag moves a widget, the corner grip resizes it, and the DONE
+ * chip leaves edit mode. Bounds are fractions of the desktop area, so they fit any size.
  */
 @Composable
 internal fun DesktopWidgetLayer(
@@ -110,6 +113,12 @@ internal fun DesktopWidgetLayer(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    // The widget whose resize grip was revealed by a long press or a right click.
+    var promptedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(editMode) { if (editMode) promptedId = null }
+    LaunchedEffect(widgets) {
+        if (promptedId != null && widgets.none { it.id == promptedId }) promptedId = null
+    }
     BoxWithConstraints(modifier = modifier) {
         val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -118,6 +127,9 @@ internal fun DesktopWidgetLayer(
                 DesktopWidgetItem(
                     widget = widget,
                     editMode = editMode,
+                    prompted = promptedId == widget.id,
+                    onPrompt = { promptedId = widget.id },
+                    onPromptClear = { if (promptedId == widget.id) promptedId = null },
                     areaW = widthPx,
                     areaH = heightPx,
                     apps = apps,
@@ -144,6 +156,9 @@ internal fun DesktopWidgetLayer(
 private fun DesktopWidgetItem(
     widget: DesktopWidget,
     editMode: Boolean,
+    prompted: Boolean,
+    onPrompt: () -> Unit,
+    onPromptClear: () -> Unit,
     areaW: Float,
     areaH: Float,
     apps: List<AppEntry>,
@@ -187,7 +202,11 @@ private fun DesktopWidgetItem(
     val cyberDesktop = cyber.desktopOn
     // On the Cyber desktop an unlocked widget moves by hold-and-drag without edit mode.
     val directMove = cyberDesktop && !editMode && !widget.locked
-    val showGrip = !widget.locked && (editMode || (cyberDesktop && !editMode))
+    // The corner resize grip stays hidden until the widget is long pressed or right-clicked.
+    val showGrip = !widget.locked && (editMode || (cyberDesktop && prompted))
+    val currentPrompt by rememberUpdatedState(prompted)
+    val currentOnPrompt by rememberUpdatedState(onPrompt)
+    val currentOnPromptClear by rememberUpdatedState(onPromptClear)
     var directDragging by remember(widget.id) { mutableStateOf(false) }
     val gripSize = 44.dp
     val gripPadding = 4.dp
@@ -224,7 +243,12 @@ private fun DesktopWidgetItem(
                 borderOpacity = widget.borderOpacity,
                 cyberKey = widget.id,
             )
-            .onSecondaryClick { if (!editMode) onOptions() }
+            .onSecondaryClick {
+                if (!editMode) {
+                    if (cyberDesktop && !widget.locked) onPrompt()
+                    onOptions()
+                }
+            }
             .then(
                 if (editMode) {
                     Modifier
@@ -263,7 +287,7 @@ private fun DesktopWidgetItem(
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             // Right click opens options, and the corner grip owns its resize drag.
                             if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
-                            if (down.position.x >= size.width - gripBlockPx && down.position.y >= size.height - gripBlockPx) {
+                            if (currentPrompt && down.position.x >= size.width - gripBlockPx && down.position.y >= size.height - gripBlockPx) {
                                 return@awaitEachGesture
                             }
                             val slop = viewConfiguration.touchSlop
@@ -279,7 +303,12 @@ private fun DesktopWidgetItem(
                                 }
                                 true
                             }
-                            if (endedEarly != null) return@awaitEachGesture
+                            if (endedEarly != null) {
+                                currentOnPromptClear()
+                                return@awaitEachGesture
+                            }
+                            // The widget was held: show its resize grip while it stays pressed.
+                            currentOnPrompt()
                             var dragging = false
                             var last = down.position
                             while (true) {
@@ -296,6 +325,7 @@ private fun DesktopWidgetItem(
                                         dragY = 0f
                                         directDragging = false
                                         onMove(nx, ny)
+                                        currentOnPromptClear()
                                     } else {
                                         onOptions()
                                     }
@@ -318,6 +348,7 @@ private fun DesktopWidgetItem(
                                 dragX = 0f
                                 dragY = 0f
                                 directDragging = false
+                                currentOnPromptClear()
                             }
                         }
                     }
@@ -505,6 +536,7 @@ private fun DesktopWidgetItem(
                                 growW = 0f
                                 growH = 0f
                                 onResize(nw, nh)
+                                currentOnPromptClear()
                             },
                         )
                     },

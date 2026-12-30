@@ -160,6 +160,10 @@ fun Modifier.glass(
     showBorder: Boolean = true,
     borderOpacity: Float = 1f,
     cyberKey: String? = null,
+    /** Draw the glass fill, blur and shine. False keeps only the border and frame: a clear card. */
+    showFill: Boolean = true,
+    /** Optional hologram tint for the base fill only. Content and borders keep their colors. */
+    holoTint: Color? = null,
 ): Modifier {
     val geometry = LocalLynGeometry.current
     val effects = LocalLynEffects.current
@@ -176,8 +180,27 @@ fun Modifier.glass(
     val frameShape = if (hud) RectangleShape else shape
     val elev = elevation * (if (neo) 1.15f else 1f) * geometry.shadowScale.coerceIn(0f, 2f)
     val borderWidth = geometry.borderWidthDp.coerceIn(0f, 3f).dp
+    // Cyber Glass add-on: off by default. The theme add-on styles the whole launcher; the
+    // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
+    val cyber = LocalCyberGlass.current
+    val cyberOn = cyberGlassActive(cyber) ||
+        (cyberKey != null && (cyber.themeOn || cyber.desktopOn))
+    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current) else null
+    val perf = effects.performance || cyberStyle?.performance == true
+    val cyberBlur = cyberStyle?.blur ?: 1f
+    val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)
+    // Opacity 0 or a hidden fill draws no base fill, blur, shadow or shine: the card stays clear.
+    val drawFill = showFill && scale > 0.001f
+    val effBlur = blurScale.coerceIn(0f, 1f) * cyberBlur
+    val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val sliceActive = style == ThemeStyles.GLASS && api33 && backdrop != null && depth == 0 &&
+        !perf && blur && effBlur > 0.001f && drawFill
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
+    val rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
     var result = this
-    if (style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && style != ThemeStyles.HUD &&
+    if (drawFill && style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && style != ThemeStyles.HUD &&
         elev > 0.dp && effects.softShadows
     ) {
         result = result.shadow(
@@ -188,59 +211,49 @@ fun Modifier.glass(
             spotColor = Color.Black.copy(alpha = if (neo) 0.40f else 0.52f),
         )
     }
-    // Cyber Glass add-on: off by default. The theme add-on styles the whole launcher; the
-    // desktop add-on styles only surfaces inside desktop mode. Performance mode drops live blur.
-    val cyber = LocalCyberGlass.current
-    val cyberOn = cyberGlassActive(cyber) ||
-        (cyberKey != null && (cyber.themeOn || cyber.desktopOn))
-    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current) else null
-    val perf = effects.performance || cyberStyle?.performance == true
-    val cyberBlur = cyberStyle?.blur ?: 1f
-    val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)
-    val effBlur = blurScale.coerceIn(0f, 1f) * cyberBlur
-    val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val sliceActive = style == ThemeStyles.GLASS && api33 && backdrop != null && depth == 0 &&
-        !perf && blur && effBlur > 0.001f && scale > 0f
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
-    val rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
     result = result.clip(frameShape)
-    when (style) {
+    if (drawFill && holoTint != null) {
+        // Hologram base card: tinted gradient with faint scanlines. Only the base fill is tinted.
+        result = result.holoFill(holoTint, scale)
+    } else when (style) {
         ThemeStyles.NEO -> {
-            result = result
-                .background(neoFill(fill, geometry.glassOpacity, opacityScale))
-                .neoBevel(frameShape)
+            if (drawFill) {
+                result = result
+                    .background(neoFill(fill, geometry.glassOpacity, opacityScale))
+                    .neoBevel(frameShape)
+            }
         }
-        ThemeStyles.FLAT -> result = result.background(flatFill(fill, opacityScale))
-        ThemeStyles.OUTLINE -> result = result.background(fill.copy(alpha = 0.12f * scale))
-        ThemeStyles.HUD -> result = result.background(flatFill(fill, scale))
+        ThemeStyles.FLAT -> if (drawFill) result = result.background(flatFill(fill, opacityScale))
+        ThemeStyles.OUTLINE -> if (drawFill) result = result.background(fill.copy(alpha = 0.12f * scale))
+        ThemeStyles.HUD -> if (drawFill) result = result.background(flatFill(fill, scale))
         else -> {
             // API 33+ QUALITY: draw the wallpaper slice directly behind this panel, add a tint
             // blended from the wallpaper hue and palette, and faint static noise.
             // IDGAF top-level panels blur the live wallpaper with Haze. SOLID uses a solid tint.
-            if (sliceActive && backdrop != null) {
-                result = result.glassSlice(
-                    backdrop = backdrop,
-                    fill = fill,
-                    wallpaperTint = wallpaperTint,
-                    geometry = geometry,
-                    opacityScale = scale,
-                    rootWidth = rootWidth,
-                    rootHeight = rootHeight,
-                )
-            } else if (!perf && effects.liveBlur && blur && effBlur > 0.001f && hazeState != null && depth == 0) {
-                result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, scale, effBlur))
-            } else {
-                val body = if (perf) {
-                    solidGlassFill(fill, geometry.glassOpacity, scale)
+            if (drawFill) {
+                if (sliceActive && backdrop != null) {
+                    result = result.glassSlice(
+                        backdrop = backdrop,
+                        fill = fill,
+                        wallpaperTint = wallpaperTint,
+                        geometry = geometry,
+                        opacityScale = scale,
+                        rootWidth = rootWidth,
+                        rootHeight = rootHeight,
+                    )
+                } else if (!perf && effects.liveBlur && blur && effBlur > 0.001f && hazeState != null && depth == 0) {
+                    result = result.hazeChild(state = hazeState, style = hazeStyle(fill, geometry, scale, effBlur))
                 } else {
-                    glassFill(fill, geometry.glassOpacity, scale)
+                    val body = if (perf) {
+                        solidGlassFill(fill, geometry.glassOpacity, scale)
+                    } else {
+                        glassFill(fill, geometry.glassOpacity, scale)
+                    }
+                    result = result.background(body)
+                    if (!perf) result = result.glassNoise()
                 }
-                result = result.background(body)
-                if (!perf) result = result.glassNoise()
+                result = result.glassOptics(frameShape, refraction = effects.refraction)
             }
-            result = result.glassOptics(frameShape, refraction = effects.refraction)
         }
     }
     val borderAlpha = borderOpacity.coerceIn(0f, 1f)
@@ -339,6 +352,32 @@ private fun blendColors(base: Color, tint: Color, amount: Float): Color {
         blue = base.blue + (tint.blue - base.blue) * a,
         alpha = 1f,
     )
+}
+
+/** Hologram base fill: tinted gradient, top sheen and faint scanlines. Draws behind content only. */
+private fun Modifier.holoFill(tint: Color, scale: Float): Modifier = drawWithCache {
+    val s = scale.coerceIn(0f, 1f)
+    val wash = Brush.verticalGradient(
+        0f to tint.copy(alpha = 0.58f * s),
+        0.45f to tint.copy(alpha = 0.30f * s),
+        1f to tint.copy(alpha = 0.44f * s),
+    )
+    val sheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.14f * s),
+        0.40f to Color.Transparent,
+    )
+    val scanColor = Color.White.copy(alpha = 0.05f * s)
+    val scanStep = 5.dp.toPx().coerceAtLeast(2f)
+    val scanHeight = 1.dp.toPx().coerceAtLeast(1f)
+    onDrawBehind {
+        drawRect(brush = wash)
+        drawRect(brush = sheen)
+        var y = scanStep
+        while (y < size.height) {
+            drawRect(color = scanColor, topLeft = Offset(0f, y), size = Size(size.width, scanHeight))
+            y += scanStep
+        }
+    }
 }
 
 /** NEO fill: a soft matte surface lifted a little toward white for a raised look. */

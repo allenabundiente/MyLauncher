@@ -59,8 +59,8 @@ class DesktopDockService : Service() {
     private var pendingAdd = false
     @Volatile private var destroyed = false
 
-    /** Palette and design style for the strip, from the Dex theme or the launcher theme. */
-    private data class StripTheme(val palette: LynPalette, val style: String)
+    /** Palette, design style and background card choice for the strip. */
+    private data class StripTheme(val palette: LynPalette, val style: String, val showBackground: Boolean)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -118,31 +118,39 @@ class DesktopDockService : Service() {
         }.getOrDefault(loaded.palette)
         val style = runCatching { ThemeProfiles.styleFor(preset, themes) }
             .getOrDefault(ThemeStyles.GLASS)
-        return StripTheme(palette, style)
+        // The strip is a dock: it is clear by default, like the desktop dock bar.
+        val showBackground = prefs.getBoolean("desktop_dock_background", false)
+        return StripTheme(palette, style, showBackground)
     }
 
     /** Strip fill, border color and border width in pixels for the theme style. */
     private fun stripColors(theme: StripTheme, dp: (Int) -> Int): Triple<Int, Int, Int> {
         val palette = theme.palette
+        // Clear dock: no fill, only the theme border shows. The fill is off by default.
+        val clear = android.graphics.Color.TRANSPARENT
         return when (ThemeStyles.clean(theme.style)) {
-            ThemeStyles.FLAT -> Triple(palette.surfaceContrast.toArgb(), palette.surfaceContrast.toArgb(), 0)
+            ThemeStyles.FLAT -> Triple(
+                if (theme.showBackground) palette.surfaceContrast.toArgb() else clear,
+                palette.surfaceContrast.toArgb(),
+                0,
+            )
             ThemeStyles.OUTLINE -> Triple(
-                palette.surfaceContrast.copy(alpha = 0.40f).toArgb(),
+                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.40f).toArgb() else clear,
                 palette.accentCoral.copy(alpha = 0.85f).toArgb(),
                 dp(2),
             )
             ThemeStyles.NEO -> Triple(
-                palette.surfaceContrast.copy(alpha = 0.96f).toArgb(),
+                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.96f).toArgb() else clear,
                 palette.textOnDark.copy(alpha = 0.30f).toArgb(),
                 dp(1),
             )
             ThemeStyles.HUD -> Triple(
-                palette.surfaceContrast.copy(alpha = 0.96f).toArgb(),
+                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.96f).toArgb() else clear,
                 palette.accentCoral.copy(alpha = 0.85f).toArgb(),
                 dp(1),
             )
             else -> Triple(
-                palette.surfaceContrast.copy(alpha = 0.90f).toArgb(),
+                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.90f).toArgb() else clear,
                 palette.textOnDark.copy(alpha = 0.22f).toArgb(),
                 dp(1),
             )

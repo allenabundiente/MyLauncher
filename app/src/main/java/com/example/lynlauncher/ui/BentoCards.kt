@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
@@ -83,6 +84,7 @@ import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.NoteDocs
+import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -150,6 +152,24 @@ fun bentoCardText(card: BentoCard, fill: Color): Color {
         else -> null
     }
     return override ?: if (fill.luminance() > 0.5f) palette.textOnLight else palette.textOnDark
+}
+
+/** Base card opacity of a HOME card: saved value, else clear for widgets and solid for APP and FOLDER cards. */
+fun bentoCardBackgroundOpacity(card: BentoCard): Float {
+    if (card.backgroundOpacity.isFinite() && card.backgroundOpacity >= 0f) {
+        return card.backgroundOpacity.coerceIn(0f, 1f)
+    }
+    return if (card.type == BentoCardTypes.APP || card.type == BentoCardTypes.FOLDER) 1f else 0f
+}
+
+/** Color of a widget base-card tint, or null for OFF. Content and borders never use this color. */
+fun widgetTintColor(tint: String, palette: LynPalette): Color? {
+    val clean = WidgetTints.clean(tint)
+    return when (clean) {
+        WidgetTints.NONE -> null
+        WidgetTints.ACCENT -> palette.accentCoral
+        else -> CyberAccents.color(clean)
+    }
 }
 
 /** Card id and focus reporter provided by the grid, so the shell can target the focused card. */

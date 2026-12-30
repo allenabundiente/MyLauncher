@@ -1333,6 +1333,7 @@ internal fun DesktopScreen(
                 onRecents = nativeRecents,
                 dockBorderEnabled = desktop.dockBorderEnabled,
                 dockBorderOpacity = desktop.dockBorderOpacity,
+                dockBackground = desktop.dockBackground,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -2597,10 +2598,18 @@ internal fun DesktopWidgetDialogs(
         if (widget != null) {
             WidgetLookDialog(
                 card = DesktopWidgets.toCard(widget),
+                backgroundOpacity = widget.backgroundOpacity,
+                tint = widget.tint,
                 onDismiss = { onWidgetLook(null) },
-                onSave = { borderOn, opacity, radius ->
+                onSave = { borderOn, opacity, radius, cardOpacity, tint ->
                     changeWidget(id) {
-                        it.copy(borderEnabled = borderOn, borderOpacity = opacity, cornerRadiusDp = radius)
+                        it.copy(
+                            borderEnabled = borderOn,
+                            borderOpacity = opacity,
+                            cornerRadiusDp = radius,
+                            backgroundOpacity = cardOpacity,
+                            tint = tint,
+                        )
                     }
                     onWidgetLook(null)
                 },

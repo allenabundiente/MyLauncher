@@ -170,6 +170,10 @@ data class BentoCard(
     val activityName: String? = null,
     val variant: String? = null,
     val text: String? = null,
+    /** Base card opacity, 0 clear to 1 solid. Negative follows the default for this card type. */
+    val backgroundOpacity: Float = BACKGROUND_AUTO,
+    /** Base card tint id for the hologram look. See [WidgetTints]. Only the base card changes. */
+    val tint: String = WidgetTints.NONE,
     val borderEnabled: Boolean = true,
     val borderOpacity: Float = 1f,
     val cornerRadiusDp: Float? = null,
@@ -179,7 +183,12 @@ data class BentoCard(
     val alarm: String? = null,
     /** Alarm on state for a Cyber Glass ALARM card. */
     val alarmOn: Boolean = false,
-)
+) {
+    companion object {
+        /** Follow the default: clear for widgets, solid for APP and FOLDER cards. */
+        const val BACKGROUND_AUTO = -1f
+    }
+}
 
 /**
  * Rules, defaults, checks and JSON codec for the bento HOME grid.
@@ -308,6 +317,12 @@ object BentoLayouts {
         }
         val radius = card.cornerRadiusDp?.let { if (it.isFinite()) it.coerceIn(0f, 40f) else null }
         val borderOpacity = if (card.borderOpacity.isFinite()) card.borderOpacity.coerceIn(0f, 1f) else 1f
+        val backgroundOpacity = if (card.backgroundOpacity.isFinite() && card.backgroundOpacity >= 0f) {
+            card.backgroundOpacity.coerceIn(0f, 1f)
+        } else {
+            BentoCard.BACKGROUND_AUTO
+        }
+        val tint = WidgetTints.clean(card.tint)
         val controls = if (card.type == BentoCardTypes.CONTROL_PANEL) {
             ControlTiles.encodeList(ControlTiles.decodeList(card.controls)).ifEmpty { null }
         } else {
@@ -324,6 +339,8 @@ object BentoLayouts {
             variant = variant,
             text = text,
             borderOpacity = borderOpacity,
+            backgroundOpacity = backgroundOpacity,
+            tint = tint,
             cornerRadiusDp = radius,
             controls = controls,
             note = note,
@@ -406,6 +423,8 @@ object BentoLayouts {
         card.text?.let { obj.put("text", it) }
         if (!card.borderEnabled) obj.put("border", false)
         if (card.borderOpacity != 1f) obj.put("borderOpacity", card.borderOpacity.toDouble())
+        if (card.backgroundOpacity >= 0f) obj.put("backgroundOpacity", card.backgroundOpacity.toDouble())
+        if (card.tint != WidgetTints.NONE) obj.put("tint", card.tint)
         card.cornerRadiusDp?.let { obj.put("cornerRadiusDp", it.toDouble()) }
         card.controls?.let { obj.put("controls", it) }
         card.note?.let { obj.put("note", it) }
@@ -425,6 +444,9 @@ object BentoLayouts {
         val borderEnabled = obj.optBoolean("border", true)
         val borderOpacity = (obj.opt("borderOpacity") as? Number)?.toFloat()?.takeIf { it.isFinite() }
             ?.coerceIn(0f, 1f) ?: 1f
+        val backgroundOpacity = (obj.opt("backgroundOpacity") as? Number)?.toFloat()
+            ?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: BentoCard.BACKGROUND_AUTO
+        val tint = WidgetTints.clean(obj.optString("tint", WidgetTints.NONE))
         val cornerRadiusDp = (obj.opt("cornerRadiusDp") as? Number)?.toFloat()?.takeIf { it.isFinite() }
             ?.coerceIn(0f, 40f)
         val controls = if (type == BentoCardTypes.CONTROL_PANEL) {
@@ -448,6 +470,8 @@ object BentoLayouts {
             activityName = activityName,
             variant = variant,
             text = text,
+            backgroundOpacity = backgroundOpacity,
+            tint = tint,
             borderEnabled = borderEnabled,
             borderOpacity = borderOpacity,
             cornerRadiusDp = cornerRadiusDp,

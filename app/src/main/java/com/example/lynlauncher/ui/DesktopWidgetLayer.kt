@@ -242,6 +242,8 @@ private fun DesktopWidgetItem(
                 showBorder = widget.borderEnabled,
                 borderOpacity = widget.borderOpacity,
                 cyberKey = widget.id,
+                opacityScale = widget.backgroundOpacity.coerceIn(0f, 1f),
+                holoTint = widgetTintColor(widget.tint, palette),
             )
             .onSecondaryClick {
                 if (!editMode) {
@@ -720,7 +722,7 @@ internal fun DesktopWidgetOptionsDialog(
             Spacer(Modifier.height(8.dp))
             WidgetOptionRow(
                 title = "WIDGET LOOK",
-                subtitle = "Border, border opacity and corner radius",
+                subtitle = "Card opacity, tint, border and corner radius",
                 accent = palette.accentAmber,
             ) {
                 onDismiss()

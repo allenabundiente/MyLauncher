@@ -319,6 +319,8 @@ fun BentoGrid(
                             showBorder = card.borderEnabled,
                             borderOpacity = card.borderOpacity,
                             cyberKey = cyberKey(card),
+                            opacityScale = bentoCardBackgroundOpacity(card),
+                            holoTint = widgetTintColor(card.tint, palette),
                         )
                         .then(editGestures),
                 ) {

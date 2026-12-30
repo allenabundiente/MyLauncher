@@ -1,5 +1,6 @@
 package com.example.lynlauncher.plugin
 
+import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,25 @@ object RecentPileStyles {
         COLUMN -> "COLUMN"
         ROW -> "ROW"
         else -> "FAN"
+    }
+}
+
+/**
+ * Base-card tint choices for widgets. OFF keeps the theme fill. ACCENT follows the palette.
+ * The other ids reuse the Cyber Glass accent colors for the hologram look.
+ */
+object WidgetTints {
+    const val NONE = "none"
+    const val ACCENT = "accent"
+    val ALL: List<String> = listOf(NONE, ACCENT) + CyberAccents.ALL
+
+    fun clean(raw: String?): String =
+        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: NONE
+
+    fun label(id: String): String = when (clean(id)) {
+        NONE -> "OFF"
+        ACCENT -> "ACCENT"
+        else -> CyberAccents.label(clean(id))
     }
 }
 
@@ -225,6 +245,10 @@ data class DesktopWidget(
     val alarmOn: Boolean = false,
     /** Locked widgets stay in place in desktop widget edit mode. */
     val locked: Boolean = false,
+    /** Base card opacity, 0 clear to 1 solid. The default 0 keeps the widget clear. */
+    val backgroundOpacity: Float = 0f,
+    /** Base card tint id for the hologram look. See [WidgetTints]. Only the base card changes. */
+    val tint: String = WidgetTints.NONE,
     val borderEnabled: Boolean = true,
     val borderOpacity: Float = 1f,
     val cornerRadiusDp: Float? = null,
@@ -361,6 +385,12 @@ object DesktopWidgets {
                     alarm = alarm,
                     alarmOn = alarmOn,
                     locked = item.locked,
+                    backgroundOpacity = if (item.backgroundOpacity.isFinite()) {
+                        item.backgroundOpacity.coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                    tint = WidgetTints.clean(item.tint),
                     borderEnabled = item.borderEnabled,
                     borderOpacity = item.borderOpacity.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
                     cornerRadiusDp = item.cornerRadiusDp?.takeIf { it.isFinite() }?.coerceIn(0f, 40f),
@@ -383,6 +413,8 @@ object DesktopWidgets {
         packageName = widget.packageName,
         activityName = widget.activityName,
         text = widget.text,
+        backgroundOpacity = widget.backgroundOpacity,
+        tint = widget.tint,
         borderEnabled = widget.borderEnabled,
         borderOpacity = widget.borderOpacity,
         cornerRadiusDp = widget.cornerRadiusDp,
@@ -494,6 +526,8 @@ object DesktopWidgets {
             if (win.alarm != null) obj.put("alarm", win.alarm)
             if (win.alarmOn) obj.put("alarmOn", true)
             if (win.locked) obj.put("locked", true)
+            obj.put("backgroundOpacity", win.backgroundOpacity.toDouble())
+            obj.put("tint", win.tint)
             obj.put("borderEnabled", win.borderEnabled)
             obj.put("borderOpacity", win.borderOpacity.toDouble())
             if (win.cornerRadiusDp != null) obj.put("cornerRadiusDp", win.cornerRadiusDp.toDouble())
@@ -528,6 +562,10 @@ object DesktopWidgets {
                     alarm = obj.optString("alarm", "").ifBlank { null },
                     alarmOn = obj.optBoolean("alarmOn", false),
                     locked = obj.optBoolean("locked", false),
+                    backgroundOpacity = (obj.opt("backgroundOpacity") as? Number)
+                        ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                        ?: if (obj.optBoolean("backgroundEnabled", false)) 1f else 0f,
+                    tint = obj.optString("tint", WidgetTints.NONE),
                     borderEnabled = obj.optBoolean("borderEnabled", true),
                     borderOpacity = obj.optDouble("borderOpacity", 1.0).toFloat(),
                     cornerRadiusDp = radius.takeIf { it.isFinite() },

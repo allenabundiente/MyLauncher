@@ -700,9 +700,19 @@ fun BentoHomeScreen(
         lookCard?.let { card ->
             WidgetLookDialog(
                 card = card,
+                backgroundOpacity = bentoCardBackgroundOpacity(card),
+                tint = card.tint,
                 onDismiss = { lookCard = null },
-                onSave = { borderOn, opacity, radius ->
-                    viewModel.setBentoCardLook(variant, card.id, borderOn, opacity, radius)
+                onSave = { borderOn, opacity, radius, cardOpacity, tint ->
+                    viewModel.setBentoCardLook(
+                        variant,
+                        card.id,
+                        borderOn,
+                        opacity,
+                        radius,
+                        cardOpacity,
+                        tint,
+                    )
                     lookCard = null
                 },
             )

@@ -1,7 +1,11 @@
 package com.example.lynlauncher.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,22 +44,28 @@ import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
+import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
 
 /**
- * Per-widget appearance editor. Border on/off, border opacity and corner radius are saved
- * for this card only. The preview updates live while the sliders move.
+ * Per-widget appearance editor. Base card opacity, hologram tint, border on/off, border opacity
+ * and corner radius are saved for this card only. The preview updates live while the controls
+ * move. The tint colors only the base card: content and borders keep their own colors.
  */
 @Composable
 fun WidgetLookDialog(
     card: BentoCard,
     onDismiss: () -> Unit,
-    onSave: (borderEnabled: Boolean, borderOpacity: Float, cornerRadiusDp: Float?) -> Unit,
+    onSave: (borderEnabled: Boolean, borderOpacity: Float, cornerRadiusDp: Float?, backgroundOpacity: Float, tint: String) -> Unit,
+    backgroundOpacity: Float = 1f,
+    tint: String = WidgetTints.NONE,
 ) {
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
     val dialogRadius = geometry.cardRadiusDp.dp
+    var cardOpacity by remember(card.id) { mutableFloatStateOf(backgroundOpacity.coerceIn(0f, 1f)) }
+    var tintId by remember(card.id) { mutableStateOf(WidgetTints.clean(tint)) }
     var borderOn by remember(card.id) { mutableStateOf(card.borderEnabled) }
     var borderOpacity by remember(card.id) { mutableFloatStateOf(card.borderOpacity) }
     var useCustomRadius by remember(card.id) { mutableStateOf(card.cornerRadiusDp != null) }
@@ -62,6 +75,7 @@ fun WidgetLookDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 560.dp)
                 .controllerDialog(onDismiss)
                 .glass(palette.surfaceContrast, RoundedCornerShape(dialogRadius), blur = false)
                 .padding(16.dp),
@@ -81,9 +95,15 @@ fun WidgetLookDialog(
                 )
                 CloseChip(onClick = onDismiss)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
 
-            // Live preview: same fill, border and radius the grid uses.
+            // Live preview: same fill, tint, border and radius the grid uses.
             val previewShape = RoundedCornerShape(radius.coerceIn(0f, 40f).dp)
             Box(
                 modifier = Modifier
@@ -108,6 +128,8 @@ fun WidgetLookDialog(
                             blur = false,
                             showBorder = borderOn,
                             borderOpacity = borderOpacity,
+                            opacityScale = cardOpacity,
+                            holoTint = widgetTintColor(tintId, palette),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -120,8 +142,15 @@ fun WidgetLookDialog(
                             fontSize = 10.sp,
                             letterSpacing = 1.sp,
                         )
+                        val borderLabel = if (borderOn) {
+                            "BORDER ${(borderOpacity * 100).toInt()}%"
+                        } else {
+                            "BORDER OFF"
+                        }
+                        val tintLabel = if (tintId == WidgetTints.NONE) "" else " · ${WidgetTints.label(tintId)} TINT"
                         Text(
-                            text = if (borderOn) "BORDER ${(borderOpacity * 100).toInt()}% · RADIUS ${radius.toInt()} DP" else "BORDER OFF · RADIUS ${radius.toInt()} DP",
+                            text = "CARD ${(cardOpacity * 100).toInt()}%$tintLabel · " +
+                                "$borderLabel · RADIUS ${radius.toInt()} DP",
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
@@ -131,6 +160,25 @@ fun WidgetLookDialog(
                 }
             }
             Spacer(Modifier.height(12.dp))
+
+            LookSlider(
+                label = "CARD OPACITY",
+                valueText = "${(cardOpacity * 100).toInt()}%",
+                value = cardOpacity,
+                range = 0f..1f,
+                onChange = { cardOpacity = it },
+            )
+            Spacer(Modifier.height(8.dp))
+
+            LookTintRow(
+                selectedId = tintId,
+                onPick = { picked ->
+                    tintId = picked
+                    // A tint needs a visible base card: raise opacity from 0 when a tint is picked.
+                    if (picked != WidgetTints.NONE && cardOpacity < 0.05f) cardOpacity = 1f
+                },
+            )
+            Spacer(Modifier.height(8.dp))
 
             LookToggleRow(
                 title = "BORDER",
@@ -167,20 +215,27 @@ fun WidgetLookDialog(
                 Spacer(Modifier.height(6.dp))
             }
             Text(
-                text = "SAVED FOR THIS WIDGET ONLY. OTHER WIDGETS KEEP THEIR OWN LOOK.",
+                text = "SAVED FOR THIS WIDGET ONLY. TINT COLORS THE BASE CARD ONLY: CONTENT AND BORDERS KEEP THEIR COLORS.",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 lineHeight = 12.sp,
             )
-            Spacer(Modifier.height(12.dp))
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, onDismiss)
                 DialogChip("SAVE", palette.accentCoral, palette.bg) {
-                    onSave(borderOn, borderOpacity, if (useCustomRadius) radius else null)
+                    onSave(
+                        borderOn,
+                        borderOpacity,
+                        if (useCustomRadius) radius else null,
+                        cardOpacity.coerceIn(0f, 1f),
+                        WidgetTints.clean(tintId),
+                    )
                 }
             }
         }
@@ -226,7 +281,7 @@ fun CardOptionsDialog(
                 CloseChip(onClick = onDismiss)
             }
             Spacer(Modifier.height(8.dp))
-            CardOptionRow("WIDGET LOOK", "Border, border opacity and corner radius", palette.accentAmber) {
+            CardOptionRow("WIDGET LOOK", "Card opacity, tint, border and corner radius", palette.accentAmber) {
                 onDismiss()
                 onLook()
             }
@@ -351,6 +406,83 @@ internal fun DialogChip(label: String, bg: Color, fg: Color, onClick: () -> Unit
             letterSpacing = 0.7.sp,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
+    val palette = LocalLynPalette.current
+    val current = WidgetTints.clean(selectedId)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "HOLOGRAM TINT",
+                color = palette.textOnDark,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+            )
+            Text(
+                text = WidgetTints.label(current),
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WidgetTints.ALL.forEach { id ->
+                val on = current == id
+                val swatch = widgetTintColor(id, palette)
+                val shape = RoundedCornerShape(999.dp)
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .navFocus(shape)
+                        .clip(shape)
+                        .background(if (on) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.20f))
+                        .then(if (on) Modifier.border(1.dp, palette.accentAmber, shape) else Modifier)
+                        .semantics {
+                            contentDescription = "Tint ${WidgetTints.label(id)}"
+                            this.selected = on
+                        }
+                        .navClickable(onClickLabel = "Tint ${WidgetTints.label(id)}") { onPick(id) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (swatch != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(swatch),
+                        )
+                    }
+                    Text(
+                        text = WidgetTints.label(id),
+                        color = if (on) palette.bg else palette.textOnDark,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 

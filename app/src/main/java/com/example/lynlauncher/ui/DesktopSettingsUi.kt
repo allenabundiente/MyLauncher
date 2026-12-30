@@ -160,8 +160,8 @@ import kotlin.math.sin
 
 /**
  * Quick desktop settings popup from the LYN dock button. Page 1 holds dock behavior, recents,
- * finder card and Ctrl shortcut keys. Page 2 holds dock look (border and opacity) and desktop
- * widget customization. ALL SETTINGS opens the full window.
+ * finder card and Ctrl shortcut keys. Page 2 holds dock look (background card, border and
+ * opacity) and desktop widget customization. ALL SETTINGS opens the full window.
  */
 @Composable
 internal fun DesktopSettingsDialog(
@@ -350,6 +350,20 @@ internal fun DesktopSettingsDialog(
                 }
                     } else {
                         DesktopSettingsSection("DOCK LOOK")
+                        DesktopSettingsToggle(
+                            label = "BACKGROUND CARD",
+                            on = desktop.dockBackground,
+                        ) { on ->
+                            feedback?.toggle()
+                            viewModel.setDesktopDockBackground(on)
+                        }
+                        Text(
+                            text = "OFF KEEPS THE DOCK CLEAR. TURN ON TO SHOW THE DOCK CARD.",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            lineHeight = 12.sp,
+                        )
                         DesktopSettingsToggle(
                             label = "DOCK BORDER",
                             on = desktop.dockBorderEnabled,

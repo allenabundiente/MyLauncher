@@ -967,6 +967,7 @@ internal fun DesktopDock(
     onRecents: () -> Unit = {},
     dockBorderEnabled: Boolean = true,
     dockBorderOpacity: Float = 1f,
+    dockBackground: Boolean = false,
     folders: Map<String, List<String>> = emptyMap(),
     dropTarget: String? = null,
     onOpenFolder: (String) -> Unit = {},
@@ -1068,6 +1069,7 @@ internal fun DesktopDock(
                         elevation = 20.dp,
                         showBorder = dockBorderEnabled,
                         borderOpacity = dockBorderOpacity,
+                        showFill = dockBackground,
                     ),
             )
             Row(

@@ -56,6 +56,7 @@ import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.plugin.DesktopWidgets
+import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.plugin.DesktopWindow
 import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.RecentPileStyles
@@ -200,6 +201,8 @@ data class DesktopUiState(
     val dockBorderEnabled: Boolean = true,
     /** Border opacity for the dock bar, from 0.05 to 1. */
     val dockBorderOpacity: Float = 1f,
+    /** Draw the dock bar background card. Off by default: the dock stays clear. */
+    val dockBackground: Boolean = false,
     /** Dex (desktop mode) theme id, or DesktopTheme.FOLLOW for the active launcher theme. */
     val theme: String = DesktopTheme.FOLLOW,
 )
@@ -365,6 +368,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             dockBorderEnabled = prefs.getBoolean(KEY_DESKTOP_DOCK_BORDER, true),
             dockBorderOpacity = prefs.getFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, 1f)
                 .takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
+            dockBackground = prefs.getBoolean(KEY_DESKTOP_DOCK_BACKGROUND, false),
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
@@ -1854,6 +1858,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Turns the dock bar background card on or off. Off: only the dock frame draws. */
+    fun setDesktopDockBackground(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_DOCK_BACKGROUND, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockBackground = on),
+                message = if (on) "DOCK BACKGROUND: ON" else "DOCK BACKGROUND: CLEAR",
+            )
+        }
+        // The dock over other apps follows the dock background setting.
+        if (_uiState.value.desktop.overlayDock) DesktopDockService.start(appContext)
+    }
+
     /** Sets the Ctrl key for the finder card. Space stays with desktop search. Bad keys are refused. */
     fun setDesktopFinderKey(keyCode: Int): String {
         val current = _uiState.value.desktop
@@ -2143,6 +2160,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_PILE_ANIMATION)
             .remove(KEY_DESKTOP_DOCK_BORDER)
             .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
+            .remove(KEY_DESKTOP_DOCK_BACKGROUND)
             .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
             .remove(KEY_DESKTOP_HIDDEN_USAGE)
             .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -2166,6 +2184,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     navButtons = true,
                     dockBorderEnabled = true,
                     dockBorderOpacity = 1f,
+                    dockBackground = false,
                     usageRecentPackages = emptyList(),
                 ),
                 message = "DESKTOP LAYOUT RESET",
@@ -2465,6 +2484,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_PILE_ANIMATION)
                 .remove(KEY_DESKTOP_DOCK_BORDER)
                 .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
+                .remove(KEY_DESKTOP_DOCK_BACKGROUND)
                 .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
                 .remove(KEY_DESKTOP_HIDDEN_USAGE)
                 .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -2788,22 +2808,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Saves the look of one card only: border on or off, border opacity and corner radius. */
+    /** Saves the look of one card only: card opacity, tint, border and corner radius. */
     fun setBentoCardLook(
         layoutVariant: String,
         id: String,
         borderEnabled: Boolean,
         borderOpacity: Float,
         cornerRadiusDp: Float?,
+        backgroundOpacity: Float,
+        tint: String,
     ) {
         val current = bentoCardsFor(layoutVariant)
         val card = current.firstOrNull { it.id == id } ?: return
         val radius = cornerRadiusDp?.let { if (it.isFinite()) it.coerceIn(0f, 40f) else null }
         val opacity = if (borderOpacity.isFinite()) borderOpacity.coerceIn(0f, 1f) else 1f
+        val cardOpacity = if (backgroundOpacity.isFinite()) backgroundOpacity.coerceIn(0f, 1f) else 1f
         val updated = card.copy(
             borderEnabled = borderEnabled,
             borderOpacity = opacity,
             cornerRadiusDp = radius,
+            backgroundOpacity = cardOpacity,
+            tint = WidgetTints.clean(tint),
         )
         if (updated == card) return
         saveCurrentCards(layoutVariant, current.map { if (it.id == id) updated else it })
@@ -3137,6 +3162,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("pileAnimation", desktop.pileAnimation)
                             .put("dockBorderEnabled", desktop.dockBorderEnabled)
                             .put("dockBorderOpacity", desktop.dockBorderOpacity.toDouble())
+                            .put("dockBackground", desktop.dockBackground)
                             .put("theme", desktop.theme),
                     )
                     val wallpaperFile = state.wallpaperPath?.let { path ->
@@ -3740,6 +3766,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val dockBorderOn = desktopObj.optBoolean("dockBorderEnabled", cur.dockBorderEnabled)
             val dockBorderOpacity = (desktopObj.opt("dockBorderOpacity") as? Number)
                 ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: cur.dockBorderOpacity
+            val dockBackground = desktopObj.optBoolean("dockBackground", cur.dockBackground)
             val keys = cleanDesktopKeys(
                 desktopObj.optInt("finderKey", cur.finderKey),
                 desktopObj.optInt("appsKey", cur.appsKey),
@@ -3776,6 +3803,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 pileAnimation = desktopObj.optBoolean("pileAnimation", cur.pileAnimation),
                 dockBorderEnabled = dockBorderOn,
                 dockBorderOpacity = dockBorderOpacity,
+                dockBackground = dockBackground,
                 theme = DesktopTheme.clean(desktopObj.optString("theme", cur.theme), customThemes),
             )
             prefsEdit.putBoolean(KEY_DESKTOP_ON, next.enabled)
@@ -3818,6 +3846,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putBoolean(KEY_DESKTOP_PILE_ANIMATION, next.pileAnimation)
             prefsEdit.putBoolean(KEY_DESKTOP_DOCK_BORDER, next.dockBorderEnabled)
             prefsEdit.putFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, next.dockBorderOpacity)
+            prefsEdit.putBoolean(KEY_DESKTOP_DOCK_BACKGROUND, next.dockBackground)
             if (next.theme == DesktopTheme.FOLLOW) {
                 prefsEdit.remove(KEY_DESKTOP_THEME)
             } else {
@@ -4163,6 +4192,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
         const val KEY_DESKTOP_DOCK_BORDER = "desktop_dock_border"
         const val KEY_DESKTOP_DOCK_BORDER_OPACITY = "desktop_dock_border_opacity"
+        const val KEY_DESKTOP_DOCK_BACKGROUND = "desktop_dock_background"
         const val KEY_DESKTOP_USAGE_CLEARED_AT = "desktop_usage_cleared_at"
         const val KEY_DESKTOP_HIDDEN_USAGE = "desktop_hidden_usage"
         const val KEY_DESKTOP_USAGE_HIDDEN_AT = "desktop_usage_hidden_at"

@@ -465,6 +465,13 @@ internal fun DesktopSettingsDialog(
                         } else {
                             widgets.forEach { widget ->
                                 val cardShape = RoundedCornerShape(12.dp)
+                                val cardOpacity = widget.backgroundOpacity
+                                    .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                                val borderLabel = if (widget.borderEnabled) {
+                                    "BORDER ${(widget.borderOpacity.coerceIn(0f, 1f) * 100).toInt()}%"
+                                } else {
+                                    "BORDER OFF"
+                                }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -473,11 +480,7 @@ internal fun DesktopSettingsDialog(
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = BentoCardTypes.label(widget.type),
                                             color = palette.textOnDark,
@@ -486,14 +489,10 @@ internal fun DesktopSettingsDialog(
                                             fontSize = 9.sp,
                                             letterSpacing = 0.7.sp,
                                             maxLines = 1,
-                                            modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = if (widget.borderEnabled) {
-                                                "BORDER ${(widget.borderOpacity.coerceIn(0f, 1f) * 100).toInt()}%"
-                                            } else {
-                                                "BORDER OFF"
-                                            },
+                                            text = "CARD ${(cardOpacity * 100).toInt()}% · " +
+                                                "TINT ${WidgetTints.label(widget.tint)} · $borderLabel",
                                             color = palette.mutedText,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,

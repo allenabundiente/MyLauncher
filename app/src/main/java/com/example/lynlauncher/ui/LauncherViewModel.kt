@@ -1903,6 +1903,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshOverlayDock()
     }
 
+    /** Sets the dock base card opacity and tint together, for the card look presets. */
+    fun setDesktopDockLook(opacity: Float, tint: String) {
+        val cleanOpacity = opacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val cleanTint = WidgetTints.clean(tint)
+        prefs.edit()
+            .putFloat(KEY_DESKTOP_DOCK_OPACITY, cleanOpacity)
+            .putString(KEY_DESKTOP_DOCK_TINT, cleanTint)
+            .remove(KEY_DESKTOP_DOCK_BACKGROUND)
+            .apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockBackgroundOpacity = cleanOpacity, dockTint = cleanTint),
+                message = "DOCK CARD LOOK: ${(cleanOpacity * 100).toInt()}% ${WidgetTints.label(cleanTint)}",
+            )
+        }
+        refreshOverlayDock()
+    }
+
     /** Restarts the dock over other apps so it shows the current card opacity and tint. */
     private fun refreshOverlayDock() {
         if (_uiState.value.desktop.overlayDock) DesktopDockService.start(appContext)

@@ -31,7 +31,6 @@ import androidx.core.content.ContextCompat
 import com.example.lynlauncher.MainActivity
 import com.example.lynlauncher.R
 import com.example.lynlauncher.data.DesktopExtras
-import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
@@ -182,7 +181,7 @@ class DesktopDockService : Service() {
         val tintId = WidgetTints.clean(theme.dockTint)
         if (tintId != WidgetTints.NONE) {
             // Hologram tint: a top-to-bottom tint gradient, like the widget base card.
-            val tint = if (tintId == WidgetTints.ACCENT) palette.accentCoral else CyberAccents.color(tintId)
+            val tint = WidgetTints.color(tintId, palette.accentCoral) ?: palette.accentCoral
             val top = tint.copy(alpha = 0.58f * opacity).toArgb()
             val mid = tint.copy(alpha = 0.30f * opacity).toArgb()
             val bottom = tint.copy(alpha = 0.44f * opacity).toArgb()

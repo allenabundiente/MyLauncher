@@ -1,9 +1,11 @@
 package com.example.lynlauncher.plugin
 
+import androidx.compose.ui.graphics.Color
 import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Desktop Mode (Dex) theme choice. FOLLOW uses the active launcher theme. */
 object DesktopTheme {
@@ -37,21 +39,99 @@ object RecentPileStyles {
 }
 
 /**
- * Base-card tint choices for widgets. OFF keeps the theme fill. ACCENT follows the palette.
- * The other ids reuse the Cyber Glass accent colors for the hologram look.
+ * Base-card tint choices for widgets and the desktop dock. OFF keeps the theme fill. ACCENT
+ * follows the palette. The preset ids reuse the Cyber Glass accent colors. A custom color is
+ * saved as "custom:#RRGGBB".
  */
 object WidgetTints {
     const val NONE = "none"
     const val ACCENT = "accent"
+    const val CUSTOM_PREFIX = "custom:"
+    const val DEFAULT_CUSTOM = "#39E6FF"
     val ALL: List<String> = listOf(NONE, ACCENT) + CyberAccents.ALL
+    private val CUSTOM_HEX = Regex("^#[0-9A-Fa-f]{6}$")
 
-    fun clean(raw: String?): String =
-        raw?.trim()?.lowercase()?.takeIf { it in ALL } ?: NONE
+    /** Keeps a preset id or a custom "custom:#RRGGBB" value. Bad values fall back to OFF. */
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        if (value in ALL) return value
+        val hex = customHex(value) ?: return NONE
+        return CUSTOM_PREFIX + hex
+    }
 
-    fun label(id: String): String = when (clean(id)) {
-        NONE -> "OFF"
-        ACCENT -> "ACCENT"
-        else -> CyberAccents.label(clean(id))
+    /** Uppercase #RRGGBB hex for a custom tint id, or null when it is not a custom tint. */
+    fun customHex(id: String?): String? {
+        val value = id?.trim().orEmpty()
+        val prefix = CUSTOM_PREFIX
+        if (!value.lowercase().startsWith(prefix)) return null
+        val hex = value.substring(prefix.length)
+        if (!CUSTOM_HEX.matches(hex)) return null
+        return hex.uppercase()
+    }
+
+    /** Saved id for a custom tint color. Bad input falls back to [DEFAULT_CUSTOM]. */
+    fun custom(rawHex: String?): String =
+        CUSTOM_PREFIX + (customHex(rawHex) ?: DEFAULT_CUSTOM)
+
+    /** True when [id] is a custom tint color. */
+    fun isCustom(id: String?): Boolean = customHex(id) != null
+
+    /** Saved custom tint id from red, green and blue channels, each clamped to 0-255. */
+    fun customFromChannels(red: Int, green: Int, blue: Int): String =
+        CUSTOM_PREFIX + ThemeProfiles.hex(
+            Color(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255)),
+        )
+
+    /** Red, green and blue channels (0-255) of a custom tint id, or null for a preset. */
+    fun customChannels(id: String?): Triple<Int, Int, Int>? {
+        val color = customHex(id)?.let { ThemeProfiles.parseColor(it) } ?: return null
+        return Triple(
+            (color.red * 255f).roundToInt().coerceIn(0, 255),
+            (color.green * 255f).roundToInt().coerceIn(0, 255),
+            (color.blue * 255f).roundToInt().coerceIn(0, 255),
+        )
+    }
+
+    /** Resolved tint color for a base card. OFF returns null. ACCENT uses the palette accent. */
+    fun color(id: String?, accent: Color): Color? {
+        val clean = clean(id)
+        return when {
+            clean == NONE -> null
+            clean == ACCENT -> accent
+            clean.startsWith(CUSTOM_PREFIX) -> customHex(clean)?.let { ThemeProfiles.parseColor(it) }
+            else -> CyberAccents.color(clean)
+        }
+    }
+
+    fun label(id: String): String {
+        val clean = clean(id)
+        return when {
+            clean == NONE -> "OFF"
+            clean == ACCENT -> "ACCENT"
+            clean.startsWith(CUSTOM_PREFIX) -> "CUSTOM"
+            else -> CyberAccents.label(clean)
+        }
+    }
+}
+
+/** Ready card looks for widgets and the desktop dock: an opacity and a tint pair. */
+data class CardLook(val id: String, val label: String, val opacity: Float, val tint: String)
+
+object CardLooks {
+    val ALL: List<CardLook> = listOf(
+        CardLook("clear", "CLEAR", 0f, WidgetTints.NONE),
+        CardLook("glass", "GLASS", 0.6f, WidgetTints.NONE),
+        CardLook("solid", "SOLID", 1f, WidgetTints.NONE),
+        CardLook("holo", "HOLO", 1f, WidgetTints.ACCENT),
+    )
+
+    /** Returns the preset that matches the opacity and tint, or null for a custom look. */
+    fun match(opacity: Float, tint: String): CardLook? {
+        val cleanTint = WidgetTints.clean(tint)
+        val cleanOpacity = opacity.coerceIn(0f, 1f)
+        return ALL.firstOrNull { look ->
+            kotlin.math.abs(look.opacity - cleanOpacity) < 0.005f && look.tint == cleanTint
+        }
     }
 }
 

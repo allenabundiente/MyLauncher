@@ -539,6 +539,52 @@ object LynPalettes {
                 accentRose = Color(0xFF8A8F93),
             ),
         ),
+        Preset(
+            id = "cyber",
+            label = "CYBER",
+            palette = LynPalette(
+                bg = Color(0xFF06110D),
+                surfacePrimary = Color(0xFFE4FFE9),
+                surfaceSecondary = Color(0xFF7FA895),
+                surfaceContrast = Color(0xFF0D1F18),
+                textOnLight = Color(0xFF07130E),
+                textOnDark = Color(0xFFE4FFE9),
+                accentCoral = Color(0xFFB6FF3B),
+                accentAmber = Color(0xFF39E6FF),
+                accentRose = Color(0xFFFF4CD8),
+            ),
+        ),
+        Preset(
+            id = "mint",
+            label = "MINT",
+            palette = LynPalette(
+                bg = Color(0xFF0C1513),
+                surfacePrimary = Color(0xFFE3F5EF),
+                surfaceSecondary = Color(0xFF8DB0A5),
+                surfaceContrast = Color(0xFF14241F),
+                textOnLight = Color(0xFF0D1A16),
+                textOnDark = Color(0xFFE3F5EF),
+                accentCoral = Color(0xFF4FE0B0),
+                accentAmber = Color(0xFFF2E27A),
+                accentRose = Color(0xFF4FB7E8),
+            ),
+        ),
+        Preset(
+            id = "dusk",
+            label = "DUSK",
+            style = ThemeStyles.NEO,
+            palette = LynPalette(
+                bg = Color(0xFF1A1524),
+                surfacePrimary = Color(0xFFF0E7F2),
+                surfaceSecondary = Color(0xFFA99BB5),
+                surfaceContrast = Color(0xFF2E263C),
+                textOnLight = Color(0xFF1C1528),
+                textOnDark = Color(0xFFF0E7F2),
+                accentCoral = Color(0xFF9C7BFF),
+                accentAmber = Color(0xFFFFB37A),
+                accentRose = Color(0xFFFF7AB8),
+            ),
+        ),
     )
 
     fun cleanPreset(id: String): String {

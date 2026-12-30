@@ -135,6 +135,74 @@ fun Modifier.cyberOverlay(
     )
     val dotInset = 9.dp.toPx()
     val showDots = minOf(w, h) > 72.dp.toPx()
+    // Paths and strokes are built once per size. The draw pass only draws them.
+    val glowStroke = Stroke(width = stroke * 6f, join = StrokeJoin.Round)
+    val edgeStroke = Stroke(width = stroke, join = StrokeJoin.Miter)
+    val innerStroke = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round)
+    val bracketStroke = Stroke(width = stroke * 1.9f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+    val topLeft = Path().apply {
+        if (style.corner == CyberCorners.ROUND) {
+            moveTo(inset, inset + cornerSpan)
+            lineTo(inset, inset)
+            lineTo(inset + cornerSpan, inset)
+        } else {
+            moveTo(inset, inset + cornerSpan)
+            lineTo(inset, inset + cut)
+            lineTo(inset + cut, inset)
+            lineTo(inset + cornerSpan, inset)
+        }
+    }
+    val bottomRight = Path().apply {
+        if (style.corner == CyberCorners.ROUND) {
+            moveTo(w - inset, h - inset - cornerSpan)
+            lineTo(w - inset, h - inset)
+            lineTo(w - inset - cornerSpan, h - inset)
+        } else {
+            moveTo(w - inset, h - inset - cornerSpan)
+            lineTo(w - inset, h - inset - cut)
+            lineTo(w - inset - cut, h - inset)
+            lineTo(w - inset - cornerSpan, h - inset)
+        }
+    }
+    val dotR = 1.6.dp.toPx()
+    val dotTop = Offset(w - inset - dotInset, inset + dotInset)
+    val dotBottom = Offset(inset + dotInset, h - inset - dotInset)
+    val showBand = showHazard && bandWidth > bandH * 2.5f
+    val capsule = if (showBand) {
+        Path().apply {
+            addRoundRect(
+                RoundRect(
+                    Rect(bandLeft, bandTop, bandRight, bandTop + bandH),
+                    CornerRadius(bandH / 2f, bandH / 2f),
+                ),
+            )
+        }
+    } else {
+        null
+    }
+    // One combined path draws every hazard stripe with a single clipped draw.
+    val stripes = if (showBand) {
+        Path().apply {
+            val step = bandH * 2.1f
+            var x = bandLeft - bandH * 2f
+            while (x < bandRight + bandH) {
+                moveTo(x, bandTop + bandH)
+                lineTo(x + bandH * 0.85f, bandTop + bandH)
+                lineTo(x + bandH * 1.85f, bandTop)
+                lineTo(x + bandH, bandTop)
+                close()
+                x += step
+            }
+        }
+    } else {
+        null
+    }
+    val capW = 2.2.dp.toPx()
+    val capColor = accent.copy(alpha = if (perf) 0.35f else 0.78f)
+    val innerEdgeColor = accent.copy(alpha = if (perf) 0.10f else 0.20f)
+    val glowColor = accent.copy(alpha = 0.15f)
+    val bracketColor = accent.copy(alpha = 0.80f)
+    val dotColor = accent.copy(alpha = 0.55f)
     onDrawBehind {
         // Inner wash and gloss stay inside the frame path, so every corner style matches.
         clipPath(frame) {
@@ -142,88 +210,22 @@ fun Modifier.cyberOverlay(
             drawRect(brush = gloss, topLeft = Offset.Zero, size = Size(w, h * 0.40f))
         }
         if (showEdge) {
-            if (softGlow && !perf) {
-                drawPath(
-                    path = frame,
-                    color = accent.copy(alpha = 0.15f),
-                    style = Stroke(width = stroke * 6f, join = StrokeJoin.Round),
-                )
-            }
-            drawPath(path = frame, brush = edge, style = Stroke(width = stroke, join = StrokeJoin.Miter))
-            drawPath(
-                path = innerFrame,
-                color = accent.copy(alpha = if (perf) 0.10f else 0.20f),
-                style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round),
-            )
-            val bracketStroke = Stroke(width = stroke * 1.9f, cap = StrokeCap.Square, join = StrokeJoin.Miter)
-            val topLeft = Path().apply {
-                if (style.corner == CyberCorners.ROUND) {
-                    moveTo(inset, inset + cornerSpan)
-                    lineTo(inset, inset)
-                    lineTo(inset + cornerSpan, inset)
-                } else {
-                    moveTo(inset, inset + cornerSpan)
-                    lineTo(inset, inset + cut)
-                    lineTo(inset + cut, inset)
-                    lineTo(inset + cornerSpan, inset)
-                }
-            }
+            if (softGlow && !perf) drawPath(path = frame, color = glowColor, style = glowStroke)
+            drawPath(path = frame, brush = edge, style = edgeStroke)
+            drawPath(path = innerFrame, color = innerEdgeColor, style = innerStroke)
             drawPath(topLeft, color = accent, style = bracketStroke)
-            val bottomRight = Path().apply {
-                if (style.corner == CyberCorners.ROUND) {
-                    moveTo(w - inset, h - inset - cornerSpan)
-                    lineTo(w - inset, h - inset)
-                    lineTo(w - inset - cornerSpan, h - inset)
-                } else {
-                    moveTo(w - inset, h - inset - cornerSpan)
-                    lineTo(w - inset, h - inset - cut)
-                    lineTo(w - inset - cut, h - inset)
-                    lineTo(w - inset - cornerSpan, h - inset)
-                }
-            }
-            drawPath(bottomRight, color = accent.copy(alpha = 0.80f), style = bracketStroke)
+            drawPath(bottomRight, color = bracketColor, style = bracketStroke)
             if (showDots) {
-                val dotR = 1.6.dp.toPx()
-                drawCircle(
-                    color = accent.copy(alpha = 0.55f),
-                    radius = dotR,
-                    center = Offset(w - inset - dotInset, inset + dotInset),
-                )
-                drawCircle(
-                    color = accent.copy(alpha = 0.55f),
-                    radius = dotR,
-                    center = Offset(inset + dotInset, h - inset - dotInset),
-                )
+                drawCircle(color = dotColor, radius = dotR, center = dotTop)
+                drawCircle(color = dotColor, radius = dotR, center = dotBottom)
             }
         }
-        if (showHazard && bandWidth > bandH * 2.5f) {
-            val capsule = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        Rect(bandLeft, bandTop, bandRight, bandTop + bandH),
-                        CornerRadius(bandH / 2f, bandH / 2f),
-                    ),
-                )
-            }
+        if (capsule != null && stripes != null) {
             clipPath(capsule) {
                 drawRect(brush = bandBrush, topLeft = Offset(bandLeft, bandTop), size = Size(bandWidth, bandH))
-                val step = bandH * 2.1f
-                var x = bandLeft - bandH * 2f
-                while (x < bandRight + bandH) {
-                    val stripe = Path().apply {
-                        moveTo(x, bandTop + bandH)
-                        lineTo(x + bandH * 0.85f, bandTop + bandH)
-                        lineTo(x + bandH * 1.85f, bandTop)
-                        lineTo(x + bandH, bandTop)
-                        close()
-                    }
-                    drawPath(stripe, brush = stripeBrush)
-                    x += step
-                }
+                drawPath(stripes, brush = stripeBrush)
             }
             // Short bright end ticks on both ends of the band.
-            val capW = 2.2.dp.toPx()
-            val capColor = accent.copy(alpha = if (perf) 0.35f else 0.78f)
             drawRoundRect(
                 color = capColor,
                 topLeft = Offset(bandLeft - 1.dp.toPx(), bandTop + bandH * 0.15f),

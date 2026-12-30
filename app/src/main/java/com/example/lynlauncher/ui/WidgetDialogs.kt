@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
+import com.example.lynlauncher.plugin.CardLooks
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
+import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
@@ -161,6 +163,25 @@ fun WidgetLookDialog(
             }
             Spacer(Modifier.height(12.dp))
 
+            val activeLook = CardLooks.match(cardOpacity, tintId)
+            LookChipRow(
+                title = "CARD LOOK",
+                value = activeLook?.label ?: "CUSTOM",
+            ) {
+                CardLooks.ALL.forEach { preset ->
+                    LookChoiceChip(
+                        label = preset.label,
+                        selected = activeLook?.id == preset.id,
+                        swatch = if (preset.tint == WidgetTints.NONE) null else widgetTintColor(preset.tint, palette),
+                        description = "Card look ${preset.label}",
+                    ) {
+                        cardOpacity = preset.opacity
+                        tintId = preset.tint
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
             LookSlider(
                 label = "CARD OPACITY",
                 valueText = "${(cardOpacity * 100).toInt()}%",
@@ -178,6 +199,36 @@ fun WidgetLookDialog(
                     if (picked != WidgetTints.NONE && cardOpacity < 0.05f) cardOpacity = 1f
                 },
             )
+            if (WidgetTints.isCustom(tintId)) {
+                val channels = WidgetTints.customChannels(tintId) ?: Triple(57, 230, 255)
+                val red = channels.first
+                val green = channels.second
+                val blue = channels.third
+                Spacer(Modifier.height(6.dp))
+                LookSlider(
+                    label = "TINT RED",
+                    valueText = red.toString(),
+                    value = red.toFloat(),
+                    range = 0f..255f,
+                    onChange = { tintId = WidgetTints.customFromChannels(it.toInt(), green, blue) },
+                )
+                Spacer(Modifier.height(6.dp))
+                LookSlider(
+                    label = "TINT GREEN",
+                    valueText = green.toString(),
+                    value = green.toFloat(),
+                    range = 0f..255f,
+                    onChange = { tintId = WidgetTints.customFromChannels(red, it.toInt(), blue) },
+                )
+                Spacer(Modifier.height(6.dp))
+                LookSlider(
+                    label = "TINT BLUE",
+                    valueText = blue.toString(),
+                    value = blue.toFloat(),
+                    range = 0f..255f,
+                    onChange = { tintId = WidgetTints.customFromChannels(red, green, it.toInt()) },
+                )
+            }
             Spacer(Modifier.height(8.dp))
 
             LookToggleRow(
@@ -409,10 +460,10 @@ internal fun DialogChip(label: String, bg: Color, fg: Color, onClick: () -> Unit
     }
 }
 
+/** Title row plus a scrollable row of chips, shared by card look presets and tint choices. */
 @Composable
-private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
+private fun LookChipRow(title: String, value: String, chips: @Composable () -> Unit) {
     val palette = LocalLynPalette.current
-    val current = WidgetTints.clean(selectedId)
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -420,7 +471,7 @@ private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "HOLOGRAM TINT",
+                text = title,
                 color = palette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -428,7 +479,7 @@ private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
                 letterSpacing = 1.sp,
             )
             Text(
-                text = WidgetTints.label(current),
+                text = value,
                 color = palette.accentAmber,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -443,45 +494,86 @@ private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WidgetTints.ALL.forEach { id ->
-                val on = current == id
-                val swatch = widgetTintColor(id, palette)
-                val shape = RoundedCornerShape(999.dp)
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 32.dp)
-                        .navFocus(shape)
-                        .clip(shape)
-                        .background(if (on) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.20f))
-                        .then(if (on) Modifier.border(1.dp, palette.accentAmber, shape) else Modifier)
-                        .semantics {
-                            contentDescription = "Tint ${WidgetTints.label(id)}"
-                            this.selected = on
-                        }
-                        .navClickable(onClickLabel = "Tint ${WidgetTints.label(id)}") { onPick(id) }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (swatch != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(swatch),
-                        )
-                    }
-                    Text(
-                        text = WidgetTints.label(id),
-                        color = if (on) palette.bg else palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1,
-                    )
-                }
+            chips()
+        }
+    }
+}
+
+/** One chip for a card look preset or tint choice, with an optional color swatch. */
+@Composable
+private fun LookChoiceChip(
+    label: String,
+    selected: Boolean,
+    swatch: Color?,
+    description: String = label,
+    onClick: () -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = Modifier
+            .heightIn(min = 32.dp)
+            .navFocus(shape)
+            .clip(shape)
+            .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.20f))
+            .then(if (selected) Modifier.border(1.dp, palette.accentAmber, shape) else Modifier)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
             }
+            .navClickable(onClickLabel = description) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (swatch != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(swatch),
+            )
+        }
+        Text(
+            text = label,
+            color = if (selected) palette.bg else palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
+    val palette = LocalLynPalette.current
+    val current = WidgetTints.clean(selectedId)
+    val customOn = WidgetTints.isCustom(current)
+    LookChipRow(
+        title = "HOLOGRAM TINT",
+        value = if (customOn) {
+            "CUSTOM ${WidgetTints.customHex(current).orEmpty()}"
+        } else {
+            WidgetTints.label(current)
+        },
+    ) {
+        WidgetTints.ALL.forEach { id ->
+            LookChoiceChip(
+                label = WidgetTints.label(id),
+                selected = current == id,
+                swatch = widgetTintColor(id, palette),
+                description = "Tint ${WidgetTints.label(id)}",
+            ) { onPick(id) }
+        }
+        LookChoiceChip(
+            label = "CUSTOM",
+            selected = customOn,
+            swatch = if (customOn) widgetTintColor(current, palette) else palette.accentCoral,
+            description = "Tint CUSTOM",
+        ) {
+            onPick(if (customOn) current else WidgetTints.custom(ThemeProfiles.hex(palette.accentCoral)))
         }
     }
 }

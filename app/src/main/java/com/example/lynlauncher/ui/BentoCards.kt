@@ -72,7 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
@@ -163,14 +162,8 @@ fun bentoCardBackgroundOpacity(card: BentoCard): Float {
 }
 
 /** Color of a widget base-card tint, or null for OFF. Content and borders never use this color. */
-fun widgetTintColor(tint: String, palette: LynPalette): Color? {
-    val clean = WidgetTints.clean(tint)
-    return when (clean) {
-        WidgetTints.NONE -> null
-        WidgetTints.ACCENT -> palette.accentCoral
-        else -> CyberAccents.color(clean)
-    }
-}
+fun widgetTintColor(tint: String, palette: LynPalette): Color? =
+    WidgetTints.color(tint, palette.accentCoral)
 
 /** Card id and focus reporter provided by the grid, so the shell can target the focused card. */
 val LocalBentoCardId = staticCompositionLocalOf<String?> { null }

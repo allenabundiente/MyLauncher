@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -195,10 +196,15 @@ fun Modifier.glass(
     val api33 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val sliceActive = style == ThemeStyles.GLASS && api33 && backdrop != null && depth == 0 &&
         !perf && blur && effBlur > 0.001f && drawFill
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
-    val rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
+    // Screen size is read only when a wallpaper slice is drawn, so other cards skip it.
+    var rootWidth = 0f
+    var rootHeight = 0f
+    if (sliceActive) {
+        val density = LocalDensity.current
+        val config = LocalConfiguration.current
+        rootWidth = with(density) { config.screenWidthDp.dp.toPx() }
+        rootHeight = with(density) { config.screenHeightDp.dp.toPx() }
+    }
     var result = this
     if (drawFill && style != ThemeStyles.FLAT && style != ThemeStyles.OUTLINE && style != ThemeStyles.HUD &&
         elev > 0.dp && effects.softShadows
@@ -214,7 +220,7 @@ fun Modifier.glass(
     result = result.clip(frameShape)
     if (drawFill && holoTint != null) {
         // Hologram base card: tinted gradient with faint scanlines. Only the base fill is tinted.
-        result = result.holoFill(holoTint, scale)
+        result = result.holoFill(holoTint, scale, details = !perf)
     } else when (style) {
         ThemeStyles.NEO -> {
             if (drawFill) {
@@ -271,13 +277,15 @@ fun Modifier.glass(
         }
     } else if (style == ThemeStyles.GLASS && showBorder && borderWidth > 0.dp && borderAlpha > 0f) {
         // 1 dp rim: bright at the top-left and nearly invisible elsewhere.
-        val edge = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.55f * borderAlpha),
-            0.28f to Color.White.copy(alpha = 0.12f * borderAlpha),
-            1f to Color.White.copy(alpha = 0.03f * borderAlpha),
-            start = Offset.Zero,
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-        )
+        val edge = remember(borderAlpha) {
+            Brush.linearGradient(
+                0f to Color.White.copy(alpha = 0.55f * borderAlpha),
+                0.28f to Color.White.copy(alpha = 0.12f * borderAlpha),
+                1f to Color.White.copy(alpha = 0.03f * borderAlpha),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            )
+        }
         result = result.border(borderWidth, edge, frameShape)
     }
     // Cyber Glass frame: accent edge, notched or angled corners, brackets and hazard stripes.
@@ -354,29 +362,48 @@ private fun blendColors(base: Color, tint: Color, amount: Float): Color {
     )
 }
 
-/** Hologram base fill: tinted gradient, top sheen and faint scanlines. Draws behind content only. */
-private fun Modifier.holoFill(tint: Color, scale: Float): Modifier = drawWithCache {
+/**
+ * Hologram base fill: tinted gradient, top sheen and faint scanlines. Draws behind content only.
+ * Scanlines use one repeating shader, so each card needs one draw call for all lines. Performance
+ * mode keeps the tint wash and drops the sheen and scanlines.
+ */
+private fun Modifier.holoFill(tint: Color, scale: Float, details: Boolean = true): Modifier = drawWithCache {
     val s = scale.coerceIn(0f, 1f)
     val wash = Brush.verticalGradient(
         0f to tint.copy(alpha = 0.58f * s),
         0.45f to tint.copy(alpha = 0.30f * s),
         1f to tint.copy(alpha = 0.44f * s),
     )
-    val sheen = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.14f * s),
-        0.40f to Color.Transparent,
-    )
-    val scanColor = Color.White.copy(alpha = 0.05f * s)
-    val scanStep = 5.dp.toPx().coerceAtLeast(2f)
-    val scanHeight = 1.dp.toPx().coerceAtLeast(1f)
+    val sheen = if (details) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.14f * s),
+            0.40f to Color.Transparent,
+        )
+    } else {
+        null
+    }
+    val scanBrush = if (details) {
+        val scanColor = Color.White.copy(alpha = 0.05f * s)
+        val scanStep = 5.dp.toPx().coerceAtLeast(2f)
+        val scanHeight = 1.dp.toPx().coerceAtLeast(1f)
+        val ratio = (scanHeight / scanStep).coerceIn(0.05f, 0.8f)
+        val shader = android.graphics.LinearGradient(
+            0f,
+            0f,
+            0f,
+            scanStep,
+            intArrayOf(scanColor.toArgb(), scanColor.toArgb(), scanColor.copy(alpha = 0f).toArgb(), scanColor.copy(alpha = 0f).toArgb()),
+            floatArrayOf(0f, ratio, ratio + 0.0001f, 1f),
+            android.graphics.Shader.TileMode.REPEAT,
+        )
+        ShaderBrush(shader)
+    } else {
+        null
+    }
     onDrawBehind {
         drawRect(brush = wash)
-        drawRect(brush = sheen)
-        var y = scanStep
-        while (y < size.height) {
-            drawRect(color = scanColor, topLeft = Offset(0f, y), size = Size(size.width, scanHeight))
-            y += scanStep
-        }
+        if (sheen != null) drawRect(brush = sheen)
+        if (scanBrush != null && size.height > 1f && size.width > 1f) drawRect(brush = scanBrush)
     }
 }
 

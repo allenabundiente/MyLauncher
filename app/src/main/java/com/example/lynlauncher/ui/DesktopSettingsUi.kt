@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -127,6 +129,7 @@ import com.example.lynlauncher.data.DesktopExtras
 import com.example.lynlauncher.desktop.DesktopNavService
 import com.example.lynlauncher.feedback.LocalLynFeedback
 import com.example.lynlauncher.plugin.BentoCardTypes
+import com.example.lynlauncher.plugin.CardLooks
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.plugin.DesktopItem
 import com.example.lynlauncher.plugin.DesktopWidget
@@ -140,6 +143,7 @@ import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.RecentPileStyles
+import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
@@ -161,8 +165,8 @@ import kotlin.math.sin
 
 /**
  * Quick desktop settings popup from the LYN dock button. Page 1 holds dock behavior, recents,
- * finder card and Ctrl shortcut keys. Page 2 holds dock look (background card, border and
- * opacity) and desktop widget customization. ALL SETTINGS opens the full window.
+ * finder card and Ctrl shortcut keys. Page 2 holds dock look (card presets, opacity, tint and
+ * border) and desktop widget customization. ALL SETTINGS opens the full window.
  */
 @Composable
 internal fun DesktopSettingsDialog(
@@ -351,25 +355,78 @@ internal fun DesktopSettingsDialog(
                 }
                     } else {
                         DesktopSettingsSection("DOCK LOOK")
+                        val dockLook = CardLooks.match(desktop.dockBackgroundOpacity, desktop.dockTint)
+                        DesktopSettingsChipLine(label = "CARD LOOK") {
+                            CardLooks.ALL.forEach { preset ->
+                                DesktopSettingsChoiceChip(
+                                    label = preset.label,
+                                    selected = dockLook?.id == preset.id,
+                                ) {
+                                    feedback?.toggle()
+                                    viewModel.setDesktopDockLook(preset.opacity, preset.tint)
+                                }
+                            }
+                        }
                         DesktopSettingsSlider(
                             label = "CARD OPACITY",
                             value = desktop.dockBackgroundOpacity,
                             range = 0f..1f,
                             format = { "${(it * 100).toInt()}%" },
                         ) { value -> viewModel.setDesktopDockOpacity(value) }
+                        val dockTint = WidgetTints.clean(desktop.dockTint)
+                        val customTint = WidgetTints.isCustom(dockTint)
                         DesktopSettingsChipLine(label = "HOLOGRAM TINT") {
                             WidgetTints.ALL.forEach { id ->
                                 DesktopSettingsChoiceChip(
                                     label = WidgetTints.label(id),
-                                    selected = WidgetTints.clean(desktop.dockTint) == id,
+                                    selected = dockTint == id,
                                 ) {
                                     feedback?.toggle()
                                     viewModel.setDesktopDockTint(id)
                                 }
                             }
+                            DesktopSettingsChoiceChip(label = "CUSTOM", selected = customTint) {
+                                feedback?.toggle()
+                                val picked = if (customTint) {
+                                    dockTint
+                                } else {
+                                    WidgetTints.custom(ThemeProfiles.hex(palette.accentCoral))
+                                }
+                                viewModel.setDesktopDockTint(picked)
+                            }
+                        }
+                        if (customTint) {
+                            val channels = WidgetTints.customChannels(dockTint) ?: Triple(57, 230, 255)
+                            val red = channels.first
+                            val green = channels.second
+                            val blue = channels.third
+                            DesktopSettingsSlider(
+                                label = "TINT RED",
+                                value = red.toFloat(),
+                                range = 0f..255f,
+                                format = { it.toInt().toString() },
+                            ) { value ->
+                                viewModel.setDesktopDockTint(WidgetTints.customFromChannels(value.toInt(), green, blue))
+                            }
+                            DesktopSettingsSlider(
+                                label = "TINT GREEN",
+                                value = green.toFloat(),
+                                range = 0f..255f,
+                                format = { it.toInt().toString() },
+                            ) { value ->
+                                viewModel.setDesktopDockTint(WidgetTints.customFromChannels(red, value.toInt(), blue))
+                            }
+                            DesktopSettingsSlider(
+                                label = "TINT BLUE",
+                                value = blue.toFloat(),
+                                range = 0f..255f,
+                                format = { it.toInt().toString() },
+                            ) { value ->
+                                viewModel.setDesktopDockTint(WidgetTints.customFromChannels(red, green, value.toInt()))
+                            }
                         }
                         Text(
-                            text = "0% KEEPS THE DOCK CLEAR. TINT COLORS THE BASE CARD ONLY.",
+                            text = "0% KEEPS THE DOCK CLEAR. TINT COLORS THE BASE CARD ONLY. CUSTOM USES THE RGB SLIDERS.",
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
@@ -573,7 +630,12 @@ internal fun DesktopSettingsChipLine(label: String, chips: @Composable () -> Uni
             fontSize = 9.sp,
             letterSpacing = 0.7.sp,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             chips()
         }
     }
@@ -590,6 +652,10 @@ internal fun DesktopSettingsChoiceChip(label: String, selected: Boolean, onClick
             .background(
                 if (selected) palette.accentCoral.copy(alpha = 0.24f) else palette.surfaceSecondary.copy(alpha = 0.16f),
             )
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
             .navClickable(onClickLabel = label) { onClick() }
             .padding(horizontal = 9.dp, vertical = 4.dp),
     ) {
@@ -648,7 +714,12 @@ internal fun DesktopSettingsSlider(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .navFocus(RoundedCornerShape(12.dp)),
+            .navFocus(RoundedCornerShape(12.dp))
+            .navSlider(local, range) { next ->
+                local = next
+                onCommit(next)
+            }
+            .semantics { contentDescription = label },
     )
 }
 

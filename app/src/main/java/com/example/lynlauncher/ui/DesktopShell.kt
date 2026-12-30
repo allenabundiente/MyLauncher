@@ -1333,7 +1333,8 @@ internal fun DesktopScreen(
                 onRecents = nativeRecents,
                 dockBorderEnabled = desktop.dockBorderEnabled,
                 dockBorderOpacity = desktop.dockBorderOpacity,
-                dockBackground = desktop.dockBackground,
+                dockOpacity = desktop.dockBackgroundOpacity,
+                dockTint = desktop.dockTint,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }

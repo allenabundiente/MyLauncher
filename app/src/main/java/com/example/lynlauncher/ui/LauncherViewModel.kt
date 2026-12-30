@@ -201,8 +201,10 @@ data class DesktopUiState(
     val dockBorderEnabled: Boolean = true,
     /** Border opacity for the dock bar, from 0.05 to 1. */
     val dockBorderOpacity: Float = 1f,
-    /** Draw the dock bar background card. Off by default: the dock stays clear. */
-    val dockBackground: Boolean = false,
+    /** Dock bar base card opacity, 0 clear to 1 solid. The default 0 keeps the dock clear. */
+    val dockBackgroundOpacity: Float = 0f,
+    /** Dock bar base card tint id for the hologram look. See [WidgetTints]. */
+    val dockTint: String = WidgetTints.NONE,
     /** Dex (desktop mode) theme id, or DesktopTheme.FOLLOW for the active launcher theme. */
     val theme: String = DesktopTheme.FOLLOW,
 )
@@ -368,7 +370,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             dockBorderEnabled = prefs.getBoolean(KEY_DESKTOP_DOCK_BORDER, true),
             dockBorderOpacity = prefs.getFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, 1f)
                 .takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
-            dockBackground = prefs.getBoolean(KEY_DESKTOP_DOCK_BACKGROUND, false),
+            dockBackgroundOpacity = prefs.getFloat(KEY_DESKTOP_DOCK_OPACITY, Float.NaN)
+                .takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                ?: if (prefs.getBoolean(KEY_DESKTOP_DOCK_BACKGROUND, false)) 1f else 0f,
+            dockTint = WidgetTints.clean(prefs.getString(KEY_DESKTOP_DOCK_TINT, null)),
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
@@ -1858,16 +1863,48 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Turns the dock bar background card on or off. Off: only the dock frame draws. */
-    fun setDesktopDockBackground(on: Boolean) {
-        prefs.edit().putBoolean(KEY_DESKTOP_DOCK_BACKGROUND, on).apply()
+    /** Sets the dock bar base card opacity, clamped from 0 to 1. 0 keeps the dock clear. */
+    fun setDesktopDockOpacity(value: Float) {
+        val clean = value.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        prefs.edit()
+            .putFloat(KEY_DESKTOP_DOCK_OPACITY, clean)
+            .remove(KEY_DESKTOP_DOCK_BACKGROUND)
+            .apply()
         _uiState.update {
             it.copy(
-                desktop = it.desktop.copy(dockBackground = on),
-                message = if (on) "DOCK BACKGROUND: ON" else "DOCK BACKGROUND: CLEAR",
+                desktop = it.desktop.copy(dockBackgroundOpacity = clean),
+                message = "DOCK CARD OPACITY: ${(clean * 100).toInt()}%",
             )
         }
-        // The dock over other apps follows the dock background setting.
+        refreshOverlayDock()
+    }
+
+    /** Sets the dock bar base card tint for the hologram look. Only the base card changes. */
+    fun setDesktopDockTint(tint: String) {
+        val clean = WidgetTints.clean(tint)
+        val current = _uiState.value.desktop
+        // A tint needs a visible base card: raise opacity from 0 when a tint is picked.
+        val opacity = if (clean != WidgetTints.NONE && current.dockBackgroundOpacity < 0.05f) {
+            1f
+        } else {
+            current.dockBackgroundOpacity
+        }
+        val edit = prefs.edit().putString(KEY_DESKTOP_DOCK_TINT, clean)
+        if (opacity != current.dockBackgroundOpacity) {
+            edit.putFloat(KEY_DESKTOP_DOCK_OPACITY, opacity).remove(KEY_DESKTOP_DOCK_BACKGROUND)
+        }
+        edit.apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockTint = clean, dockBackgroundOpacity = opacity),
+                message = "DOCK CARD TINT: ${WidgetTints.label(clean)}",
+            )
+        }
+        refreshOverlayDock()
+    }
+
+    /** Restarts the dock over other apps so it shows the current card opacity and tint. */
+    private fun refreshOverlayDock() {
         if (_uiState.value.desktop.overlayDock) DesktopDockService.start(appContext)
     }
 
@@ -2161,6 +2198,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_DOCK_BORDER)
             .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
             .remove(KEY_DESKTOP_DOCK_BACKGROUND)
+            .remove(KEY_DESKTOP_DOCK_OPACITY)
+            .remove(KEY_DESKTOP_DOCK_TINT)
             .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
             .remove(KEY_DESKTOP_HIDDEN_USAGE)
             .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -2184,7 +2223,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     navButtons = true,
                     dockBorderEnabled = true,
                     dockBorderOpacity = 1f,
-                    dockBackground = false,
+                    dockBackgroundOpacity = 0f,
+                    dockTint = WidgetTints.NONE,
                     usageRecentPackages = emptyList(),
                 ),
                 message = "DESKTOP LAYOUT RESET",
@@ -2485,6 +2525,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_DOCK_BORDER)
                 .remove(KEY_DESKTOP_DOCK_BORDER_OPACITY)
                 .remove(KEY_DESKTOP_DOCK_BACKGROUND)
+                .remove(KEY_DESKTOP_DOCK_OPACITY)
+                .remove(KEY_DESKTOP_DOCK_TINT)
                 .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
                 .remove(KEY_DESKTOP_HIDDEN_USAGE)
                 .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -3162,7 +3204,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("pileAnimation", desktop.pileAnimation)
                             .put("dockBorderEnabled", desktop.dockBorderEnabled)
                             .put("dockBorderOpacity", desktop.dockBorderOpacity.toDouble())
-                            .put("dockBackground", desktop.dockBackground)
+                            .put("dockBackgroundOpacity", desktop.dockBackgroundOpacity.toDouble())
+                            .put("dockTint", desktop.dockTint)
                             .put("theme", desktop.theme),
                     )
                     val wallpaperFile = state.wallpaperPath?.let { path ->
@@ -3766,7 +3809,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val dockBorderOn = desktopObj.optBoolean("dockBorderEnabled", cur.dockBorderEnabled)
             val dockBorderOpacity = (desktopObj.opt("dockBorderOpacity") as? Number)
                 ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: cur.dockBorderOpacity
-            val dockBackground = desktopObj.optBoolean("dockBackground", cur.dockBackground)
+            val dockBackgroundOpacity = (desktopObj.opt("dockBackgroundOpacity") as? Number)
+                ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+                ?: if (desktopObj.has("dockBackground")) {
+                    if (desktopObj.optBoolean("dockBackground", false)) 1f else 0f
+                } else {
+                    cur.dockBackgroundOpacity
+                }
+            val dockTint = if (desktopObj.has("dockTint")) {
+                WidgetTints.clean(desktopObj.optString("dockTint", WidgetTints.NONE))
+            } else {
+                cur.dockTint
+            }
             val keys = cleanDesktopKeys(
                 desktopObj.optInt("finderKey", cur.finderKey),
                 desktopObj.optInt("appsKey", cur.appsKey),
@@ -3803,7 +3857,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 pileAnimation = desktopObj.optBoolean("pileAnimation", cur.pileAnimation),
                 dockBorderEnabled = dockBorderOn,
                 dockBorderOpacity = dockBorderOpacity,
-                dockBackground = dockBackground,
+                dockBackgroundOpacity = dockBackgroundOpacity,
+                dockTint = dockTint,
                 theme = DesktopTheme.clean(desktopObj.optString("theme", cur.theme), customThemes),
             )
             prefsEdit.putBoolean(KEY_DESKTOP_ON, next.enabled)
@@ -3846,7 +3901,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putBoolean(KEY_DESKTOP_PILE_ANIMATION, next.pileAnimation)
             prefsEdit.putBoolean(KEY_DESKTOP_DOCK_BORDER, next.dockBorderEnabled)
             prefsEdit.putFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, next.dockBorderOpacity)
-            prefsEdit.putBoolean(KEY_DESKTOP_DOCK_BACKGROUND, next.dockBackground)
+            prefsEdit.putFloat(KEY_DESKTOP_DOCK_OPACITY, next.dockBackgroundOpacity)
+            prefsEdit.putString(KEY_DESKTOP_DOCK_TINT, next.dockTint)
+            prefsEdit.remove(KEY_DESKTOP_DOCK_BACKGROUND)
             if (next.theme == DesktopTheme.FOLLOW) {
                 prefsEdit.remove(KEY_DESKTOP_THEME)
             } else {
@@ -4192,7 +4249,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_PILE_ANIMATION = "desktop_pile_animation"
         const val KEY_DESKTOP_DOCK_BORDER = "desktop_dock_border"
         const val KEY_DESKTOP_DOCK_BORDER_OPACITY = "desktop_dock_border_opacity"
+        /** Old on/off dock background flag. Read only to migrate saved data. */
         const val KEY_DESKTOP_DOCK_BACKGROUND = "desktop_dock_background"
+        const val KEY_DESKTOP_DOCK_OPACITY = "desktop_dock_opacity"
+        const val KEY_DESKTOP_DOCK_TINT = "desktop_dock_tint"
         const val KEY_DESKTOP_USAGE_CLEARED_AT = "desktop_usage_cleared_at"
         const val KEY_DESKTOP_HIDDEN_USAGE = "desktop_hidden_usage"
         const val KEY_DESKTOP_USAGE_HIDDEN_AT = "desktop_usage_hidden_at"

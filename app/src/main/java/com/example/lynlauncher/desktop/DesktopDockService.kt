@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import com.example.lynlauncher.MainActivity
 import com.example.lynlauncher.R
 import com.example.lynlauncher.data.DesktopExtras
+import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.plugin.AppOverrides
 import com.example.lynlauncher.plugin.DesktopSettings
 import com.example.lynlauncher.plugin.DesktopTheme
@@ -40,6 +41,7 @@ import com.example.lynlauncher.plugin.LynPalette
 import com.example.lynlauncher.plugin.LynPalettes
 import com.example.lynlauncher.plugin.ThemeProfiles
 import com.example.lynlauncher.plugin.ThemeStyles
+import com.example.lynlauncher.plugin.WidgetTints
 
 /**
  * Optional persistent dock over other apps. It starts only after the user allows drawing over
@@ -60,7 +62,20 @@ class DesktopDockService : Service() {
     @Volatile private var destroyed = false
 
     /** Palette, design style and background card choice for the strip. */
-    private data class StripTheme(val palette: LynPalette, val style: String, val showBackground: Boolean)
+    private data class StripTheme(
+        val palette: LynPalette,
+        val style: String,
+        val dockOpacity: Float,
+        val dockTint: String,
+    )
+
+    /** Fill and border values for the strip background. */
+    private data class StripColors(
+        val fill: Int,
+        val gradient: IntArray?,
+        val border: Int,
+        val borderWidth: Int,
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -119,42 +134,75 @@ class DesktopDockService : Service() {
         val style = runCatching { ThemeProfiles.styleFor(preset, themes) }
             .getOrDefault(ThemeStyles.GLASS)
         // The strip is a dock: it is clear by default, like the desktop dock bar.
-        val showBackground = prefs.getBoolean("desktop_dock_background", false)
-        return StripTheme(palette, style, showBackground)
+        val dockOpacity = prefs.getFloat("desktop_dock_opacity", Float.NaN)
+            .takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+            ?: if (prefs.getBoolean("desktop_dock_background", false)) 1f else 0f
+        val dockTint = WidgetTints.clean(prefs.getString("desktop_dock_tint", null))
+        return StripTheme(palette, style, dockOpacity, dockTint)
     }
 
     /** Strip fill, border color and border width in pixels for the theme style. */
-    private fun stripColors(theme: StripTheme, dp: (Int) -> Int): Triple<Int, Int, Int> {
+    private fun stripColors(theme: StripTheme, dp: (Int) -> Int): StripColors {
         val palette = theme.palette
-        // Clear dock: no fill, only the theme border shows. The fill is off by default.
         val clear = android.graphics.Color.TRANSPARENT
-        return when (ThemeStyles.clean(theme.style)) {
-            ThemeStyles.FLAT -> Triple(
-                if (theme.showBackground) palette.surfaceContrast.toArgb() else clear,
-                palette.surfaceContrast.toArgb(),
-                0,
-            )
-            ThemeStyles.OUTLINE -> Triple(
-                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.40f).toArgb() else clear,
-                palette.accentCoral.copy(alpha = 0.85f).toArgb(),
-                dp(2),
-            )
-            ThemeStyles.NEO -> Triple(
-                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.96f).toArgb() else clear,
-                palette.textOnDark.copy(alpha = 0.30f).toArgb(),
-                dp(1),
-            )
-            ThemeStyles.HUD -> Triple(
-                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.96f).toArgb() else clear,
-                palette.accentCoral.copy(alpha = 0.85f).toArgb(),
-                dp(1),
-            )
-            else -> Triple(
-                if (theme.showBackground) palette.surfaceContrast.copy(alpha = 0.90f).toArgb() else clear,
-                palette.textOnDark.copy(alpha = 0.22f).toArgb(),
-                dp(1),
-            )
+        val style = ThemeStyles.clean(theme.style)
+        val border: Int
+        val borderWidth: Int
+        val baseAlpha: Float
+        when (style) {
+            ThemeStyles.FLAT -> {
+                border = palette.surfaceContrast.toArgb()
+                borderWidth = 0
+                baseAlpha = 1f
+            }
+            ThemeStyles.OUTLINE -> {
+                border = palette.accentCoral.copy(alpha = 0.85f).toArgb()
+                borderWidth = dp(2)
+                baseAlpha = 0.40f
+            }
+            ThemeStyles.NEO -> {
+                border = palette.textOnDark.copy(alpha = 0.30f).toArgb()
+                borderWidth = dp(1)
+                baseAlpha = 0.96f
+            }
+            ThemeStyles.HUD -> {
+                border = palette.accentCoral.copy(alpha = 0.85f).toArgb()
+                borderWidth = dp(1)
+                baseAlpha = 0.96f
+            }
+            else -> {
+                border = palette.textOnDark.copy(alpha = 0.22f).toArgb()
+                borderWidth = dp(1)
+                baseAlpha = 0.90f
+            }
         }
+        val opacity = theme.dockOpacity.coerceIn(0f, 1f)
+        // Clear dock: no fill, only the theme border shows. The fill is off by default.
+        if (opacity <= 0.001f) return StripColors(clear, null, border, borderWidth)
+        val tintId = WidgetTints.clean(theme.dockTint)
+        if (tintId != WidgetTints.NONE) {
+            // Hologram tint: a top-to-bottom tint gradient, like the widget base card.
+            val tint = if (tintId == WidgetTints.ACCENT) palette.accentCoral else CyberAccents.color(tintId)
+            val top = tint.copy(alpha = 0.58f * opacity).toArgb()
+            val mid = tint.copy(alpha = 0.30f * opacity).toArgb()
+            val bottom = tint.copy(alpha = 0.44f * opacity).toArgb()
+            return StripColors(clear, intArrayOf(top, mid, bottom), border, borderWidth)
+        }
+        val fill = palette.surfaceContrast.copy(alpha = baseAlpha * opacity).toArgb()
+        return StripColors(fill, null, border, borderWidth)
+    }
+
+    /** Applies the fill mode, border color and border width to one strip background. */
+    private fun applyStripColors(background: GradientDrawable, colors: StripColors) {
+        val gradient = colors.gradient
+        if (gradient != null) {
+            background.setColors(gradient)
+            background.setGradientType(GradientDrawable.LINEAR_GRADIENT)
+            background.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM)
+        } else {
+            background.setColor(colors.fill)
+        }
+        background.setStroke(colors.borderWidth, colors.border)
     }
 
     private fun showNotification(): Boolean {
@@ -206,15 +254,14 @@ class DesktopDockService : Service() {
         }
         val palette = theme.palette
         // Colors and shape follow the Dex theme (or the launcher theme when Dex follows it).
-        val (surface, border, borderWidth) = stripColors(theme, dp)
+        val colors = stripColors(theme, dp)
         val dividerColor = palette.surfaceSecondary.copy(alpha = 0.35f).toArgb()
         val closeTint = palette.accentAmber.toArgb()
         val stripBackground = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(22).toFloat()
-            setColor(surface)
-            setStroke(borderWidth, border)
         }
+        applyStripColors(stripBackground, colors)
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -289,11 +336,8 @@ class DesktopDockService : Service() {
             ).toInt()
         }
         val palette = theme.palette
-        val (surface, border, borderWidth) = stripColors(theme, dp)
-        dockBackground?.let { background ->
-            background.setColor(surface)
-            background.setStroke(borderWidth, border)
-        }
+        val colors = stripColors(theme, dp)
+        dockBackground?.let { background -> applyStripColors(background, colors) }
         dockDivider?.setBackgroundColor(palette.surfaceSecondary.copy(alpha = 0.35f).toArgb())
         dockClose?.setTextColor(palette.accentAmber.toArgb())
         strip.invalidate()

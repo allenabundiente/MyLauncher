@@ -140,6 +140,7 @@ import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.RecentPileStyles
+import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -967,7 +968,8 @@ internal fun DesktopDock(
     onRecents: () -> Unit = {},
     dockBorderEnabled: Boolean = true,
     dockBorderOpacity: Float = 1f,
-    dockBackground: Boolean = false,
+    dockOpacity: Float = 0f,
+    dockTint: String = WidgetTints.NONE,
     folders: Map<String, List<String>> = emptyMap(),
     dropTarget: String? = null,
     onOpenFolder: (String) -> Unit = {},
@@ -1069,7 +1071,8 @@ internal fun DesktopDock(
                         elevation = 20.dp,
                         showBorder = dockBorderEnabled,
                         borderOpacity = dockBorderOpacity,
-                        showFill = dockBackground,
+                        opacityScale = dockOpacity.coerceIn(0f, 1f),
+                        holoTint = widgetTintColor(dockTint, palette),
                     ),
             )
             Row(

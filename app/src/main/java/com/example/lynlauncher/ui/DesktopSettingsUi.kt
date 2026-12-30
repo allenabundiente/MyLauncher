@@ -140,6 +140,7 @@ import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.FolderSpec
 import com.example.lynlauncher.plugin.KeyNames
 import com.example.lynlauncher.plugin.RecentPileStyles
+import com.example.lynlauncher.plugin.WidgetTints
 import com.example.lynlauncher.theme.LocalLynCardOverrides
 import com.example.lynlauncher.theme.LocalLynClean
 import com.example.lynlauncher.theme.LocalLynEffects
@@ -350,15 +351,25 @@ internal fun DesktopSettingsDialog(
                 }
                     } else {
                         DesktopSettingsSection("DOCK LOOK")
-                        DesktopSettingsToggle(
-                            label = "BACKGROUND CARD",
-                            on = desktop.dockBackground,
-                        ) { on ->
-                            feedback?.toggle()
-                            viewModel.setDesktopDockBackground(on)
+                        DesktopSettingsSlider(
+                            label = "CARD OPACITY",
+                            value = desktop.dockBackgroundOpacity,
+                            range = 0f..1f,
+                            format = { "${(it * 100).toInt()}%" },
+                        ) { value -> viewModel.setDesktopDockOpacity(value) }
+                        DesktopSettingsChipLine(label = "HOLOGRAM TINT") {
+                            WidgetTints.ALL.forEach { id ->
+                                DesktopSettingsChoiceChip(
+                                    label = WidgetTints.label(id),
+                                    selected = WidgetTints.clean(desktop.dockTint) == id,
+                                ) {
+                                    feedback?.toggle()
+                                    viewModel.setDesktopDockTint(id)
+                                }
+                            }
                         }
                         Text(
-                            text = "OFF KEEPS THE DOCK CLEAR. TURN ON TO SHOW THE DOCK CARD.",
+                            text = "0% KEEPS THE DOCK CLEAR. TINT COLORS THE BASE CARD ONLY.",
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,

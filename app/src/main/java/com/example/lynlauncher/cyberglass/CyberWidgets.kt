@@ -85,6 +85,11 @@ import com.example.lynlauncher.ui.controllerDialog
 import com.example.lynlauncher.ui.NowPlayingState
 import com.example.lynlauncher.ui.PlayPauseGlyph
 import com.example.lynlauncher.ui.PrevGlyph
+import com.example.lynlauncher.ui.SettingsActionChip
+import com.example.lynlauncher.ui.SettingsChipRow
+import com.example.lynlauncher.ui.SettingsChoiceChip
+import com.example.lynlauncher.ui.SettingsSliderRow
+import com.example.lynlauncher.ui.SettingsToggleRow
 import com.example.lynlauncher.ui.glass
 import com.example.lynlauncher.ui.navClickable
 import com.example.lynlauncher.ui.navCombinedClickable
@@ -1322,7 +1327,7 @@ internal fun CyberWidgetVariantDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                CyberDialogChip("CLOSE", onClick = onDismiss)
+                SettingsActionChip(label = "CLOSE") { onDismiss() }
             }
             Spacer(Modifier.height(8.dp))
             CyberWidgets.variants(widgetType).forEach { style ->
@@ -1420,7 +1425,7 @@ internal fun CyberWidgetStyleDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                CyberDialogChip("CLOSE", onClick = onDismiss)
+                SettingsActionChip(label = "CLOSE") { onDismiss() }
             }
             Spacer(Modifier.height(8.dp))
             Column(
@@ -1428,205 +1433,83 @@ internal fun CyberWidgetStyleDialog(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CyberDialogChips(
-                    label = "ACCENT",
-                    options = listOf("GLOBAL" to (draft.accent == CyberWidgetStyle.DEFAULT)) +
-                        CyberAccents.ALL.map { CyberAccents.label(it) to (draft.accent == it) },
-                ) { index ->
-                    draft = draft.copy(
-                        accent = if (index == 0) CyberWidgetStyle.DEFAULT else CyberAccents.ALL[index - 1],
-                    )
+                SettingsChipRow(label = "ACCENT") {
+                    SettingsChoiceChip(
+                        label = "GLOBAL",
+                        selected = draft.accent == CyberWidgetStyle.DEFAULT,
+                    ) { draft = draft.copy(accent = CyberWidgetStyle.DEFAULT) }
+                    CyberAccents.ALL.forEach { id ->
+                        SettingsChoiceChip(label = CyberAccents.label(id), selected = draft.accent == id) {
+                            draft = draft.copy(accent = id)
+                        }
+                    }
                 }
-                CyberDialogChips(
-                    label = "CORNER STYLE",
-                    options = listOf("GLOBAL" to (draft.corner == CyberWidgetStyle.DEFAULT)) +
-                        CyberCorners.ALL.map { CyberCorners.label(it) to (draft.corner == it) },
-                ) { index ->
-                    draft = draft.copy(
-                        corner = if (index == 0) CyberWidgetStyle.DEFAULT else CyberCorners.ALL[index - 1],
-                    )
+                SettingsChipRow(label = "CORNER STYLE") {
+                    SettingsChoiceChip(
+                        label = "GLOBAL",
+                        selected = draft.corner == CyberWidgetStyle.DEFAULT,
+                    ) { draft = draft.copy(corner = CyberWidgetStyle.DEFAULT) }
+                    CyberCorners.ALL.forEach { id ->
+                        SettingsChoiceChip(label = CyberCorners.label(id), selected = draft.corner == id) {
+                            draft = draft.copy(corner = id)
+                        }
+                    }
                 }
-                CyberDialogChips(
-                    label = "BORDER DECORATION",
-                    options = listOf("GLOBAL" to (draft.border == CyberWidgetStyle.DEFAULT)) +
-                        CyberBorders.ALL.map { CyberBorders.label(it) to (draft.border == it) },
-                ) { index ->
-                    draft = draft.copy(
-                        border = if (index == 0) CyberWidgetStyle.DEFAULT else CyberBorders.ALL[index - 1],
-                    )
+                SettingsChipRow(label = "BORDER DECORATION") {
+                    SettingsChoiceChip(
+                        label = "GLOBAL",
+                        selected = draft.border == CyberWidgetStyle.DEFAULT,
+                    ) { draft = draft.copy(border = CyberWidgetStyle.DEFAULT) }
+                    CyberBorders.ALL.forEach { id ->
+                        SettingsChoiceChip(label = CyberBorders.label(id), selected = draft.border == id) {
+                            draft = draft.copy(border = id)
+                        }
+                    }
                 }
-                CyberDialogSlider(
+                val followBlur = draft.blur < 0f
+                val shownBlur = if (followBlur) global.blur else draft.blur
+                SettingsToggleRow(
+                    label = "BLUR SOURCE",
+                    on = followBlur,
+                    onLabel = "GLOBAL",
+                    offLabel = "CUSTOM",
+                ) { follow ->
+                    draft = draft.copy(blur = if (follow) CyberWidgetStyle.FOLLOW else shownBlur)
+                }
+                SettingsSliderRow(
                     label = "BLUR STRENGTH",
-                    value = draft.blur,
-                    globalValue = global.blur,
-                    follows = draft.blur < 0f,
+                    value = shownBlur,
                     range = 0f..1f,
                     format = { (it * 100).toInt().toString() + "%" },
-                    onFollow = { draft = draft.copy(blur = CyberWidgetStyle.FOLLOW) },
-                    onValue = { next -> draft = draft.copy(blur = next) },
-                )
-                CyberDialogSlider(
+                    live = true,
+                ) { next -> draft = draft.copy(blur = next.coerceIn(0f, 1f)) }
+                val followOpacity = draft.opacity < 0f
+                val shownOpacity = if (followOpacity) global.opacity else draft.opacity
+                SettingsToggleRow(
+                    label = "OPACITY SOURCE",
+                    on = followOpacity,
+                    onLabel = "GLOBAL",
+                    offLabel = "CUSTOM",
+                ) { follow ->
+                    draft = draft.copy(opacity = if (follow) CyberWidgetStyle.FOLLOW else shownOpacity)
+                }
+                SettingsSliderRow(
                     label = "GLASS OPACITY",
-                    value = draft.opacity,
-                    globalValue = global.opacity,
-                    follows = draft.opacity < 0f,
+                    value = shownOpacity,
                     range = 0.4f..1f,
                     format = { (it * 100).toInt().toString() + "%" },
-                    onFollow = { draft = draft.copy(opacity = CyberWidgetStyle.FOLLOW) },
-                    onValue = { next -> draft = draft.copy(opacity = next) },
-                )
+                    live = true,
+                ) { next -> draft = draft.copy(opacity = next.coerceIn(0.4f, 1f)) }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CyberDialogChip("USE GLOBAL FOR ALL", onClick = {
+                SettingsActionChip(label = "USE GLOBAL FOR ALL") {
                     draft = CyberWidgetStyle.NONE
-                })
-                CyberDialogChip("SAVE", accent = true, onClick = { onSave(CyberWidgetStyle.clean(draft)) })
+                }
+                SettingsActionChip(label = "SAVE", primary = true) { onSave(CyberWidgetStyle.clean(draft)) }
             }
         }
-    }
-}
-
-@Composable
-private fun CyberDialogChips(
-    label: String,
-    options: List<Pair<String, Boolean>>,
-    onPick: (Int) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    Text(
-        text = label,
-        color = palette.accentAmber,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 9.sp,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, (text, chosen) ->
-            val shape = RoundedCornerShape(999.dp)
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .navFocus(shape)
-                    .clip(shape)
-                    .background(if (chosen) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
-                    .then(if (chosen) Modifier.border(1.5.dp, palette.accentAmber, shape) else Modifier)
-                    .semantics {
-                        contentDescription = text
-                        selected = chosen
-                    }
-                    .navClickable(onClickLabel = text) { onPick(index) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = text,
-                    color = if (chosen) palette.bg else palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.7.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CyberDialogSlider(
-    label: String,
-    value: Float,
-    globalValue: Float,
-    follows: Boolean,
-    range: ClosedFloatingPointRange<Float>,
-    format: (Float) -> String,
-    onFollow: () -> Unit,
-    onValue: (Float) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    val shown = if (follows) globalValue else value
-    var local by remember(shown, follows) { mutableStateOf(shown) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            letterSpacing = 0.9.sp,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CyberDialogChip(
-                label = if (follows) "GLOBAL · " + format(local) else "CUSTOM",
-                accent = follows,
-                onClick = { if (!follows) onFollow() },
-            )
-        }
-    }
-    Slider(
-        value = local,
-        onValueChange = { local = it.coerceIn(range.start, range.endInclusive) },
-        onValueChangeFinished = { onValue(local) },
-        valueRange = range,
-        colors = SliderDefaults.colors(
-            thumbColor = palette.accentCoral,
-            activeTrackColor = palette.accentCoral,
-            inactiveTrackColor = palette.surfaceSecondary.copy(alpha = 0.35f),
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .navFocus(RoundedCornerShape(12.dp))
-            .navSlider(local, range) { next ->
-                local = next
-                onValue(next)
-            }
-            .semantics { contentDescription = label },
-    )
-}
-
-@Composable
-private fun CyberDialogChip(
-    label: String,
-    accent: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .heightIn(min = 34.dp)
-            .navFocus(shape)
-            .clip(shape)
-            .background(
-                if (accent) palette.accentCoral.copy(alpha = 0.85f) else palette.surfaceSecondary.copy(alpha = 0.22f),
-            )
-            .navClickable(onClickLabel = label) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (accent) palette.bg else palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-        )
     }
 }

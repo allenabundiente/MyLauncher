@@ -164,12 +164,12 @@ fun WidgetLookDialog(
             Spacer(Modifier.height(12.dp))
 
             val activeLook = CardLooks.match(cardOpacity, tintId)
-            LookChipRow(
-                title = "CARD LOOK",
+            SettingsChipRow(
+                label = "CARD LOOK",
                 value = activeLook?.label ?: "CUSTOM",
             ) {
                 CardLooks.ALL.forEach { preset ->
-                    LookChoiceChip(
+                    SettingsChoiceChip(
                         label = preset.label,
                         selected = activeLook?.id == preset.id,
                         swatch = if (preset.tint == WidgetTints.NONE) null else widgetTintColor(preset.tint, palette),
@@ -182,13 +182,13 @@ fun WidgetLookDialog(
             }
             Spacer(Modifier.height(8.dp))
 
-            LookSlider(
+            SettingsSliderRow(
                 label = "CARD OPACITY",
-                valueText = "${(cardOpacity * 100).toInt()}%",
                 value = cardOpacity,
                 range = 0f..1f,
-                onChange = { cardOpacity = it },
-            )
+                format = { "${(it * 100).toInt()}%" },
+                live = true,
+            ) { cardOpacity = it }
             Spacer(Modifier.height(8.dp))
 
             LookTintRow(
@@ -205,73 +205,66 @@ fun WidgetLookDialog(
                 val green = channels.second
                 val blue = channels.third
                 Spacer(Modifier.height(6.dp))
-                LookSlider(
+                SettingsSliderRow(
                     label = "TINT RED",
-                    valueText = red.toString(),
                     value = red.toFloat(),
                     range = 0f..255f,
-                    onChange = { tintId = WidgetTints.customFromChannels(it.toInt(), green, blue) },
-                )
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(it.toInt(), green, blue) }
                 Spacer(Modifier.height(6.dp))
-                LookSlider(
+                SettingsSliderRow(
                     label = "TINT GREEN",
-                    valueText = green.toString(),
                     value = green.toFloat(),
                     range = 0f..255f,
-                    onChange = { tintId = WidgetTints.customFromChannels(red, it.toInt(), blue) },
-                )
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(red, it.toInt(), blue) }
                 Spacer(Modifier.height(6.dp))
-                LookSlider(
+                SettingsSliderRow(
                     label = "TINT BLUE",
-                    valueText = blue.toString(),
                     value = blue.toFloat(),
                     range = 0f..255f,
-                    onChange = { tintId = WidgetTints.customFromChannels(red, green, it.toInt()) },
-                )
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(red, green, it.toInt()) }
             }
             Spacer(Modifier.height(8.dp))
 
-            LookToggleRow(
-                title = "BORDER",
-                value = if (borderOn) "ON" else "OFF",
-                active = borderOn,
-            ) { borderOn = !borderOn }
+            SettingsToggleRow(
+                label = "BORDER",
+                on = borderOn,
+            ) { borderOn = it }
             Spacer(Modifier.height(10.dp))
 
             if (borderOn) {
-                LookSlider(
+                SettingsSliderRow(
                     label = "BORDER OPACITY",
-                    valueText = "${(borderOpacity * 100).toInt()}%",
                     value = borderOpacity,
                     range = 0.05f..1f,
-                    onChange = { borderOpacity = it },
-                )
+                    format = { "${(it * 100).toInt()}%" },
+                    live = true,
+                ) { borderOpacity = it }
                 Spacer(Modifier.height(6.dp))
             }
 
-            LookToggleRow(
-                title = "CUSTOM CORNER RADIUS",
-                value = if (useCustomRadius) "ON" else "DEFAULT ${geometry.cardRadiusDp.toInt()} DP",
-                active = useCustomRadius,
-            ) { useCustomRadius = !useCustomRadius }
+            SettingsToggleRow(
+                label = "CUSTOM CORNER RADIUS",
+                on = useCustomRadius,
+                offLabel = "DEFAULT ${geometry.cardRadiusDp.toInt()} DP",
+            ) { useCustomRadius = it }
             Spacer(Modifier.height(8.dp))
             if (useCustomRadius) {
-                LookSlider(
+                SettingsSliderRow(
                     label = "CORNER RADIUS",
-                    valueText = "${radius.toInt()} DP",
                     value = radius,
                     range = 0f..40f,
-                    onChange = { radius = it },
-                )
+                    format = { "${it.toInt()} DP" },
+                    live = true,
+                ) { radius = it }
                 Spacer(Modifier.height(6.dp))
             }
-            Text(
-                text = "SAVED FOR THIS WIDGET ONLY. TINT COLORS THE BASE CARD ONLY: CONTENT AND BORDERS KEEP THEIR COLORS.",
-                color = palette.mutedText,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 8.sp,
-                lineHeight = 12.sp,
-            )
+            SettingsNote("SAVED FOR THIS WIDGET ONLY. TINT COLORS THE BASE CARD ONLY: CONTENT AND BORDERS KEEP THEIR COLORS.")
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -460,99 +453,13 @@ internal fun DialogChip(label: String, bg: Color, fg: Color, onClick: () -> Unit
     }
 }
 
-/** Title row plus a scrollable row of chips, shared by card look presets and tint choices. */
-@Composable
-private fun LookChipRow(title: String, value: String, chips: @Composable () -> Unit) {
-    val palette = LocalLynPalette.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                color = palette.textOnDark,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp,
-            )
-            Text(
-                text = value,
-                color = palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            chips()
-        }
-    }
-}
-
-/** One chip for a card look preset or tint choice, with an optional color swatch. */
-@Composable
-private fun LookChoiceChip(
-    label: String,
-    selected: Boolean,
-    swatch: Color?,
-    description: String = label,
-    onClick: () -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    val shape = RoundedCornerShape(999.dp)
-    Row(
-        modifier = Modifier
-            .heightIn(min = 32.dp)
-            .navFocus(shape)
-            .clip(shape)
-            .background(if (selected) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.20f))
-            .then(if (selected) Modifier.border(1.dp, palette.accentAmber, shape) else Modifier)
-            .semantics {
-                contentDescription = description
-                this.selected = selected
-            }
-            .navClickable(onClickLabel = description) { onClick() }
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (swatch != null) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(swatch),
-            )
-        }
-        Text(
-            text = label,
-            color = if (selected) palette.bg else palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = 0.6.sp,
-            maxLines = 1,
-        )
-    }
-}
-
 @Composable
 private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
     val palette = LocalLynPalette.current
     val current = WidgetTints.clean(selectedId)
     val customOn = WidgetTints.isCustom(current)
-    LookChipRow(
-        title = "HOLOGRAM TINT",
+    SettingsChipRow(
+        label = "HOLOGRAM TINT",
         value = if (customOn) {
             "CUSTOM ${WidgetTints.customHex(current).orEmpty()}"
         } else {
@@ -560,14 +467,14 @@ private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
         },
     ) {
         WidgetTints.ALL.forEach { id ->
-            LookChoiceChip(
+            SettingsChoiceChip(
                 label = WidgetTints.label(id),
                 selected = current == id,
                 swatch = widgetTintColor(id, palette),
                 description = "Tint ${WidgetTints.label(id)}",
             ) { onPick(id) }
         }
-        LookChoiceChip(
+        SettingsChoiceChip(
             label = "CUSTOM",
             selected = customOn,
             swatch = if (customOn) widgetTintColor(current, palette) else palette.accentCoral,
@@ -577,90 +484,3 @@ private fun LookTintRow(selectedId: String, onPick: (String) -> Unit) {
         }
     }
 }
-
-@Composable
-private fun LookToggleRow(title: String, value: String, active: Boolean, onClick: () -> Unit) {
-    val palette = LocalLynPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navFocus(RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
-            .navClickable(onClickLabel = title) { onClick() }
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            letterSpacing = 0.9.sp,
-        )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (active) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.25f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-        ) {
-            Text(
-                text = value,
-                color = if (active) palette.bg else palette.textOnDark,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LookSlider(
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                color = palette.textOnDark,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp,
-            )
-            Text(
-                text = valueText,
-                color = palette.accentAmber,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-            )
-        }
-        androidx.compose.material3.Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = { onChange(it.coerceIn(range.start, range.endInclusive)) },
-            valueRange = range,
-            colors = androidx.compose.material3.SliderDefaults.colors(
-                thumbColor = palette.accentCoral,
-                activeTrackColor = palette.accentCoral,
-                inactiveTrackColor = palette.surfaceSecondary.copy(alpha = 0.35f),
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .navFocus(RoundedCornerShape(12.dp))
-                .navSlider(value.coerceIn(range.start, range.endInclusive), range, onChange)
-                .semantics { contentDescription = label },
-        )
-    }
-}
-

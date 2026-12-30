@@ -228,8 +228,8 @@ internal fun DesktopSettingsDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                DesktopSettingsChoiceChip(label = "GENERAL", selected = page == 0) { page = 0 }
-                DesktopSettingsChoiceChip(label = "DOCK & WIDGETS", selected = page == 1) { page = 1 }
+                SettingsChoiceChip(label = "GENERAL", selected = page == 0) { page = 0 }
+                SettingsChoiceChip(label = "DOCK & WIDGETS", selected = page == 1) { page = 1 }
             }
             DesktopMenuDivider()
             key(page) {
@@ -241,24 +241,24 @@ internal fun DesktopSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (page == 0) {
-                DesktopSettingsSection("DOCK")
-                DesktopSettingsToggle(
+                SettingsSectionTitle("DOCK")
+                SettingsToggleRow(
                     label = "HOME & RECENTS BUTTONS",
                     on = desktop.navButtons,
                 ) { on ->
                     feedback?.toggle()
                     viewModel.setDesktopNavButtons(on)
                 }
-                DesktopSettingsToggle(
+                SettingsToggleRow(
                     label = "SHOW RECENTS IN DOCK",
                     on = desktop.showRecents,
                 ) { on ->
                     feedback?.toggle()
                     viewModel.setDesktopShowRecents(on)
                 }
-                DesktopSettingsChipLine(label = "RECENT DOCK ICONS") {
+                SettingsChipRow(label = "RECENT DOCK ICONS") {
                     for (count in DesktopSettings.MIN_DOCK_RECENT_ICONS..DesktopSettings.MAX_DOCK_RECENT_ICONS) {
-                        DesktopSettingsChoiceChip(
+                        SettingsChoiceChip(
                             label = count.toString(),
                             selected = desktop.recentCount == count,
                         ) {
@@ -268,9 +268,9 @@ internal fun DesktopSettingsDialog(
                     }
                 }
                 val pileStyle = RecentPileStyles.clean(desktop.pileStyle)
-                DesktopSettingsChipLine(label = "PILE STYLE") {
+                SettingsChipRow(label = "PILE STYLE") {
                     RecentPileStyles.ALL.forEach { id ->
-                        DesktopSettingsChoiceChip(
+                        SettingsChoiceChip(
                             label = RecentPileStyles.label(id),
                             selected = pileStyle == id,
                         ) {
@@ -279,7 +279,7 @@ internal fun DesktopSettingsDialog(
                         }
                     }
                 }
-                DesktopSettingsToggle(
+                SettingsToggleRow(
                     label = "PILE ANIMATION",
                     on = desktop.pileAnimation,
                 ) { on ->
@@ -299,21 +299,21 @@ internal fun DesktopSettingsDialog(
                         fontSize = 9.sp,
                         letterSpacing = 0.7.sp,
                     )
-                    DesktopSettingsChoiceChip(
+                    SettingsChoiceChip(
                         label = "CLEAR RECENT APPS",
                         selected = false,
                         onClick = { viewModel.clearDesktopRecents() },
                     )
                 }
-                DesktopSettingsSection("APP FINDER CARD")
-                DesktopSettingsToggle(
+                SettingsSectionTitle("APP FINDER CARD")
+                SettingsToggleRow(
                     label = "APP FINDER CARD",
                     on = desktop.finder,
                 ) { on ->
                     feedback?.toggle()
                     viewModel.setDesktopFinder(on)
                 }
-                DesktopSettingsSection("SHORTCUTS  CTRL + KEY")
+                SettingsSectionTitle("SHORTCUTS  CTRL + KEY")
                 DesktopSettingsKeyRow(
                     label = "RADIAL MENU",
                     keyCode = desktop.radialKey,
@@ -354,11 +354,11 @@ internal fun DesktopSettingsDialog(
                     )
                 }
                     } else {
-                        DesktopSettingsSection("DOCK LOOK")
+                        SettingsSectionTitle("DOCK LOOK")
                         val dockLook = CardLooks.match(desktop.dockBackgroundOpacity, desktop.dockTint)
-                        DesktopSettingsChipLine(label = "CARD LOOK") {
+                        SettingsChipRow(label = "CARD LOOK") {
                             CardLooks.ALL.forEach { preset ->
-                                DesktopSettingsChoiceChip(
+                                SettingsChoiceChip(
                                     label = preset.label,
                                     selected = dockLook?.id == preset.id,
                                 ) {
@@ -367,7 +367,7 @@ internal fun DesktopSettingsDialog(
                                 }
                             }
                         }
-                        DesktopSettingsSlider(
+                        SettingsSliderRow(
                             label = "CARD OPACITY",
                             value = desktop.dockBackgroundOpacity,
                             range = 0f..1f,
@@ -375,9 +375,9 @@ internal fun DesktopSettingsDialog(
                         ) { value -> viewModel.setDesktopDockOpacity(value) }
                         val dockTint = WidgetTints.clean(desktop.dockTint)
                         val customTint = WidgetTints.isCustom(dockTint)
-                        DesktopSettingsChipLine(label = "HOLOGRAM TINT") {
+                        SettingsChipRow(label = "HOLOGRAM TINT") {
                             WidgetTints.ALL.forEach { id ->
-                                DesktopSettingsChoiceChip(
+                                SettingsChoiceChip(
                                     label = WidgetTints.label(id),
                                     selected = dockTint == id,
                                 ) {
@@ -385,7 +385,7 @@ internal fun DesktopSettingsDialog(
                                     viewModel.setDesktopDockTint(id)
                                 }
                             }
-                            DesktopSettingsChoiceChip(label = "CUSTOM", selected = customTint) {
+                            SettingsChoiceChip(label = "CUSTOM", selected = customTint) {
                                 feedback?.toggle()
                                 val picked = if (customTint) {
                                     dockTint
@@ -400,7 +400,7 @@ internal fun DesktopSettingsDialog(
                             val red = channels.first
                             val green = channels.second
                             val blue = channels.third
-                            DesktopSettingsSlider(
+                            SettingsSliderRow(
                                 label = "TINT RED",
                                 value = red.toFloat(),
                                 range = 0f..255f,
@@ -408,7 +408,7 @@ internal fun DesktopSettingsDialog(
                             ) { value ->
                                 viewModel.setDesktopDockTint(WidgetTints.customFromChannels(value.toInt(), green, blue))
                             }
-                            DesktopSettingsSlider(
+                            SettingsSliderRow(
                                 label = "TINT GREEN",
                                 value = green.toFloat(),
                                 range = 0f..255f,
@@ -416,7 +416,7 @@ internal fun DesktopSettingsDialog(
                             ) { value ->
                                 viewModel.setDesktopDockTint(WidgetTints.customFromChannels(red, value.toInt(), blue))
                             }
-                            DesktopSettingsSlider(
+                            SettingsSliderRow(
                                 label = "TINT BLUE",
                                 value = blue.toFloat(),
                                 range = 0f..255f,
@@ -425,14 +425,8 @@ internal fun DesktopSettingsDialog(
                                 viewModel.setDesktopDockTint(WidgetTints.customFromChannels(red, green, value.toInt()))
                             }
                         }
-                        Text(
-                            text = "0% KEEPS THE DOCK CLEAR. TINT COLORS THE BASE CARD ONLY. CUSTOM USES THE RGB SLIDERS.",
-                            color = palette.mutedText,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 8.sp,
-                            lineHeight = 12.sp,
-                        )
-                        DesktopSettingsToggle(
+                        SettingsNote("0% KEEPS THE DOCK CLEAR. TINT COLORS THE BASE CARD ONLY. CUSTOM USES THE RGB SLIDERS.")
+                        SettingsToggleRow(
                             label = "DOCK BORDER",
                             on = desktop.dockBorderEnabled,
                         ) { on ->
@@ -440,39 +434,27 @@ internal fun DesktopSettingsDialog(
                             viewModel.setDesktopDockBorder(on)
                         }
                         if (desktop.dockBorderEnabled) {
-                            DesktopSettingsSlider(
+                            SettingsSliderRow(
                                 label = "BORDER OPACITY",
                                 value = desktop.dockBorderOpacity,
                                 range = 0.05f..1f,
                                 format = { "${(it * 100).toInt()}%" },
                             ) { value -> viewModel.setDesktopDockBorderOpacity(value) }
                         }
-                        Text(
-                            text = "DOCK BAR BORDER",
-                            color = palette.mutedText,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 8.sp,
-                            lineHeight = 12.sp,
-                        )
-                        DesktopSettingsSection("DESKTOP WIDGETS")
+                        SettingsNote("DOCK BAR BORDER")
+                        SettingsSectionTitle("DESKTOP WIDGETS")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            DesktopSettingsChoiceChip(label = "ADD WIDGET", selected = false) { onAddWidget() }
+                            SettingsChoiceChip(label = "ADD WIDGET", selected = false) { onAddWidget() }
                             if (widgets.isNotEmpty()) {
-                                DesktopSettingsChoiceChip(label = "MOVE & RESIZE", selected = false) { onWidgetEdit() }
+                                SettingsChoiceChip(label = "MOVE & RESIZE", selected = false) { onWidgetEdit() }
                             }
                         }
                         if (widgets.isEmpty()) {
-                            Text(
-                                text = "NO DESKTOP WIDGETS YET. TAP ADD WIDGET.",
-                                color = palette.mutedText,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 8.sp,
-                                lineHeight = 12.sp,
-                            )
+                            SettingsNote("NO DESKTOP WIDGETS YET. TAP ADD WIDGET.")
                         } else {
                             widgets.forEach { widget ->
                                 val cardShape = RoundedCornerShape(12.dp)
@@ -513,16 +495,16 @@ internal fun DesktopSettingsDialog(
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        DesktopSettingsChoiceChip(label = "LOOK", selected = false) {
+                                        SettingsChoiceChip(label = "LOOK", selected = false) {
                                             onWidgetLook(widget.id)
                                         }
                                         if (BentoCardTypes.hasVariants(widget.type) || CyberWidgets.isType(widget.type)) {
-                                            DesktopSettingsChoiceChip(label = "STYLE", selected = false) {
+                                            SettingsChoiceChip(label = "STYLE", selected = false) {
                                                 onWidgetStyle(widget.id)
                                             }
                                         }
                                         if (cyberAddonOn) {
-                                            DesktopSettingsChoiceChip(label = "CYBER STYLE", selected = false) {
+                                            SettingsChoiceChip(label = "CYBER STYLE", selected = false) {
                                                 onWidgetCyberStyle(widget.id)
                                             }
                                         }
@@ -578,149 +560,6 @@ internal fun DesktopSettingsDialog(
             },
         )
     }
-}
-
-@Composable
-internal fun DesktopSettingsSection(title: String) {
-    val palette = LocalLynPalette.current
-    Text(
-        text = title,
-        color = palette.accentAmber,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 9.sp,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
-internal fun DesktopSettingsToggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    val palette = LocalLynPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 0.7.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            DesktopSettingsChoiceChip(label = "ON", selected = on) { onChange(true) }
-            DesktopSettingsChoiceChip(label = "OFF", selected = !on) { onChange(false) }
-        }
-    }
-}
-
-@Composable
-internal fun DesktopSettingsChipLine(label: String, chips: @Composable () -> Unit) {
-    val palette = LocalLynPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 0.7.sp,
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            chips()
-        }
-    }
-}
-
-@Composable
-internal fun DesktopSettingsChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalLynPalette.current
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .navFocus(shape)
-            .clip(shape)
-            .background(
-                if (selected) palette.accentCoral.copy(alpha = 0.24f) else palette.surfaceSecondary.copy(alpha = 0.16f),
-            )
-            .semantics {
-                contentDescription = label
-                this.selected = selected
-            }
-            .navClickable(onClickLabel = label) { onClick() }
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = label,
-            color = if (selected) palette.accentAmber else palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = 0.6.sp,
-        )
-    }
-}
-
-@Composable
-internal fun DesktopSettingsSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    format: (Float) -> String,
-    onCommit: (Float) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    var local by remember(value) { mutableFloatStateOf(value) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 0.7.sp,
-        )
-        Text(
-            text = format(local),
-            color = palette.accentAmber,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = 0.6.sp,
-        )
-    }
-    Slider(
-        value = local,
-        onValueChange = { local = it.coerceIn(range.start, range.endInclusive) },
-        onValueChangeFinished = { onCommit(local) },
-        valueRange = range,
-        colors = SliderDefaults.colors(
-            thumbColor = palette.accentCoral,
-            activeTrackColor = palette.accentCoral,
-            inactiveTrackColor = palette.surfaceSecondary.copy(alpha = 0.35f),
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .navFocus(RoundedCornerShape(12.dp))
-            .navSlider(local, range) { next ->
-                local = next
-                onCommit(next)
-            }
-            .semantics { contentDescription = label },
-    )
 }
 
 @Composable

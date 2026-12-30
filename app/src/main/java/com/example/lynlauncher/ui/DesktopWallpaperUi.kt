@@ -82,43 +82,30 @@ internal fun DesktopWallpaperDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                DesktopSettingsSection("STYLE")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                SettingsChipRow(label = "STYLE") {
                     WallpaperStyles.ALL.forEach { option ->
-                        DesktopSettingsChoiceChip(
+                        SettingsChoiceChip(
                             label = option.uppercase(),
                             selected = style == option,
-                            onClick = { onSetStyle(option) },
-                        )
+                        ) { onSetStyle(option) }
                     }
                 }
-                DesktopSettingsSlider(
+                SettingsSliderRow(
                     label = "STRENGTH",
                     value = design.wallpaperStrength,
                     range = 0.15f..1f,
                     format = { "${(it * 100f).roundToInt()}%" },
-                    onCommit = onSetStrength,
+                    onValueChange = onSetStrength,
                 )
-                DesktopSettingsSection("WALLPAPER BLUR")
-                DesktopSettingsToggle(
+                SettingsSectionTitle("WALLPAPER BLUR")
+                SettingsToggleRow(
                     label = "BLUR WALLPAPER",
                     on = design.wallpaperBlur,
                 ) { onSetBlur(it) }
-                Text(
-                    text = "OFF keeps wallpaper crisp. Panel blur stays.",
-                    color = palette.mutedText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 8.sp,
-                    lineHeight = 12.sp,
-                )
-                DesktopSettingsSection("CUSTOM IMAGE")
-                Text(
-                    text = when {
+                SettingsNote("OFF keeps wallpaper crisp. Panel blur stays.")
+                SettingsSectionTitle("CUSTOM IMAGE")
+                SettingsNote(
+                    when {
                         style == WallpaperStyles.CUSTOM && wallpaperPath != null ->
                             "CUSTOM IMAGE SET."
                         style == WallpaperStyles.CUSTOM ->
@@ -126,10 +113,6 @@ internal fun DesktopWallpaperDialog(
                         else ->
                             "PICKING AN IMAGE USES CUSTOM STYLE."
                     },
-                    color = palette.mutedText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 8.sp,
-                    lineHeight = 12.sp,
                 )
                 PillButton(
                     label = if (style == WallpaperStyles.CUSTOM && wallpaperPath != null) {

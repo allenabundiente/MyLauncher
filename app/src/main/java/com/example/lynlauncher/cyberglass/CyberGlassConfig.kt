@@ -50,186 +50,19 @@ import com.example.lynlauncher.addons.AddonCatalog
 import com.example.lynlauncher.plugin.DesktopWidget
 import com.example.lynlauncher.theme.LocalLynGeometry
 import com.example.lynlauncher.theme.LocalLynPalette
+import com.example.lynlauncher.ui.SettingsCard
+import com.example.lynlauncher.ui.SettingsChipOptions
+import com.example.lynlauncher.ui.SettingsChipRow
+import com.example.lynlauncher.ui.SettingsChoiceChip
+import com.example.lynlauncher.ui.SettingsFieldLabel
+import com.example.lynlauncher.ui.SettingsNote
+import com.example.lynlauncher.ui.SettingsSectionTitle
+import com.example.lynlauncher.ui.SettingsSliderRow
+import com.example.lynlauncher.ui.SettingsToggleRow
 import com.example.lynlauncher.ui.glass
 import com.example.lynlauncher.ui.navClickable
 import com.example.lynlauncher.ui.navFocus
 import com.example.lynlauncher.ui.navSlider
-
-@Composable
-private fun CyberCard(content: @Composable ColumnScope.() -> Unit) {
-    val palette = LocalLynPalette.current
-    val radius = LocalLynGeometry.current.cardRadiusDp.dp
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(palette.surfaceContrast, RoundedCornerShape(radius))
-            .padding(18.dp),
-        content = content,
-    )
-}
-
-@Composable
-private fun CyberLabel(text: String) {
-    val palette = LocalLynPalette.current
-    Text(
-        text = text,
-        color = palette.accentAmber,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        letterSpacing = 1.sp,
-    )
-    Spacer(Modifier.height(6.dp))
-}
-
-@Composable
-private fun CyberNote(text: String) {
-    val palette = LocalLynPalette.current
-    Text(
-        text = text,
-        color = palette.mutedText,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-    )
-}
-
-@Composable
-private fun CyberChips(
-    options: List<Pair<String, Boolean>>,
-    onPick: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, (label, chosen) ->
-            val palette = LocalLynPalette.current
-            val shape = RoundedCornerShape(999.dp)
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .navFocus(shape)
-                    .clip(shape)
-                    .background(if (chosen) palette.accentCoral else palette.surfaceSecondary.copy(alpha = 0.22f))
-                    .then(if (chosen) Modifier.border(1.5.dp, palette.accentAmber, shape) else Modifier)
-                    .semantics {
-                        contentDescription = label
-                        selected = chosen
-                    }
-                    .navClickable(onClickLabel = label) { onPick(index) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (chosen) palette.bg else palette.textOnDark,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.8.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CyberSlotChip(
-    label: String,
-    onClickLabel: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    val shape = RoundedCornerShape(999.dp)
-    Box(
-        modifier = Modifier
-            .heightIn(min = 34.dp)
-            .navFocus(shape)
-            .clip(shape)
-            .background(palette.surfaceSecondary.copy(alpha = 0.22f))
-            .navClickable(onClickLabel = onClickLabel) { onClick() }
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = 0.7.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun CyberToggleRow(
-    label: String,
-    value: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    CyberLabel(label)
-    CyberChips(listOf("ON" to value, "OFF" to !value)) { index -> onChange(index == 0) }
-    Spacer(Modifier.height(10.dp))
-}
-
-@Composable
-private fun CyberSliderRow(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    format: (Float) -> String,
-    onCommit: (Float) -> Unit,
-) {
-    val palette = LocalLynPalette.current
-    var local by remember(value) { mutableFloatStateOf(value) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            color = palette.textOnDark,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            letterSpacing = 1.sp,
-        )
-        Text(
-            text = format(local),
-            color = palette.accentAmber,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-        )
-    }
-    Slider(
-        value = local,
-        onValueChange = { local = it.coerceIn(range.start, range.endInclusive) },
-        onValueChangeFinished = { onCommit(local) },
-        valueRange = range,
-        colors = SliderDefaults.colors(
-            thumbColor = palette.accentCoral,
-            activeTrackColor = palette.accentCoral,
-            inactiveTrackColor = palette.surfaceSecondary.copy(alpha = 0.35f),
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .navFocus(RoundedCornerShape(12.dp))
-            .navSlider(local, range) { next ->
-                local = next
-                onCommit(next)
-            }
-            .semantics { contentDescription = label },
-    )
-}
 
 /** Live sample of the Cyber Glass look: glass base, accent edge, notched frame and hazard stripes. */
 @Composable
@@ -340,16 +173,16 @@ fun CyberGlassConfigSection(
     val exactOk = remember(statusTick) { CyberAlarmScheduler.canScheduleExact(context) }
     Box {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CyberCard {
-            CyberLabel("CYBER GLASS ADD-ON")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("CYBER GLASS ADD-ON")
+            SettingsNote(
                 "Optional accents for the launcher and desktop mode. Both toggles are off by default.",
             )
             Spacer(Modifier.height(10.dp))
-            CyberToggleRow(label = "THEME ADD-ON", value = settings.themeOn) { on ->
+            SettingsToggleRow(label = "THEME ADD-ON", on = settings.themeOn) { on ->
                 onUpdate(settings.copy(themeOn = on))
             }
-            CyberToggleRow(label = "DESKTOP ADD-ON", value = settings.desktopOn) { on ->
+            SettingsToggleRow(label = "DESKTOP ADD-ON", on = settings.desktopOn) { on ->
                 onUpdate(settings.copy(desktopOn = on))
             }
             Text(
@@ -361,13 +194,13 @@ fun CyberGlassConfigSection(
                 letterSpacing = 0.6.sp,
             )
         }
-        CyberCard {
-            CyberLabel("WALLPAPER BLUR")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("WALLPAPER BLUR")
+            SettingsNote(
                 "Separate from panel blur. OFF keeps wallpaper crisp.",
             )
             Spacer(Modifier.height(10.dp))
-            CyberToggleRow(label = "BLUR WALLPAPER", value = wallpaperBlur) { on ->
+            SettingsToggleRow(label = "BLUR WALLPAPER", on = wallpaperBlur) { on ->
                 onWallpaperBlur(on)
             }
             Text(
@@ -379,58 +212,71 @@ fun CyberGlassConfigSection(
                 letterSpacing = 0.6.sp,
             )
         }
-        CyberCard {
-            CyberLabel("PNG DECORATIONS & FREE TEXT")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("PNG DECORATIONS & FREE TEXT")
+            SettingsNote(
                 "Tap DECOR on HOME, or EDIT DECORATIONS in the desktop LYN menu. Add PNG or TEXT, then DONE to lock.",
             )
         }
-        CyberCard {
-            CyberLabel("ACCENT & GLASS")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("ACCENT & GLASS")
+            SettingsNote(
                 "Accent, glass, corner and border for the add-on.",
             )
             Spacer(Modifier.height(10.dp))
-            CyberLabel("ACCENT")
-            CyberChips(CyberAccents.GLOBAL.map { CyberAccents.label(it) to (it == settings.accent) }) { index ->
-                onUpdate(settings.copy(accent = CyberAccents.GLOBAL[index]))
+            SettingsChipRow(label = "ACCENT") {
+                CyberAccents.GLOBAL.forEach { id ->
+                    SettingsChoiceChip(
+                        label = CyberAccents.label(id),
+                        selected = id == settings.accent,
+                    ) { onUpdate(settings.copy(accent = id)) }
+                }
             }
             Spacer(Modifier.height(10.dp))
-            CyberSliderRow(
+            SettingsSliderRow(
                 label = "BLUR STRENGTH",
                 value = settings.blur,
                 range = 0f..1f,
                 format = { (it * 100).toInt().toString() + "%" },
             ) { next -> onUpdate(settings.copy(blur = next)) }
-            CyberSliderRow(
+            Spacer(Modifier.height(6.dp))
+            SettingsSliderRow(
                 label = "GLASS OPACITY",
                 value = settings.opacity,
                 range = 0.4f..1f,
                 format = { (it * 100).toInt().toString() + "%" },
             ) { next -> onUpdate(settings.copy(opacity = next)) }
             Spacer(Modifier.height(10.dp))
-            CyberLabel("CORNER STYLE")
-            CyberChips(CyberCorners.ALL.map { CyberCorners.label(it) to (it == settings.corner) }) { index ->
-                onUpdate(settings.copy(corner = CyberCorners.ALL[index]))
+            SettingsChipRow(label = "CORNER STYLE") {
+                CyberCorners.ALL.forEach { id ->
+                    SettingsChoiceChip(
+                        label = CyberCorners.label(id),
+                        selected = id == settings.corner,
+                    ) { onUpdate(settings.copy(corner = id)) }
+                }
             }
             Spacer(Modifier.height(10.dp))
-            CyberLabel("BORDER DECORATION")
-            CyberChips(CyberBorders.ALL.map { CyberBorders.label(it) to (it == settings.border) }) { index ->
-                onUpdate(settings.copy(border = CyberBorders.ALL[index]))
+            SettingsChipRow(label = "BORDER DECORATION") {
+                CyberBorders.ALL.forEach { id ->
+                    SettingsChoiceChip(
+                        label = CyberBorders.label(id),
+                        selected = id == settings.border,
+                    ) { onUpdate(settings.copy(border = id)) }
+                }
             }
             Spacer(Modifier.height(10.dp))
-            CyberToggleRow(label = "PERFORMANCE MODE", value = settings.performance) { on ->
+            SettingsToggleRow(label = "PERFORMANCE MODE", on = settings.performance) { on ->
                 onUpdate(settings.copy(performance = on))
             }
-            CyberToggleRow(label = "AUTO PERFORMANCE ON LOW BATTERY", value = settings.autoPerformance) { on ->
+            SettingsToggleRow(label = "AUTO PERFORMANCE ON LOW BATTERY", on = settings.autoPerformance) { on ->
                 onUpdate(settings.copy(autoPerformance = on))
             }
             Spacer(Modifier.height(4.dp))
             CyberGlassPreview(settings)
         }
-        CyberCard {
-            CyberLabel("SYSTEM ALARM")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("SYSTEM ALARM")
+            SettingsNote(
                 "Alarms ring with a notification in the background. Android 13+ needs notification permission.",
             )
             Spacer(Modifier.height(8.dp))
@@ -444,7 +290,7 @@ fun CyberGlassConfigSection(
                 letterSpacing = 0.6.sp,
             )
             Spacer(Modifier.height(8.dp))
-            CyberChips(
+            SettingsChipOptions(
                 options = buildList {
                     add(
                         (if (Build.VERSION.SDK_INT >= 33 && !notifyOk) "ALLOW NOTIFICATIONS" else "NOTIFICATION SETTINGS") to false,
@@ -461,16 +307,16 @@ fun CyberGlassConfigSection(
                 }
             }
         }
-        CyberCard {
-            CyberLabel("RADIAL MENU SLOTS")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("RADIAL MENU SLOTS")
+            SettingsNote(
                 "Actions on the radial ring, after pinned dock apps.",
             )
             Spacer(Modifier.height(10.dp))
             val palette = LocalLynPalette.current
             val slots = settings.radialSlots
             if (slots.isEmpty()) {
-                CyberNote(
+                SettingsNote(
                     "NO SLOTS CHOSEN. THE RING SHOWS PINNED APPS ONLY, OR THE DEFAULT SLOTS WHEN NO APPS ARE PINNED.",
                 )
                 Spacer(Modifier.height(8.dp))
@@ -504,7 +350,11 @@ fun CyberGlassConfigSection(
                             lineHeight = 11.sp,
                         )
                     }
-                    CyberSlotChip("UP", "Move ${CyberRadialSlots.label(id)} up") {
+                    SettingsChoiceChip(
+                        label = "UP",
+                        selected = false,
+                        description = "Move ${CyberRadialSlots.label(id)} up",
+                    ) {
                         if (index > 0) {
                             val next = slots.toMutableList()
                             val moved = next.removeAt(index)
@@ -512,7 +362,11 @@ fun CyberGlassConfigSection(
                             onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(next)))
                         }
                     }
-                    CyberSlotChip("DOWN", "Move ${CyberRadialSlots.label(id)} down") {
+                    SettingsChoiceChip(
+                        label = "DOWN",
+                        selected = false,
+                        description = "Move ${CyberRadialSlots.label(id)} down",
+                    ) {
                         if (index < slots.lastIndex) {
                             val next = slots.toMutableList()
                             val moved = next.removeAt(index)
@@ -520,7 +374,11 @@ fun CyberGlassConfigSection(
                             onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(next)))
                         }
                     }
-                    CyberSlotChip("X", "Remove ${CyberRadialSlots.label(id)}") {
+                    SettingsChoiceChip(
+                        label = "X",
+                        selected = false,
+                        description = "Remove ${CyberRadialSlots.label(id)}",
+                    ) {
                         onUpdate(
                             settings.copy(
                                 radialSlots = slots.filterIndexed { i, _ -> i != index },
@@ -532,11 +390,11 @@ fun CyberGlassConfigSection(
             val unused = CyberRadialSlots.ALL.filter { it !in slots && slots.size < CyberRadialSlots.MAX }
             if (unused.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                CyberLabel("ADD SLOT")
-                CyberChips(unused.map { CyberRadialSlots.label(it) to false }) { index ->
-                    val id = unused.getOrNull(index)
-                    if (id != null) {
-                        onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(slots + id)))
+                SettingsChipRow(label = "ADD SLOT") {
+                    unused.forEach { id ->
+                        SettingsChoiceChip(label = CyberRadialSlots.label(id), selected = false) {
+                            onUpdate(settings.copy(radialSlots = CyberRadialSlots.cleanList(slots + id)))
+                        }
                     }
                 }
             }
@@ -554,43 +412,51 @@ fun CyberGlassConfigSection(
                     fontSize = 9.sp,
                     letterSpacing = 0.8.sp,
                 )
-                CyberSlotChip("RESET SLOTS", "Reset radial slots to the defaults") {
+                SettingsChoiceChip(
+                    label = "RESET SLOTS",
+                    selected = false,
+                    description = "Reset radial slots to the defaults",
+                ) {
                     onUpdate(settings.copy(radialSlots = CyberRadialSlots.DEFAULT))
                 }
             }
         }
-        CyberCard {
-            CyberLabel("RADIAL MENU LOOK")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("RADIAL MENU LOOK")
+            SettingsNote(
                 "Shape, opacity and size of the radial menu.",
             )
             Spacer(Modifier.height(10.dp))
-            CyberLabel("SHAPE")
-            CyberChips(
-                CyberRadialShapes.ALL.map { CyberRadialShapes.label(it) to (it == settings.radialShape) },
-            ) { index ->
-                onUpdate(settings.copy(radialShape = CyberRadialShapes.ALL[index]))
+            SettingsChipRow(label = "SHAPE") {
+                CyberRadialShapes.ALL.forEach { id ->
+                    SettingsChoiceChip(
+                        label = CyberRadialShapes.label(id),
+                        selected = id == settings.radialShape,
+                    ) { onUpdate(settings.copy(radialShape = id)) }
+                }
             }
-            CyberSliderRow(
+            Spacer(Modifier.height(6.dp))
+            SettingsSliderRow(
                 label = "OPACITY",
                 value = settings.radialOpacity,
                 range = 0.35f..1f,
                 format = { (it * 100).toInt().toString() + "%" },
             ) { next -> onUpdate(settings.copy(radialOpacity = next)) }
-            CyberSliderRow(
+            Spacer(Modifier.height(6.dp))
+            SettingsSliderRow(
                 label = "SIZE",
                 value = settings.radialSize,
                 range = 0.75f..1.35f,
                 format = { (it * 100).toInt().toString() + "%" },
             ) { next -> onUpdate(settings.copy(radialSize = next)) }
         }
-        CyberCard {
-            CyberLabel("ADD-ON PROFILE")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("ADD-ON PROFILE")
+            SettingsNote(
                 "Export or import add-on settings and desktop widgets.",
             )
             Spacer(Modifier.height(8.dp))
-            CyberChips(listOf("EXPORT PROFILE" to false, "IMPORT PROFILE" to false)) { index ->
+            SettingsChipOptions(listOf("EXPORT PROFILE" to false, "IMPORT PROFILE" to false)) { index ->
                 if (index == 0) {
                     exportProfile.launch("lyn_cyber_glass_profile.json")
                 } else {
@@ -609,14 +475,14 @@ fun CyberGlassConfigSection(
                 )
             }
         }
-        CyberCard {
-            CyberLabel("PER-WIDGET STYLE")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("PER-WIDGET STYLE")
+            SettingsNote(
                 "Per-widget accent, corner, border, blur and opacity.",
             )
             Spacer(Modifier.height(10.dp))
             if (widgets.isEmpty()) {
-                CyberNote(
+                SettingsNote(
                     "No desktop widgets yet. Turn DESKTOP ADD-ON on, open Desktop Mode and tap ADD WIDGET.",
                 )
             } else {
@@ -688,24 +554,24 @@ fun AddonsConfigSection(
     onUpdate: (CyberGlassSettings) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CyberCard {
-            CyberLabel("ADD-ONS")
-            CyberNote(
+        SettingsCard {
+            SettingsSectionTitle("ADD-ONS")
+            SettingsNote(
                 "Built-in extras. Each has its own switches in CONFIG.",
             )
             Spacer(Modifier.height(10.dp))
             AddonCatalog.ALL.forEach { addon ->
-                CyberLabel("${addon.name} · INSTALLED")
-                CyberNote(addon.summary)
+                SettingsFieldLabel("${addon.name} · INSTALLED")
+                SettingsNote(addon.summary)
                 Spacer(Modifier.height(8.dp))
                 if (addon.id == AddonCatalog.CYBER_GLASS) {
-                    CyberToggleRow(label = "THEME ADD-ON", value = settings.themeOn) { on ->
+                    SettingsToggleRow(label = "THEME ADD-ON", on = settings.themeOn) { on ->
                         onUpdate(settings.copy(themeOn = on))
                     }
-                    CyberToggleRow(label = "DESKTOP ADD-ON", value = settings.desktopOn) { on ->
+                    SettingsToggleRow(label = "DESKTOP ADD-ON", on = settings.desktopOn) { on ->
                         onUpdate(settings.copy(desktopOn = on))
                     }
-                    CyberNote("SETTINGS ARE IN THE CYBER GLASS SECTION.")
+                    SettingsNote("SETTINGS ARE IN THE CYBER GLASS SECTION.")
                 }
                 Spacer(Modifier.height(6.dp))
             }

@@ -47,7 +47,7 @@ object ArtStorage {
             BitmapFactory.decodeFile(tmp.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
             if (target.exists()) target.delete()
-            tmp.renameTo(target)
+            tmp.renameTo(target) && target.isFile
         }.getOrDefault(false)
 
         if (!ok) runCatching { tmp.delete() }

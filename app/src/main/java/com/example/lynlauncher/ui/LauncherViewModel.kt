@@ -507,7 +507,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(message = "IMAGE NOT SAVED: PICK AN IMAGE UNDER 12 MB") }
                 return@launch
             }
-            ArtStorage.delete(appContext, _uiState.value.wallpaperPath)
+            // The new image reuses the same file name, so oldPath can equal path. Keep the new file.
+            val oldPath = _uiState.value.wallpaperPath
+            if (oldPath != null && oldPath != path) ArtStorage.delete(appContext, oldPath)
             prefs.edit()
                 .putString(KEY_WALLPAPER, path)
                 .putString(KEY_WALL_STYLE, WallpaperStyles.CUSTOM)

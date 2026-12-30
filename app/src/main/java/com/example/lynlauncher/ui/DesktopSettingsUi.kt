@@ -442,6 +442,13 @@ internal fun DesktopSettingsDialog(
                             ) { value -> viewModel.setDesktopDockBorderOpacity(value) }
                         }
                         SettingsNote("DOCK BAR BORDER")
+                        SettingsSliderRow(
+                            label = "DOCK ICON SIZE",
+                            value = desktop.dockIconScale,
+                            range = 0.7f..1.4f,
+                            format = { "${(it * 100).toInt()}%" },
+                        ) { value -> viewModel.setDesktopDockIconScale(value) }
+                        SettingsNote("100% KEEPS THE CURRENT DOCK ICON SIZE.")
                         SettingsSectionTitle("DESKTOP WIDGETS")
                         Row(
                             modifier = Modifier.fillMaxWidth(),

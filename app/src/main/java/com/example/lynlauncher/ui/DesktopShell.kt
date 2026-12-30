@@ -1328,13 +1328,9 @@ internal fun DesktopScreen(
                     }
                 },
                 panelFocus = firstFocusRequester,
-                showNavButtons = desktop.navButtons,
+                desktop = desktop,
                 onHome = dexHome,
                 onRecents = nativeRecents,
-                dockBorderEnabled = desktop.dockBorderEnabled,
-                dockBorderOpacity = desktop.dockBorderOpacity,
-                dockOpacity = desktop.dockBackgroundOpacity,
-                dockTint = desktop.dockTint,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }

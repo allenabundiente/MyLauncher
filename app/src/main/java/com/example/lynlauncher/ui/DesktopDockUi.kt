@@ -963,13 +963,9 @@ internal fun DesktopDock(
     panelOpen: Boolean = false,
     onTogglePanel: () -> Unit = {},
     panelFocus: FocusRequester? = null,
-    showNavButtons: Boolean = true,
+    desktop: DesktopUiState = DesktopUiState(),
     onHome: () -> Unit = {},
     onRecents: () -> Unit = {},
-    dockBorderEnabled: Boolean = true,
-    dockBorderOpacity: Float = 1f,
-    dockOpacity: Float = 0f,
-    dockTint: String = WidgetTints.NONE,
     folders: Map<String, List<String>> = emptyMap(),
     dropTarget: String? = null,
     onOpenFolder: (String) -> Unit = {},
@@ -980,6 +976,7 @@ internal fun DesktopDock(
     val palette = LocalLynPalette.current
     val effects = LocalLynEffects.current
     val density = LocalDensity.current
+    val showNavButtons = desktop.navButtons
     // Solid and super performance skip magnification. Reduced motion keeps it but snaps, no spring.
     val magnify = !effects.performance
     BoxWithConstraints(modifier = modifier) {
@@ -987,8 +984,12 @@ internal fun DesktopDock(
         val showPile = pileKeys.isNotEmpty()
         val navCount = if (showNavButtons) 2 else 0
         val total = pinnedKeys.size + directRecents.size + if (showPile) 1 else 0 + navCount
-        val iconSize: Dp = if (total > 8) 30.dp else 38.dp
+        val iconScale = desktop.dockIconScale.coerceIn(0.7f, 1.4f)
+        val baseIcon: Dp = if (total > 8) 30.dp else 38.dp
+        val iconSize: Dp = baseIcon * iconScale
         val slotStep = iconSize + 14.dp
+        // Dividers keep their default 38 dp height at 100% and follow the icon size.
+        val dividerHeight: Dp = 38.dp * iconScale
         // Slots are kept for the LYN panel button and the native HOME and RECENTS buttons.
         val maxItems = (((maxWidth - 28.dp) / slotStep).toInt() - 1 - navCount).coerceAtLeast(1)
         // The pile keeps one slot. Narrow screens keep the pinned apps and shorten the recent side.
@@ -1069,10 +1070,10 @@ internal fun DesktopDock(
                         palette.surfaceContrast,
                         RoundedCornerShape(26.dp),
                         elevation = 20.dp,
-                        showBorder = dockBorderEnabled,
-                        borderOpacity = dockBorderOpacity,
-                        opacityScale = dockOpacity.coerceIn(0f, 1f),
-                        holoTint = widgetTintColor(dockTint, palette),
+                        showBorder = desktop.dockBorderEnabled,
+                        borderOpacity = desktop.dockBorderOpacity,
+                        opacityScale = desktop.dockBackgroundOpacity.coerceIn(0f, 1f),
+                        holoTint = widgetTintColor(desktop.dockTint, palette),
                     ),
             )
             Row(
@@ -1109,7 +1110,7 @@ internal fun DesktopDock(
                     Box(
                         modifier = Modifier
                             .width(1.dp)
-                            .height(38.dp)
+                            .height(dividerHeight)
                             .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
                     )
                 }
@@ -1137,7 +1138,7 @@ internal fun DesktopDock(
                     Box(
                         modifier = Modifier
                             .width(1.dp)
-                            .height(38.dp)
+                            .height(dividerHeight)
                             .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
                     )
                 }
@@ -1177,7 +1178,7 @@ internal fun DesktopDock(
                     Box(
                         modifier = Modifier
                             .width(1.dp)
-                            .height(38.dp)
+                            .height(dividerHeight)
                             .background(palette.surfaceSecondary.copy(alpha = 0.38f)),
                     )
                     DockNavButton(

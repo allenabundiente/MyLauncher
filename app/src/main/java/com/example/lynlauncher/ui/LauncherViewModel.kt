@@ -205,6 +205,8 @@ data class DesktopUiState(
     val dockBackgroundOpacity: Float = 0f,
     /** Dock bar base card tint id for the hologram look. See [WidgetTints]. */
     val dockTint: String = WidgetTints.NONE,
+    /** Desktop dock icon scale, 0.7 to 1.4. The default 1 keeps the current icon size. */
+    val dockIconScale: Float = 1f,
     /** Dex (desktop mode) theme id, or DesktopTheme.FOLLOW for the active launcher theme. */
     val theme: String = DesktopTheme.FOLLOW,
 )
@@ -374,6 +376,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .takeIf { it.isFinite() }?.coerceIn(0f, 1f)
                 ?: if (prefs.getBoolean(KEY_DESKTOP_DOCK_BACKGROUND, false)) 1f else 0f,
             dockTint = WidgetTints.clean(prefs.getString(KEY_DESKTOP_DOCK_TINT, null)),
+            dockIconScale = prefs.getFloat(KEY_DESKTOP_DOCK_ICON_SCALE, 1f)
+                .takeIf { it.isFinite() }?.coerceIn(0.7f, 1.4f) ?: 1f,
             theme = DesktopTheme.clean(prefs.getString(KEY_DESKTOP_THEME, null), customThemes),
         )
 
@@ -1921,6 +1925,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshOverlayDock()
     }
 
+    /** Sets the desktop dock icon scale, clamped from 0.7 to 1.4. 1 keeps the default size. */
+    fun setDesktopDockIconScale(value: Float) {
+        val clean = value.takeIf { it.isFinite() }?.coerceIn(0.7f, 1.4f) ?: 1f
+        prefs.edit().putFloat(KEY_DESKTOP_DOCK_ICON_SCALE, clean).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(dockIconScale = clean),
+                message = "DOCK ICON SIZE: ${(clean * 100).toInt()}%",
+            )
+        }
+    }
+
     /** Restarts the dock over other apps so it shows the current card opacity and tint. */
     private fun refreshOverlayDock() {
         if (_uiState.value.desktop.overlayDock) DesktopDockService.start(appContext)
@@ -2218,6 +2234,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_DOCK_BACKGROUND)
             .remove(KEY_DESKTOP_DOCK_OPACITY)
             .remove(KEY_DESKTOP_DOCK_TINT)
+            .remove(KEY_DESKTOP_DOCK_ICON_SCALE)
             .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
             .remove(KEY_DESKTOP_HIDDEN_USAGE)
             .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -2243,6 +2260,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     dockBorderOpacity = 1f,
                     dockBackgroundOpacity = 0f,
                     dockTint = WidgetTints.NONE,
+                    dockIconScale = 1f,
                     usageRecentPackages = emptyList(),
                 ),
                 message = "DESKTOP LAYOUT RESET",
@@ -2545,6 +2563,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_DOCK_BACKGROUND)
                 .remove(KEY_DESKTOP_DOCK_OPACITY)
                 .remove(KEY_DESKTOP_DOCK_TINT)
+                .remove(KEY_DESKTOP_DOCK_ICON_SCALE)
                 .remove(KEY_DESKTOP_USAGE_CLEARED_AT)
                 .remove(KEY_DESKTOP_HIDDEN_USAGE)
                 .remove(KEY_DESKTOP_USAGE_HIDDEN_AT)
@@ -3224,6 +3243,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("dockBorderOpacity", desktop.dockBorderOpacity.toDouble())
                             .put("dockBackgroundOpacity", desktop.dockBackgroundOpacity.toDouble())
                             .put("dockTint", desktop.dockTint)
+                            .put("dockIconScale", desktop.dockIconScale.toDouble())
                             .put("theme", desktop.theme),
                     )
                     val wallpaperFile = state.wallpaperPath?.let { path ->
@@ -3839,6 +3859,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 cur.dockTint
             }
+            val dockIconScale = (desktopObj.opt("dockIconScale") as? Number)
+                ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0.7f, 1.4f) ?: cur.dockIconScale
             val keys = cleanDesktopKeys(
                 desktopObj.optInt("finderKey", cur.finderKey),
                 desktopObj.optInt("appsKey", cur.appsKey),
@@ -3877,6 +3899,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 dockBorderOpacity = dockBorderOpacity,
                 dockBackgroundOpacity = dockBackgroundOpacity,
                 dockTint = dockTint,
+                dockIconScale = dockIconScale,
                 theme = DesktopTheme.clean(desktopObj.optString("theme", cur.theme), customThemes),
             )
             prefsEdit.putBoolean(KEY_DESKTOP_ON, next.enabled)
@@ -3921,6 +3944,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsEdit.putFloat(KEY_DESKTOP_DOCK_BORDER_OPACITY, next.dockBorderOpacity)
             prefsEdit.putFloat(KEY_DESKTOP_DOCK_OPACITY, next.dockBackgroundOpacity)
             prefsEdit.putString(KEY_DESKTOP_DOCK_TINT, next.dockTint)
+            prefsEdit.putFloat(KEY_DESKTOP_DOCK_ICON_SCALE, next.dockIconScale)
             prefsEdit.remove(KEY_DESKTOP_DOCK_BACKGROUND)
             if (next.theme == DesktopTheme.FOLLOW) {
                 prefsEdit.remove(KEY_DESKTOP_THEME)
@@ -4271,6 +4295,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_DOCK_BACKGROUND = "desktop_dock_background"
         const val KEY_DESKTOP_DOCK_OPACITY = "desktop_dock_opacity"
         const val KEY_DESKTOP_DOCK_TINT = "desktop_dock_tint"
+        const val KEY_DESKTOP_DOCK_ICON_SCALE = "desktop_dock_icon_scale"
         const val KEY_DESKTOP_USAGE_CLEARED_AT = "desktop_usage_cleared_at"
         const val KEY_DESKTOP_HIDDEN_USAGE = "desktop_hidden_usage"
         const val KEY_DESKTOP_USAGE_HIDDEN_AT = "desktop_usage_hidden_at"

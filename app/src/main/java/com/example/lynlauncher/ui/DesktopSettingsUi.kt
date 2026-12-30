@@ -166,8 +166,61 @@ import kotlin.math.sin
 /**
  * Quick desktop settings popup from the LYN dock button. Page 1 holds dock behavior, recents,
  * finder card and Ctrl shortcut keys. Page 2 holds dock look (card presets, opacity, tint and
- * border) and desktop widget customization. ALL SETTINGS opens the full window.
+ * border), desktop window looks and desktop widget customization. ALL SETTINGS opens the full window.
  */
+@Composable
+private fun DesktopWindowLookSection(
+    windows: List<DesktopWindow>,
+    onWindowLook: (String) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    SettingsSectionTitle("DESKTOP WINDOWS")
+    windows.forEach { win ->
+        val panel = DesktopPanels.clean(win.panel) ?: return@forEach
+        val radius = (win.cornerRadiusDp ?: DesktopWindows.DEFAULT_RADIUS_DP).coerceIn(0f, 40f)
+        val borderLabel = if (win.borderEnabled) {
+            "BORDER ${(win.borderOpacity.coerceIn(0f, 1f) * 100).toInt()}%"
+        } else {
+            "BORDER OFF"
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surfaceSecondary.copy(alpha = 0.12f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = DesktopPanels.label(panel),
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.7.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "CARD ${(win.backgroundOpacity.coerceIn(0f, 1f) * 100).toInt()}% · " +
+                        "TINT ${WidgetTints.label(win.tint)} · $borderLabel · " +
+                        "RADIUS ${radius.toInt()} DP",
+                    color = palette.mutedText,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.sp,
+                    letterSpacing = 0.5.sp,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SettingsChoiceChip(label = "LOOK", selected = false) {
+                    onWindowLook(panel)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun DesktopSettingsDialog(
     desktop: DesktopUiState,
@@ -189,6 +242,33 @@ internal fun DesktopSettingsDialog(
     var keyCapture by remember { mutableStateOf<String?>(null) }
     var keyNote by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf(0) }
+    var windowLookPanel by remember { mutableStateOf<String?>(null) }
+    val lookWindow = windowLookPanel?.let { panel -> desktop.windows.firstOrNull { it.panel == panel } }
+    if (lookWindow != null) {
+        WindowLookDialog(
+            window = lookWindow,
+            onDismiss = { windowLookPanel = null },
+            onSave = { borderOn, opacity, radius, cardOpacity, tint ->
+                viewModel.saveDesktopWindows(
+                    desktop.windows.map { win ->
+                        if (win.panel == lookWindow.panel) {
+                            win.copy(
+                                borderEnabled = borderOn,
+                                borderOpacity = opacity,
+                                cornerRadiusDp = radius,
+                                backgroundOpacity = cardOpacity,
+                                tint = tint,
+                            )
+                        } else {
+                            win
+                        }
+                    },
+                )
+                windowLookPanel = null
+            },
+        )
+        return
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -449,6 +529,13 @@ internal fun DesktopSettingsDialog(
                             format = { "${(it * 100).toInt()}%" },
                         ) { value -> viewModel.setDesktopDockIconScale(value) }
                         SettingsNote("100% KEEPS THE CURRENT DOCK ICON SIZE.")
+                        DesktopWindowLookSection(
+                            windows = desktop.windows,
+                            onWindowLook = { panel ->
+                                feedback?.toggle()
+                                windowLookPanel = panel
+                            },
+                        )
                         SettingsSectionTitle("DESKTOP WIDGETS")
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1177,7 +1264,8 @@ internal fun DesktopWindowFrame(
             }
         }
     }
-    val shape = RoundedCornerShape(18.dp)
+    val radiusDp = (window.cornerRadiusDp ?: DesktopWindows.DEFAULT_RADIUS_DP).coerceIn(0f, 40f)
+    val shape = RoundedCornerShape(radiusDp.dp)
     Box(
         modifier = Modifier
             .size(frameW, frameH)
@@ -1199,7 +1287,15 @@ internal fun DesktopWindowFrame(
                 }
             }
             .clip(shape)
-            .glass(palette.surfaceContrast, shape, elevation = 22.dp)
+            .glass(
+                fill = palette.surfaceContrast,
+                shape = shape,
+                elevation = 22.dp,
+                showBorder = window.borderEnabled,
+                borderOpacity = window.borderOpacity,
+                opacityScale = window.backgroundOpacity.coerceIn(0f, 1f),
+                holoTint = widgetTintColor(window.tint, palette),
+            )
             .then(
                 if (focused) {
                     Modifier.border(1.2.dp, palette.accentCoral.copy(alpha = 0.55f), shape)

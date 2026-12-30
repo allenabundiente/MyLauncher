@@ -43,6 +43,9 @@ import androidx.compose.ui.window.Dialog
 import com.example.lynlauncher.plugin.BentoCard
 import com.example.lynlauncher.plugin.BentoCardTypes
 import com.example.lynlauncher.plugin.CardLooks
+import com.example.lynlauncher.plugin.DesktopPanels
+import com.example.lynlauncher.plugin.DesktopWindow
+import com.example.lynlauncher.plugin.DesktopWindows
 import com.example.lynlauncher.plugin.NoteDoc
 import com.example.lynlauncher.plugin.NoteDocs
 import com.example.lynlauncher.plugin.ThemeProfiles
@@ -265,6 +268,240 @@ fun WidgetLookDialog(
                 Spacer(Modifier.height(6.dp))
             }
             SettingsNote("SAVED FOR THIS WIDGET ONLY. TINT COLORS THE BASE CARD ONLY: CONTENT AND BORDERS KEEP THEIR COLORS.")
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                DialogChip("CANCEL", palette.surfaceSecondary.copy(alpha = 0.25f), palette.textOnDark, onDismiss)
+                DialogChip("SAVE", palette.accentCoral, palette.bg) {
+                    onSave(
+                        borderOn,
+                        borderOpacity,
+                        if (useCustomRadius) radius else null,
+                        cardOpacity.coerceIn(0f, 1f),
+                        WidgetTints.clean(tintId),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Desktop window appearance editor. Uses the same card look presets, opacity, tint, border and
+ * corner radius as the widget look dialog. The look is saved for this window panel only.
+ */
+@Composable
+fun WindowLookDialog(
+    window: DesktopWindow,
+    onDismiss: () -> Unit,
+    onSave: (borderEnabled: Boolean, borderOpacity: Float, cornerRadiusDp: Float?, backgroundOpacity: Float, tint: String) -> Unit,
+) {
+    val palette = LocalLynPalette.current
+    val geometry = LocalLynGeometry.current
+    val dialogRadius = geometry.cardRadiusDp.dp
+    val key = window.panel
+    var cardOpacity by remember(key) { mutableFloatStateOf(window.backgroundOpacity.coerceIn(0f, 1f)) }
+    var tintId by remember(key) { mutableStateOf(WidgetTints.clean(window.tint)) }
+    var borderOn by remember(key) { mutableStateOf(window.borderEnabled) }
+    var borderOpacity by remember(key) { mutableFloatStateOf(window.borderOpacity) }
+    var useCustomRadius by remember(key) { mutableStateOf(window.cornerRadiusDp != null) }
+    var radius by remember(key) { mutableFloatStateOf(window.cornerRadiusDp ?: DesktopWindows.DEFAULT_RADIUS_DP) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .controllerDialog(onDismiss)
+                .glass(palette.surfaceContrast, RoundedCornerShape(dialogRadius), blur = false)
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "WINDOW LOOK · ${DesktopPanels.label(key)}",
+                    color = palette.textOnDark,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.1.sp,
+                )
+                CloseChip(onClick = onDismiss)
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+
+            // Live preview: same fill, tint, border and radius the window frame uses.
+            val previewShape = RoundedCornerShape(radius.coerceIn(0f, 40f).dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(palette.accentCoral.copy(alpha = 0.35f), palette.accentAmber.copy(alpha = 0.25f)),
+                        ),
+                    )
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glass(
+                            fill = palette.surfaceContrast,
+                            shape = previewShape,
+                            elevation = 8.dp,
+                            blur = false,
+                            showBorder = borderOn,
+                            borderOpacity = borderOpacity,
+                            opacityScale = cardOpacity,
+                            holoTint = widgetTintColor(tintId, palette),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "PREVIEW",
+                            color = palette.textOnDark,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                        )
+                        val borderLabel = if (borderOn) {
+                            "BORDER ${(borderOpacity * 100).toInt()}%"
+                        } else {
+                            "BORDER OFF"
+                        }
+                        val tintLabel = if (tintId == WidgetTints.NONE) "" else " · ${WidgetTints.label(tintId)} TINT"
+                        Text(
+                            text = "CARD ${(cardOpacity * 100).toInt()}%$tintLabel · " +
+                                "$borderLabel · RADIUS ${radius.toInt()} DP",
+                            color = palette.mutedText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            val activeLook = CardLooks.match(cardOpacity, tintId)
+            SettingsChipRow(
+                label = "CARD LOOK",
+                value = activeLook?.label ?: "CUSTOM",
+            ) {
+                CardLooks.ALL.forEach { preset ->
+                    SettingsChoiceChip(
+                        label = preset.label,
+                        selected = activeLook?.id == preset.id,
+                        swatch = if (preset.tint == WidgetTints.NONE) null else widgetTintColor(preset.tint, palette),
+                        description = "Card look ${preset.label}",
+                    ) {
+                        cardOpacity = preset.opacity
+                        tintId = preset.tint
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            SettingsSliderRow(
+                label = "CARD OPACITY",
+                value = cardOpacity,
+                range = 0f..1f,
+                format = { "${(it * 100).toInt()}%" },
+                live = true,
+            ) { cardOpacity = it }
+            Spacer(Modifier.height(8.dp))
+
+            LookTintRow(
+                selectedId = tintId,
+                onPick = { picked ->
+                    tintId = picked
+                    // A tint needs a visible base card: raise opacity from 0 when a tint is picked.
+                    if (picked != WidgetTints.NONE && cardOpacity < 0.05f) cardOpacity = 1f
+                },
+            )
+            if (WidgetTints.isCustom(tintId)) {
+                val channels = WidgetTints.customChannels(tintId) ?: Triple(57, 230, 255)
+                val red = channels.first
+                val green = channels.second
+                val blue = channels.third
+                Spacer(Modifier.height(6.dp))
+                SettingsSliderRow(
+                    label = "TINT RED",
+                    value = red.toFloat(),
+                    range = 0f..255f,
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(it.toInt(), green, blue) }
+                Spacer(Modifier.height(6.dp))
+                SettingsSliderRow(
+                    label = "TINT GREEN",
+                    value = green.toFloat(),
+                    range = 0f..255f,
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(red, it.toInt(), blue) }
+                Spacer(Modifier.height(6.dp))
+                SettingsSliderRow(
+                    label = "TINT BLUE",
+                    value = blue.toFloat(),
+                    range = 0f..255f,
+                    format = { it.toInt().toString() },
+                    live = true,
+                ) { tintId = WidgetTints.customFromChannels(red, green, it.toInt()) }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            SettingsToggleRow(
+                label = "BORDER",
+                on = borderOn,
+            ) { borderOn = it }
+            Spacer(Modifier.height(10.dp))
+
+            if (borderOn) {
+                SettingsSliderRow(
+                    label = "BORDER OPACITY",
+                    value = borderOpacity,
+                    range = 0.05f..1f,
+                    format = { "${(it * 100).toInt()}%" },
+                    live = true,
+                ) { borderOpacity = it }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            SettingsToggleRow(
+                label = "CUSTOM CORNER RADIUS",
+                on = useCustomRadius,
+                offLabel = "DEFAULT ${DesktopWindows.DEFAULT_RADIUS_DP.toInt()} DP",
+            ) { useCustomRadius = it }
+            Spacer(Modifier.height(8.dp))
+            if (useCustomRadius) {
+                SettingsSliderRow(
+                    label = "CORNER RADIUS",
+                    value = radius,
+                    range = 0f..40f,
+                    format = { "${it.toInt()} DP" },
+                    live = true,
+                ) { radius = it }
+                Spacer(Modifier.height(6.dp))
+            }
+            SettingsNote("SAVED FOR THIS WINDOW ONLY. TINT COLORS THE BASE CARD ONLY: CONTENT AND BORDERS KEEP THEIR COLORS.")
             }
             Spacer(Modifier.height(10.dp))
             Row(

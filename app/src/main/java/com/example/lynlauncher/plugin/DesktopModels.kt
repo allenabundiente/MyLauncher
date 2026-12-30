@@ -207,12 +207,21 @@ data class DesktopWindow(
     val w: Float,
     val h: Float,
     val z: Int = 0,
+    /** Base card opacity, 0 clear to 1 solid. The default 1 keeps the solid glass window. */
+    val backgroundOpacity: Float = 1f,
+    /** Base card tint id for the hologram look. See [WidgetTints]. Only the base card changes. */
+    val tint: String = WidgetTints.NONE,
+    val borderEnabled: Boolean = true,
+    val borderOpacity: Float = 1f,
+    /** Custom corner radius in dp, or null for [DesktopWindows.DEFAULT_RADIUS_DP]. */
+    val cornerRadiusDp: Float? = null,
 )
 
 /** Validation and JSON codec for desktop windows. Bad values fall back to safe clamped values. */
 object DesktopWindows {
     const val MIN_SIZE = 0.28f
     const val MAX_Z = 99
+    const val DEFAULT_RADIUS_DP = 18f
 
     /** Default layout and bounds for every panel. All windows start closed. */
     fun defaults(): List<DesktopWindow> = listOf(
@@ -243,6 +252,15 @@ object DesktopWindows {
             w = w,
             h = h,
             z = raw.z.coerceIn(0, MAX_Z),
+            backgroundOpacity = if (raw.backgroundOpacity.isFinite()) {
+                raw.backgroundOpacity.coerceIn(0f, 1f)
+            } else {
+                1f
+            },
+            tint = WidgetTints.clean(raw.tint),
+            borderEnabled = raw.borderEnabled,
+            borderOpacity = raw.borderOpacity.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f) ?: 1f,
+            cornerRadiusDp = raw.cornerRadiusDp?.takeIf { it.isFinite() }?.coerceIn(0f, 40f),
         )
     }
 
@@ -269,6 +287,11 @@ object DesktopWindows {
             obj.put("w", win.w.toDouble())
             obj.put("h", win.h.toDouble())
             obj.put("z", win.z)
+            obj.put("backgroundOpacity", win.backgroundOpacity.toDouble())
+            obj.put("tint", win.tint)
+            obj.put("borderEnabled", win.borderEnabled)
+            obj.put("borderOpacity", win.borderOpacity.toDouble())
+            if (win.cornerRadiusDp != null) obj.put("cornerRadiusDp", win.cornerRadiusDp.toDouble())
             arr.put(obj)
         }
         return arr.toString()
@@ -281,6 +304,7 @@ object DesktopWindows {
         val items = ArrayList<DesktopWindow>()
         for (i in 0 until minOf(arr.length(), DesktopPanels.ALL.size * 3)) {
             val obj = arr.optJSONObject(i) ?: continue
+            val radius = obj.optDouble("cornerRadiusDp", Double.NaN).toFloat()
             items.add(
                 DesktopWindow(
                     panel = obj.optString("panel", ""),
@@ -292,6 +316,12 @@ object DesktopWindows {
                     w = obj.optDouble("w", Double.NaN).toFloat(),
                     h = obj.optDouble("h", Double.NaN).toFloat(),
                     z = obj.optInt("z", 0),
+                    backgroundOpacity = (obj.opt("backgroundOpacity") as? Number)
+                        ?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f,
+                    tint = obj.optString("tint", WidgetTints.NONE),
+                    borderEnabled = obj.optBoolean("borderEnabled", true),
+                    borderOpacity = obj.optDouble("borderOpacity", 1.0).toFloat(),
+                    cornerRadiusDp = radius.takeIf { it.isFinite() },
                 ),
             )
         }

@@ -19,10 +19,16 @@ internal data class DesktopUndo(
     val dockFolders: List<DockFolder>,
 )
 
-/** Holds the last desktop edit snapshot for the UNDO chip. */
+/** Number of desktop edit snapshots that stay available for UNDO. */
+private const val MAX_UNDO_STEPS = 5
+
+/** Holds the last desktop edit snapshots for the UNDO chip. */
 internal class DesktopUndoStore {
-    var snapshot by mutableStateOf<DesktopUndo?>(null)
-        private set
+    private var snapshots by mutableStateOf<List<DesktopUndo>>(emptyList())
+
+    /** Most recent snapshot, or null when the stack is empty. */
+    val snapshot: DesktopUndo?
+        get() = snapshots.lastOrNull()
 
     fun push(
         label: String,
@@ -32,16 +38,17 @@ internal class DesktopUndoStore {
         dockPins: List<String>?,
         dockFolders: List<DockFolder>,
     ) {
-        snapshot = DesktopUndo(label, grid, widgets, folders, dockPins, dockFolders)
+        val next = DesktopUndo(label, grid, widgets, folders, dockPins, dockFolders)
+        snapshots = (snapshots + next).takeLast(MAX_UNDO_STEPS)
     }
 
     fun dismiss() {
-        snapshot = null
+        snapshots = emptyList()
     }
 
     fun take(): DesktopUndo? {
-        val current = snapshot
-        snapshot = null
+        val current = snapshots.lastOrNull() ?: return null
+        snapshots = snapshots.dropLast(1)
         return current
     }
 }

@@ -161,6 +161,8 @@ data class DesktopUiState(
     val recents: List<String> = emptyList(),
     /** Null means the default desktop grid: folders, then apps. */
     val grid: List<DesktopItem>? = null,
+    /** Desktop grid density: AUTO_GRID_COLUMNS or a fixed column count. Widgets snap to it. */
+    val gridColumns: Int = DesktopSettings.AUTO_GRID_COLUMNS,
     /** Desktop windows: open state, minimized, bounds, maximized and focus order. */
     val windows: List<DesktopWindow> = DesktopWindows.defaults(),
     /** LYN widgets placed on the desktop surface. */
@@ -350,6 +352,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             recents = DesktopSettings.decodeKeyList(prefs.getString(KEY_DESKTOP_RECENTS, null), DesktopSettings.MAX_DOCK)
                 ?: emptyList(),
             grid = DesktopSettings.decodeGrid(prefs.getString(KEY_DESKTOP_GRID, null)),
+            gridColumns = DesktopSettings.cleanGridColumns(
+                prefs.getInt(KEY_DESKTOP_GRID_COLUMNS, DesktopSettings.AUTO_GRID_COLUMNS),
+            ),
             windows = DesktopWindows.decode(prefs.getString(KEY_DESKTOP_WINDOWS, null)),
             widgets = DesktopWidgets.decode(prefs.getString(KEY_DESKTOP_WIDGETS, null)),
             freeformBounds = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false),
@@ -1824,6 +1829,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Sets desktop grid density: AUTO or 4 to 8 columns. Widgets snap to the same grid. */
+    fun setDesktopGridColumns(columns: Int) {
+        val clean = DesktopSettings.cleanGridColumns(columns)
+        prefs.edit().apply {
+            if (clean == DesktopSettings.AUTO_GRID_COLUMNS) {
+                remove(KEY_DESKTOP_GRID_COLUMNS)
+            } else {
+                putInt(KEY_DESKTOP_GRID_COLUMNS, clean)
+            }
+        }.apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(gridColumns = clean),
+                message = if (clean == DesktopSettings.AUTO_GRID_COLUMNS) {
+                    "DESKTOP GRID: AUTO"
+                } else {
+                    "DESKTOP GRID: $clean COLUMNS"
+                },
+            )
+        }
+    }
+
     /** Shows or hides the recent apps and the pile in the dock. Apps are still recorded. */
     fun setDesktopShowRecents(on: Boolean) {
         prefs.edit().putBoolean(KEY_DESKTOP_SHOW_RECENTS, on).apply()
@@ -2227,6 +2254,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_DOCK_FOLDERS)
             .remove(KEY_DESKTOP_RECENTS)
             .remove(KEY_DESKTOP_GRID)
+            .remove(KEY_DESKTOP_GRID_COLUMNS)
             .remove(KEY_DESKTOP_WINDOWS)
             .remove(KEY_DESKTOP_WIDGETS)
             .remove(KEY_DESKTOP_PILE_STYLE)
@@ -2251,6 +2279,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     dockFolders = emptyList(),
                     recents = emptyList(),
                     grid = null,
+                    gridColumns = DesktopSettings.AUTO_GRID_COLUMNS,
                     windows = DesktopWindows.defaults(),
                     widgets = emptyList(),
                     pileStyle = RecentPileStyles.FAN,
@@ -2543,6 +2572,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_DOCK_FOLDERS)
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
+                .remove(KEY_DESKTOP_GRID_COLUMNS)
                 .remove(KEY_DESKTOP_WINDOWS)
                 .remove(KEY_DESKTOP_WIDGETS)
                 .remove(KEY_DESKTOP_FREEFORM)
@@ -3224,6 +3254,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("dockFolders", JSONArray(DesktopSettings.encodeDockFolders(desktop.dockFolders)))
                             .put("recents", JSONArray(DesktopSettings.encodeKeyList(desktop.recents)))
                             .put("grid", desktop.grid?.let { JSONArray(DesktopSettings.encodeGrid(it)) } ?: JSONObject.NULL)
+                            .put("gridColumns", desktop.gridColumns)
                             .put("windows", JSONArray(DesktopWindows.encode(desktop.windows)))
                             .put("widgets", JSONArray(DesktopWidgets.encode(desktop.widgets)))
                             .put("freeformBounds", desktop.freeformBounds)
@@ -3833,6 +3864,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val grid = if (desktopObj.has("grid")) {
                 desktopObj.optJSONArray("grid")?.let { arr -> DesktopSettings.decodeGrid(arr.toString()) }
             } else cur.grid
+            val gridColumns = if (desktopObj.has("gridColumns")) {
+                DesktopSettings.cleanGridColumns(desktopObj.optInt("gridColumns", cur.gridColumns))
+            } else {
+                cur.gridColumns
+            }
             val windows = if (desktopObj.has("windows")) {
                 DesktopWindows.decode(desktopObj.optJSONArray("windows")?.toString())
             } else cur.windows
@@ -3877,6 +3913,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 dockFolders = dockFolders,
                 recents = recents,
                 grid = grid,
+                gridColumns = gridColumns,
                 windows = windows,
                 widgets = widgets,
                 freeformBounds = freeformOn,
@@ -3920,6 +3957,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 prefsEdit.remove(KEY_DESKTOP_GRID)
             } else {
                 prefsEdit.putString(KEY_DESKTOP_GRID, DesktopSettings.encodeGrid(grid))
+            }
+            if (gridColumns == DesktopSettings.AUTO_GRID_COLUMNS) {
+                prefsEdit.remove(KEY_DESKTOP_GRID_COLUMNS)
+            } else {
+                prefsEdit.putInt(KEY_DESKTOP_GRID_COLUMNS, gridColumns)
             }
             prefsEdit.putString(KEY_DESKTOP_WINDOWS, DesktopWindows.encode(windows))
             if (widgets.isEmpty()) {
@@ -4274,6 +4316,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_DOCK_FOLDERS = "desktop_dock_folders"
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
+        const val KEY_DESKTOP_GRID_COLUMNS = "desktop_grid_columns"
         const val KEY_DESKTOP_WINDOWS = "desktop_windows"
         const val KEY_DESKTOP_WIDGETS = "desktop_widgets"
         const val KEY_DESKTOP_FREEFORM = "desktop_freeform_bounds"

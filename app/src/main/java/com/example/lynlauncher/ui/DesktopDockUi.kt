@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.heightIn
@@ -524,6 +525,7 @@ internal fun DesktopGrid(
     appByKey: Map<String, AppEntry>,
     folderById: Map<String, FolderSpec>,
     appsByPackage: Map<String, List<AppEntry>> = emptyMap(),
+    gridColumns: Int = DesktopSettings.AUTO_GRID_COLUMNS,
     onOpenApp: (AppEntry) -> Unit,
     onOpenFolder: (FolderSpec) -> Unit,
     onLongPress: (DesktopItem) -> Unit,
@@ -547,13 +549,20 @@ internal fun DesktopGrid(
     val currentDockKeyAt by rememberUpdatedState(dockKeyAt)
 
     BoxWithConstraints(modifier = modifier) {
-        val columns = (maxWidth / 104.dp).toInt().coerceIn(4, DesktopSettings.MAX_COLS)
+        val autoColumns = (maxWidth / 104.dp).toInt().coerceIn(4, DesktopSettings.MAX_COLS)
+        val columns = if (gridColumns in DesktopSettings.MIN_GRID_COLUMNS..DesktopSettings.MAX_COLS) {
+            gridColumns
+        } else {
+            autoColumns
+        }
         val cellW = maxWidth / columns
         // Spread the rows over the full desktop height instead of leaving a strip at the bottom.
         val rows = (maxHeight / 104.dp).toInt().coerceIn(1, DesktopSettings.MAX_ROWS)
         val cellH = maxHeight / rows.toFloat()
         val cellWpx = with(density) { cellW.toPx() }
         val cellHpx = with(density) { cellH.toPx() }
+        // Small cells for dense grids get smaller icons so every tile stays inside its cell.
+        val tileIconSize = (cellW * 0.46f).coerceIn(26.dp, 46.dp)
         val visible = items.filter { it.col < columns && it.row < rows }
         val dragCell = dragging?.let { from ->
             val targetCol = (from.col + (dragOffset.x / cellWpx).roundToInt()).coerceIn(0, columns - 1)
@@ -703,6 +712,7 @@ internal fun DesktopGrid(
                             folderApps = folder?.let { f ->
                                 f.packages.take(4).mapNotNull { appsByPackage[it]?.firstOrNull() }
                             }.orEmpty(),
+                            iconSize = tileIconSize,
                             onClick = {
                                 if (app != null) onOpenApp(app) else if (folder != null) onOpenFolder(folder)
                             },
@@ -721,6 +731,7 @@ internal fun DesktopTile(
     app: AppEntry?,
     folder: FolderSpec?,
     folderApps: List<AppEntry> = emptyList(),
+    iconSize: Dp = 46.dp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -755,7 +766,7 @@ internal fun DesktopTile(
         Box {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(iconSize)
                     .clip(if (folder != null) RoundedCornerShape(12.dp) else iconShape)
                     .background(
                         if (folder != null) accent.copy(alpha = 0.18f) else palette.surfaceSecondary.copy(alpha = 0.16f),
@@ -777,7 +788,11 @@ internal fun DesktopTile(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                     )
-                    folder != null && folderApps.isNotEmpty() -> FolderPreview(apps = folderApps, accent = accent)
+                    folder != null && folderApps.isNotEmpty() -> FolderPreview(
+                        apps = folderApps,
+                        accent = accent,
+                        iconSize = ((iconSize - 8.dp) / 2f - 1.dp).coerceIn(8.dp, 17.dp),
+                    )
                     folder != null -> FolderGlyph(tint = accent, iconSize = 24.dp)
                 }
             }
@@ -804,7 +819,7 @@ internal fun DesktopTile(
 
 /** Up to four small app icons in a 2x2 grid for a desktop folder tile. */
 @Composable
-internal fun FolderPreview(apps: List<AppEntry>, accent: Color) {
+internal fun FolderPreview(apps: List<AppEntry>, accent: Color, iconSize: Dp = 17.dp) {
     val iconShape = rememberIconShape()
     Column(
         modifier = Modifier.padding(4.dp),
@@ -820,7 +835,7 @@ internal fun FolderPreview(apps: List<AppEntry>, accent: Color) {
                         val icon = rememberAppIcon(app)
                         Box(
                             modifier = Modifier
-                                .size(17.dp)
+                                .size(iconSize)
                                 .clip(iconShape)
                                 .background(accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
@@ -3163,6 +3178,7 @@ internal fun DesktopAppGrid(
     apps: List<AppEntry>,
     folders: List<FolderSpec>,
     appsByPackage: Map<String, List<AppEntry>>,
+    gridColumns: Int = DesktopSettings.AUTO_GRID_COLUMNS,
     onLaunch: (AppEntry) -> Unit,
     onOpenFolder: (FolderSpec) -> Unit,
     onDismiss: () -> Unit,
@@ -3175,6 +3191,8 @@ internal fun DesktopAppGrid(
     var page by remember { mutableIntStateOf(0) }
     val searchFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
+    var pageCount by remember { mutableIntStateOf(1) }
+    val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
     val tokens = remember(query) { DesktopSearch.tokens(query) }
     val entries = remember(apps, folders) {
         val labels = apps.associate { it.packageName to it.label }
@@ -3215,14 +3233,32 @@ internal fun DesktopAppGrid(
         modifier = modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown &&
-                    event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
-                ) {
-                    closeSearch()
-                    onDismiss()
-                    true
-                } else {
-                    false
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.nativeKeyEvent.keyCode) {
+                    android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                        closeSearch()
+                        onDismiss()
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    android.view.KeyEvent.KEYCODE_PAGE_UP -> {
+                        if (!searchActive && page > 0) {
+                            page -= 1
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                    android.view.KeyEvent.KEYCODE_PAGE_DOWN -> {
+                        if (!searchActive && page < pageCount - 1) {
+                            page += 1
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
                 }
             }
             .glass(palette.surfaceContrast, RoundedCornerShape(24.dp), elevation = 20.dp)
@@ -3272,12 +3308,22 @@ internal fun DesktopAppGrid(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                val cols = (maxWidth / APP_GRID_CELL_WIDTH_DP.dp).toInt().coerceIn(3, APP_GRID_MAX_COLS)
+                val autoCols = (maxWidth / APP_GRID_CELL_WIDTH_DP.dp).toInt().coerceIn(3, APP_GRID_MAX_COLS)
+                val cols = if (gridColumns in DesktopSettings.MIN_GRID_COLUMNS..APP_GRID_MAX_COLS) {
+                    gridColumns
+                } else {
+                    autoCols
+                }
                 val rows = (maxHeight / APP_GRID_CELL_HEIGHT_DP.dp).toInt().coerceAtLeast(1)
                 val pageSize = (cols * rows).coerceAtLeast(1)
-                val pageCount = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-                val current = page.coerceIn(0, pageCount - 1)
+                val pages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+                LaunchedEffect(pages) {
+                    pageCount = pages
+                    if (page > pages - 1) page = pages - 1
+                }
+                val current = page.coerceIn(0, pages - 1)
                 val pageItems = filtered.drop(current * pageSize).take(pageSize)
+                val appTileIcon = ((maxWidth / cols) * 0.46f).coerceIn(26.dp, 46.dp)
                 if (filtered.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
@@ -3291,7 +3337,28 @@ internal fun DesktopAppGrid(
                         )
                     }
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(pages, current) {
+                                var total = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { total = 0f },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        total += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (total <= -swipeThreshold && current < pages - 1) {
+                                            page = current + 1
+                                        } else if (total >= swipeThreshold && current > 0) {
+                                            page = current - 1
+                                        }
+                                    },
+                                    onDragCancel = { total = 0f },
+                                )
+                            },
+                    ) {
                         pageItems.chunked(cols).forEach { rowItems ->
                             Row(
                                 modifier = Modifier
@@ -3313,6 +3380,7 @@ internal fun DesktopAppGrid(
                                                 folderApps = folder?.packages.orEmpty().take(4).mapNotNull { pkg ->
                                                     appsByPackage[pkg]?.firstOrNull()
                                                 },
+                                                iconSize = appTileIcon,
                                                 onClick = {
                                                     closeSearch()
                                                     if (app != null) onLaunch(app) else if (folder != null) onOpenFolder(folder)
@@ -3344,7 +3412,7 @@ internal fun DesktopAppGrid(
                         onClick = { page = (current - 1).coerceAtLeast(0) },
                     )
                     Text(
-                        text = "PAGE ${current + 1} / $pageCount",
+                        text = "PAGE ${current + 1} / $pages",
                         color = palette.textOnDark,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -3354,14 +3422,14 @@ internal fun DesktopAppGrid(
                     )
                     DesktopTextChip(
                         label = "NEXT",
-                        enabled = current < pageCount - 1,
-                        onClick = { page = (current + 1).coerceAtMost(pageCount - 1) },
+                        enabled = current < pages - 1,
+                        onClick = { page = (current + 1).coerceAtMost(pages - 1) },
                     )
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "TAP SEARCH TO TYPE",
+                text = "TAP SEARCH TO TYPE · SWIPE OR LEFT/RIGHT KEYS TO CHANGE PAGE",
                 color = palette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,

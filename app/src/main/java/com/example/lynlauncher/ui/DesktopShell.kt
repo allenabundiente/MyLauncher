@@ -1223,6 +1223,7 @@ internal fun DesktopScreen(
                 appByKey = appByKey,
                 folderById = folderById,
                 appsByPackage = appsByPackage,
+                gridColumns = desktop.gridColumns,
                 onOpenApp = launch,
                 onOpenFolder = { folder ->
                     feedback?.folderOpen()
@@ -1613,6 +1614,7 @@ internal fun DesktopScreen(
                 apps = apps,
                 folders = folders,
                 appsByPackage = appsByPackage,
+                gridColumns = desktop.gridColumns,
                 onLaunch = { app ->
                     appGridOpen = false
                     launch(app)

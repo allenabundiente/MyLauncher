@@ -707,6 +707,15 @@ object DesktopSettings {
     const val MAX_GRID_ITEMS = 48
     const val MAX_COLS = 8
     const val MAX_ROWS = 6
+    /** Auto grid density: columns fit the screen width. */
+    const val AUTO_GRID_COLUMNS = 0
+    const val MIN_GRID_COLUMNS = 4
+    /** Grid density choices: AUTO or a fixed column count. */
+    val GRID_COLUMN_OPTIONS: List<Int> = listOf(AUTO_GRID_COLUMNS, 4, 5, 6, 7, MAX_COLS)
+
+    /** Keeps AUTO or clamps a chosen column count to the supported range. */
+    fun cleanGridColumns(value: Int): Int =
+        if (value == AUTO_GRID_COLUMNS) AUTO_GRID_COLUMNS else value.coerceIn(MIN_GRID_COLUMNS, MAX_COLS)
     /** Kept below the 5.5 MB backup limit. */
     private const val MAX_KEY = AppOverrides.MAX_KEY
 

@@ -385,6 +385,19 @@ internal fun DesktopSettingsDialog(
                         onClick = { viewModel.clearDesktopRecents() },
                     )
                 }
+                SettingsSectionTitle("DESKTOP GRID")
+                SettingsChipRow(label = "GRID COLUMNS") {
+                    DesktopSettings.GRID_COLUMN_OPTIONS.forEach { count ->
+                        SettingsChoiceChip(
+                            label = if (count == DesktopSettings.AUTO_GRID_COLUMNS) "AUTO" else count.toString(),
+                            selected = desktop.gridColumns == count,
+                        ) {
+                            feedback?.toggle()
+                            viewModel.setDesktopGridColumns(count)
+                        }
+                    }
+                }
+                SettingsNote("AUTO FITS THE SCREEN. WIDGETS SNAP TO THE CHOSEN GRID.")
                 SettingsSectionTitle("APP FINDER CARD")
                 SettingsToggleRow(
                     label = "APP FINDER CARD",

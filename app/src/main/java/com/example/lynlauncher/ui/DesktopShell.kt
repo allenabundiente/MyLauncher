@@ -177,6 +177,51 @@ import kotlin.math.sin
  * Right-click a dock app or the dock bar for dock edit options. BACK and HOME stay in desktop
  * mode; only the toggle, the shortcut or the menu leaves it.
  */
+/** Transient desktop UI state, grouped so callbacks capture one holder instead of many states. */
+internal class DesktopChromeState {
+    var menuOpen by mutableStateOf(false)
+    var quickOpen by mutableStateOf(false)
+    var appGridOpen by mutableStateOf(false)
+    var searchOpen by mutableStateOf(false)
+    var openFolderId by mutableStateOf<String?>(null)
+    var dockOption by mutableStateOf<DockOption?>(null)
+    var itemOption by mutableStateOf<DesktopItem?>(null)
+    var refocusTick by mutableIntStateOf(0)
+    var finderOpen by mutableStateOf(false)
+    var openDockFolder by mutableStateOf<String?>(null)
+    var dockFolderOption by mutableStateOf<String?>(null)
+    var dockDropTarget by mutableStateOf<String?>(null)
+    var dockPicker by mutableStateOf<DockPicker?>(null)
+    var pileOpen by mutableStateOf(false)
+    var pileHoverPile by mutableStateOf(false)
+    var pileHoverFan by mutableStateOf(false)
+    var pileHoverArmed by mutableStateOf(false)
+    var pileBounds by mutableStateOf(Rect.Zero)
+    var windowOverviewOpen by mutableStateOf(false)
+    var gridMenuOpen by mutableStateOf(false)
+    var gridMenuNote by mutableStateOf<String?>(null)
+    var folderDraft by mutableStateOf<FolderDraft?>(null)
+    var folderAddAnchor by mutableStateOf<String?>(null)
+    var widgetEdit by mutableStateOf(false)
+    var widgetAddOpen by mutableStateOf(false)
+    var radialOpen by mutableStateOf(false)
+    var widgetOptions by mutableStateOf<String?>(null)
+    var widgetLook by mutableStateOf<String?>(null)
+    var widgetPick by mutableStateOf<String?>(null)
+    var widgetStyle by mutableStateOf<String?>(null)
+    var widgetCyberStyle by mutableStateOf<String?>(null)
+    var widgetNote by mutableStateOf<String?>(null)
+    var widgetControls by mutableStateOf<String?>(null)
+    var navPrompt by mutableStateOf(false)
+    var settingsOpen by mutableStateOf(false)
+    var wallpaperOpen by mutableStateOf(false)
+    var finderDropCell by mutableStateOf<Pair<Int, Int>?>(null)
+    val dragState = FinderDragState()
+    val dragSpace = DesktopDragSpace()
+    val undoStore = DesktopUndoStore()
+    val selectionStore = DesktopSelectionStore()
+}
+
 @Composable
 internal fun DesktopScreen(
     state: LauncherUiState,
@@ -203,9 +248,7 @@ internal fun DesktopScreen(
     firstFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalLynPalette.current
     val feedback = LocalLynFeedback.current
-    val effects = LocalLynEffects.current
     val bridge = LocalControllerBridge.current
     val bridgeOwner = remember { Any() }
     val context = LocalContext.current
@@ -213,9 +256,6 @@ internal fun DesktopScreen(
     val alarmPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
-    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) launcherViewModel.onWallpaperPicked(uri)
-    }
     val askAlarmPermission: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 33 && !CyberAlarmScheduler.canPostNotifications(context)) {
             runCatching { alarmPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -223,57 +263,11 @@ internal fun DesktopScreen(
     }
     val desktop = state.desktop
     val folders = state.folders
-    val decorOrientation = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        "landscape"
-    } else {
-        "portrait"
-    }
-    val decorKey = "desktop:$decorOrientation"
-    val decorItems = state.decorLayouts[decorKey].orEmpty()
     val appByKey = remember(apps) { apps.associateBy { appKey(it) } }
     val folderById = remember(folders) { folders.associateBy { it.id } }
 
-    var menuOpen by remember { mutableStateOf(false) }
-    var quickOpen by remember { mutableStateOf(false) }
-    var appGridOpen by remember { mutableStateOf(false) }
-    var searchOpen by remember { mutableStateOf(false) }
-    var openFolderId by remember { mutableStateOf<String?>(null) }
-    var dockOption by remember { mutableStateOf<DockOption?>(null) }
-    var itemOption by remember { mutableStateOf<DesktopItem?>(null) }
-    var refocusTick by remember { mutableIntStateOf(0) }
-    var finderOpen by remember { mutableStateOf(false) }
-    var openDockFolder by remember { mutableStateOf<String?>(null) }
-    var dockFolderOption by remember { mutableStateOf<String?>(null) }
-    var dockDropTarget by remember { mutableStateOf<String?>(null) }
-    var dockPicker by remember { mutableStateOf<DockPicker?>(null) }
-    var pileOpen by remember { mutableStateOf(false) }
-    var pileHoverPile by remember { mutableStateOf(false) }
-    var pileHoverFan by remember { mutableStateOf(false) }
-    var pileHoverArmed by remember { mutableStateOf(false) }
-    var pileBounds by remember { mutableStateOf(Rect.Zero) }
-    var windowOverviewOpen by remember { mutableStateOf(false) }
-    var gridMenuOpen by remember { mutableStateOf(false) }
-    var gridMenuNote by remember { mutableStateOf<String?>(null) }
-    var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
-    var folderAddAnchor by remember { mutableStateOf<String?>(null) }
-    val undoStore = remember { DesktopUndoStore() }
-    val selectionStore = remember { DesktopSelectionStore() }
-    var widgetEdit by remember { mutableStateOf(false) }
-    var widgetAddOpen by remember { mutableStateOf(false) }
-    var radialOpen by remember { mutableStateOf(false) }
-    var widgetOptions by remember { mutableStateOf<String?>(null) }
-    var widgetLook by remember { mutableStateOf<String?>(null) }
-    var widgetPick by remember { mutableStateOf<String?>(null) }
-    var widgetStyle by remember { mutableStateOf<String?>(null) }
-    var widgetCyberStyle by remember { mutableStateOf<String?>(null) }
-    var widgetNote by remember { mutableStateOf<String?>(null) }
-    var widgetControls by remember { mutableStateOf<String?>(null) }
-    var navPrompt by remember { mutableStateOf(false) }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var wallpaperOpen by remember { mutableStateOf(false) }
-    val dragState = remember { FinderDragState() }
-    val dragSpace = remember { DesktopDragSpace() }
-    var finderDropCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val ui = remember { DesktopChromeState() }
+    with(ui) {
     LaunchedEffect(state.decorEditMode) {
         if (state.decorEditMode) widgetEdit = false
     }
@@ -450,32 +444,6 @@ internal fun DesktopScreen(
     val recordUndo: (String) -> Unit = { label ->
         undoStore.push(label, gridItems, desktop.widgets, state.folders, desktop.dockPins, desktop.dockFolders)
     }
-    val desktopKeys = remember(liveItems) { liveItems.mapTo(HashSet()) { desktopItemKey(it) } }
-    val moveSelected: (DesktopItem, Int, Int) -> Unit = moveSel@{ from, targetCol, targetRow ->
-        val next = moveGridSelection(
-            items = liveItems,
-            selectedKeys = selectionStore.selected,
-            from = from,
-            targetCol = targetCol,
-            targetRow = targetRow,
-            cols = dragSpace.cols,
-            rows = dragSpace.rows,
-        ) ?: return@moveSel
-        recordUndo("MOVE")
-        launcherViewModel.saveDesktopGrid(next)
-        feedback?.dockTap()
-    }
-    val removeSelected: () -> Unit = {
-        if (selectionStore.selected.isNotEmpty()) {
-            recordUndo("REMOVE")
-            launcherViewModel.saveDesktopGrid(
-                liveItems.filterNot { desktopItemKey(it) in selectionStore.selected },
-            )
-            feedback?.toggle()
-            selectionStore.clear()
-        }
-    }
-    val openFolder = openFolderId?.let { folderById[it] }
     LaunchedEffect(openFolderId, folders) {
         if (openFolderId != null && folders.none { it.id == openFolderId }) openFolderId = null
     }
@@ -847,41 +815,6 @@ internal fun DesktopScreen(
         feedback?.mediaButton()
         onLaunchApp(app)
     }
-    val finderShortcut = remember(desktop.finderKey) { "CTRL+" + KeyNames.label(desktop.finderKey) }
-    // Places a finder item on the desktop grid: moves it when already there, else adds at a free cell.
-    val placeFinderItem: (FinderDragItem, Int, Int) -> Unit = { item, col, row ->
-        val current = liveItems.toMutableList()
-        val existingIndex = current.indexOfFirst { it.kind == item.kind && it.ref == item.ref }
-        val landed: Boolean = if (existingIndex >= 0) {
-            val from = current[existingIndex]
-            val targetIndex = current.indexOfFirst {
-                !(it.kind == from.kind && it.ref == from.ref) && it.col == col && it.row == row
-            }
-            if (targetIndex < 0) {
-                current[existingIndex] = from.copy(col = col, row = row)
-            } else {
-                val target = current[targetIndex]
-                current[existingIndex] = from.copy(col = target.col, row = target.row)
-                current[targetIndex] = target.copy(col = from.col, row = from.row)
-            }
-            true
-        } else if (current.size >= DesktopSettings.MAX_GRID_ITEMS) {
-            false
-        } else {
-            val free = nearestFreeCell(current, col, row, dragSpace.cols, dragSpace.rows)
-            if (free != null) {
-                current.add(DesktopItem(item.kind, item.ref, free.first, free.second))
-                true
-            } else {
-                false
-            }
-        }
-        if (landed) {
-            recordUndo("MOVE")
-            launcherViewModel.saveDesktopGrid(current)
-            feedback?.dockTap()
-        }
-    }
     // Drops a grid item on a cell: joins a folder, swaps icons, or moves to a free cell.
     val moveGridItem: (DesktopItem, Int, Int) -> Unit = dropGrid@{ from, targetCol, targetRow ->
         val current = liveItems.toMutableList()
@@ -925,59 +858,6 @@ internal fun DesktopScreen(
                 feedback?.dockTap()
             }
         }
-    }
-    // Grid drags that start on the dock folder popup backdrop reuse the finder drag ghost
-    // and drop targets, so the open popup no longer blocks desktop grid drags.
-    val gridDragStart: (Offset) -> Boolean = { rootPoint ->
-        val cell = dragSpace.cellAt(rootPoint)
-        val item = cell?.let { (col, row) ->
-            liveItems.firstOrNull {
-                it.kind == DesktopSettings.KIND_APP && it.col == col && it.row == row
-            }
-        }
-        if (item != null) {
-            dragState.item = FinderDragItem(DesktopSettings.KIND_APP, item.ref)
-            dragState.pos = rootPoint
-            finderDropCell = if (dockFolderPopupAt(rootPoint) != null) null else cell
-            dockDropTarget = dockDropAnchorAt(rootPoint)
-            true
-        } else {
-            false
-        }
-    }
-    val gridDragMove: (Offset) -> Unit = { rootPoint ->
-        dragState.pos = rootPoint
-        // Over the open dock folder popup, no grid cell highlights.
-        val cell = if (dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
-        if (cell != finderDropCell) finderDropCell = cell
-        val dockKey = dockDropAnchorAt(rootPoint)
-        if (dockKey != dockDropTarget) dockDropTarget = dockKey
-    }
-    val gridDragEnd: (Offset) -> Unit = { rootPoint ->
-        val item = dragState.item
-        dragState.item = null
-        finderDropCell = null
-        dockDropTarget = null
-        if (item != null && item.kind == DesktopSettings.KIND_APP) {
-            val dockKey = dockDropAnchorAt(rootPoint)
-            if (dockKey != null) {
-                if (addToDockFolder(item.ref, dockKey)) {
-                    recordUndo("MOVE")
-                    launcherViewModel.saveDesktopGrid(
-                        liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
-                    )
-                }
-            } else {
-                val cell = dragSpace.cellAt(rootPoint)
-                val from = liveItems.firstOrNull { it.kind == item.kind && it.ref == item.ref }
-                if (cell != null && from != null) moveGridItem(from, cell.first, cell.second)
-            }
-        }
-    }
-    val gridDragCancel: () -> Unit = {
-        dragState.item = null
-        finderDropCell = null
-        dockDropTarget = null
     }
     // Grid cleanup: sort folders then apps, or close gaps and keep the current order.
     val arrangeGrid: (Boolean) -> Unit = arrange@{ sort ->
@@ -1044,58 +924,6 @@ internal fun DesktopScreen(
             true
         }
     }
-    // Desktop add-on: moving and resizing snaps to a small grid and to the left, right, top and bottom edges.
-    val snapDesk = state.cyberGlass.desktopOn
-    val moveWidget: (DesktopWidget, Float, Float) -> Unit = moveW@{ widget, nx, ny ->
-        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
-        val x = when {
-            gridReady -> snapWidgetGridAxis(nx, widget.w, dragSpace.cols)
-            snapDesk -> snapCyberAxis(nx, widget.w)
-            else -> nx
-        }
-        val y = when {
-            gridReady -> snapWidgetGridAxis(ny, widget.h, dragSpace.rows)
-            snapDesk -> snapCyberAxis(ny, widget.h)
-            else -> ny
-        }
-        if (x == widget.x && y == widget.y) return@moveW
-        val desired = widget.copy(x = x, y = y)
-        val placed = moveWidgetWithoutOverlap(
-            current = widget,
-            desired = desired,
-            widgets = desktop.widgets,
-            cols = if (gridReady) dragSpace.cols else 0,
-            rows = if (gridReady) dragSpace.rows else 0,
-        )
-        if (placed == widget) return@moveW
-        recordUndo("MOVE WIDGET")
-        launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) placed else it },
-        )
-        feedback?.dockTap()
-    }
-    val resizeWidget: (DesktopWidget, Float, Float) -> Unit = resizeW@{ widget, nw, nh ->
-        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
-        val w = when {
-            gridReady -> snapWidgetGridSize(nw, DesktopWidgets.MIN_W, 1f - widget.x, dragSpace.cols)
-            snapDesk -> snapCyberSize(nw, DesktopWidgets.MIN_W, 1f - widget.x)
-            else -> nw
-        }
-        val h = when {
-            gridReady -> snapWidgetGridSize(nh, DesktopWidgets.MIN_H, 1f - widget.y, dragSpace.rows)
-            snapDesk -> snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y)
-            else -> nh
-        }
-        if (w == widget.w && h == widget.h) return@resizeW
-        val desired = widget.copy(w = w, h = h)
-        val placed = resizeWidgetWithoutOverlap(widget, desired, desktop.widgets)
-        if (placed == widget) return@resizeW
-        recordUndo("RESIZE WIDGET")
-        launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) placed else it },
-        )
-        feedback?.dockTap()
-    }
     // TIDY WIDGETS: pack widgets in reading order on free grid spots without overlap.
     val tidyAllWidgets: () -> Unit = tidy@{
         if (desktop.widgets.isEmpty() || dragSpace.cols <= 0 || dragSpace.rows <= 0) return@tidy
@@ -1148,27 +976,10 @@ internal fun DesktopScreen(
         }
         refocusDesktop()
     }
-    // Native navigation: TABLET HOME opens the tablet home screen (or the LYN HOME tab when LYN is
-    // the default home). RECENTS uses the optional LYN desktop navigation accessibility service.
-    val nativeHome: () -> Unit = {
-        feedback?.dockTap()
-        if (DesktopExtras.homeIsSelf(context)) {
-            onOpenTab(LynTab.HOME)
-        } else {
-            DesktopExtras.openHome(context)
-        }
-    }
+    // Native navigation: RECENTS uses the optional LYN desktop navigation accessibility service.
     val nativeRecents: () -> Unit = {
         feedback?.dockTap()
         if (!DesktopNavService.recents()) navPrompt = true
-    }
-    val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
-    val clearRecentsShortcut = remember(desktop.clearRecentsKey) {
-        "CTRL+" + KeyNames.label(desktop.clearRecentsKey)
-    }
-    val keyMappingsNow = LocalKeyMappings.current
-    val radialShortcut = remember(keyMappingsNow, desktop.radialKey) {
-        "CTRL+" + KeyNames.label(desktop.radialKey) + " · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
     }
 
     Box(
@@ -1184,203 +995,30 @@ internal fun DesktopScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-            // Empty-desktop right-click layer. It sits under the widgets and the icon grid, so
-            // it never takes a tap or a hold away from a widget or an icon.
-            DesktopBackdropMenu(
-                onMenu = {
-                    gridMenuNote = null
-                    gridMenuOpen = true
-                },
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(-1f),
-            )
-            // Desktop widgets sit on the desktop surface. The icon grid has no full-area touch
-            // handler, so widgets stay interactive under it and icons stay reachable above it.
-            // On the Cyber desktop the widget layer sits above the grid, and decorations sit
-            // above the widgets: wallpaper -> widgets -> decorations. In widget edit mode the
-            // widget layer rises above the grid so drags, the corner grip and the OPTIONS chip
-            // work anywhere. Windows, dock and overlays stay on top.
-            if (desktop.widgets.isNotEmpty()) {
-                DesktopWidgetLayer(
-                    widgets = desktop.widgets,
-                    editMode = widgetEdit,
-                    apps = apps,
-                    folders = folders,
-                    musicState = musicState,
-                    onMove = moveWidget,
-                    onResize = resizeWidget,
-                    onUpdate = { updated ->
-                        if (updated.type == CyberWidgets.CG_ALARM && updated.alarmOn) askAlarmPermission()
-                        launcherViewModel.saveDesktopWidgets(
-                            desktop.widgets.map { if (it.id == updated.id) updated else it },
-                        )
-                    },
-                    onOptions = { widget ->
-                        feedback?.dockTap()
-                        widgetOptions = widget.id
-                    },
-                    onNote = { widget ->
-                        feedback?.dockTap()
-                        widgetNote = widget.id
-                    },
-                    onLaunch = launch,
-                    onOpenFolder = { folder ->
-                        feedback?.folderOpen()
-                        openFolderId = folder.id
-                    },
-                    onPrev = onPrev,
-                    onTogglePlay = onTogglePlay,
-                    onNext = onNext,
-                    onSeek = onSeek,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(
-                            when {
-                                widgetEdit -> 2f
-                                state.cyberGlass.desktopOn -> 1.5f
-                                else -> 0f
-                            },
-                        ),
-                )
-            }
-            if (decorItems.isNotEmpty() && !state.decorEditMode) {
-                // Locked decorations have no pointer input, so touches pass through to widgets.
-                DecorDisplayLayer(
-                    items = decorItems,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(if (state.cyberGlass.desktopOn) 1.6f else 0.8f),
-                )
-            }
-            DesktopGrid(
-                items = liveItems,
+            DesktopSurface(
+                ui = ui,
+                state = state,
+                apps = apps,
+                liveItems = liveItems,
+                gridItems = gridItems,
                 appByKey = appByKey,
                 folderById = folderById,
                 appsByPackage = appsByPackage,
-                gridColumns = desktop.gridColumns,
-                onOpenApp = launch,
-                onOpenFolder = { folder ->
-                    feedback?.folderOpen()
-                    openFolderId = folder.id
-                },
-                onLongPress = { item ->
-                    feedback?.dockTap()
-                    itemOption = item
-                },
-                onGridBounds = { rect, wPx, hPx, cols, rows ->
-                    dragSpace.gridRect = rect
-                    dragSpace.cellW = wPx
-                    dragSpace.cellH = hPx
-                    dragSpace.cols = cols
-                    dragSpace.rows = rows
-                    // After a rotation, a size change or a density change, fit icons and widgets.
-                    if (dragSpace.fitCols != cols || dragSpace.fitRows != rows) {
-                        dragSpace.fitCols = cols
-                        dragSpace.fitRows = rows
-                        val fittedGrid = fitGridToBounds(gridItems, cols, rows)
-                        val fittedWidgets = fitWidgetsToGrid(desktop.widgets, cols, rows)
-                        val gridChanged = fittedGrid != gridItems
-                        val widgetsChanged = fittedWidgets != desktop.widgets
-                        if (gridChanged || widgetsChanged) {
-                            recordUndo("GRID FIT")
-                            if (gridChanged) launcherViewModel.saveDesktopGrid(fittedGrid)
-                            if (widgetsChanged) launcherViewModel.saveDesktopWidgets(fittedWidgets)
-                        }
-                    }
-                },
-                dropTarget = finderDropCell,
-                dockKeyAt = dockDropAnchorAt,
-                dockTarget = dockDropTarget,
-                onDockTarget = { key -> dockDropTarget = key },
-                onDockDrop = { from, anchor ->
-                    if (from.kind == DesktopSettings.KIND_APP && addToDockFolder(from.ref, anchor)) {
-                        recordUndo("MOVE")
-                        launcherViewModel.saveDesktopGrid(
-                            liveItems.filterNot { it.kind == from.kind && it.ref == from.ref },
-                        )
-                    }
-                },
-                emptyHint = if (desktop.finder && liveItems.isEmpty()) {
-                    "DESKTOP IS EMPTY. OPEN THE FINDER ($finderShortcut) TO ADD ITEMS."
-                } else {
-                    null
-                },
-                onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
-                selectionMode = selectionStore.active,
-                selectedKeys = selectionStore.selected,
-                onToggleSelect = { item ->
-                    selectionStore.toggle(desktopItemKey(item))
-                    feedback?.dockTap()
-                },
-                onMoveSelection = moveSelected,
-                showGridGuide = widgetEdit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(if (selectionStore.active) 2f else 1f),
+                musicState = musicState,
+                onPrev = onPrev,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onSeek = onSeek,
+                launch = launch,
+                launcherViewModel = launcherViewModel,
+                askAlarmPermission = askAlarmPermission,
+                addToDockFolder = addToDockFolder,
+                moveGridItem = moveGridItem,
+                tidyAllWidgets = tidyAllWidgets,
+                recordUndo = recordUndo,
+                dockDropAnchorAt = dockDropAnchorAt,
+                refocusDesktop = refocusDesktop,
             )
-            if (selectionStore.active) {
-                DesktopSelectionBar(
-                    count = selectionStore.selected.size,
-                    onRemove = removeSelected,
-                    onDone = {
-                        selectionStore.clear()
-                        refocusDesktop()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 6.dp)
-                        .zIndex(3f),
-                )
-            }
-            if (widgetEdit) {
-                DesktopWidgetEditBar(
-                    onTidy = tidyAllWidgets,
-                    onDone = {
-                        widgetEdit = false
-                        refocusDesktop()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 6.dp)
-                        .zIndex(3f),
-                )
-            }
-            undoStore.snapshot?.let { snapshot ->
-                DesktopUndoChip(
-                    label = snapshot.label,
-                    onUndo = {
-                        val saved = undoStore.take()
-                        if (saved != null) {
-                            launcherViewModel.saveDesktopGrid(saved.grid)
-                            launcherViewModel.saveDesktopWidgets(saved.widgets)
-                            if (saved.folders != state.folders) launcherViewModel.saveFolders(saved.folders)
-                            if (saved.dockPins != desktop.dockPins) launcherViewModel.saveDesktopDock(saved.dockPins)
-                            if (saved.dockFolders != desktop.dockFolders) {
-                                launcherViewModel.saveDesktopDockFolders(saved.dockFolders)
-                            }
-                            feedback?.toggle()
-                        }
-                    },
-                    onDismiss = { undoStore.dismiss() },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp)
-                        .zIndex(3.5f),
-                )
-            }
-            if (state.decorEditMode) {
-                DecorEditorLayer(
-                    layoutKey = decorKey,
-                    label = "DESKTOP · ${decorOrientation.uppercase()}",
-                    items = decorItems,
-                    selectedId = state.decorSelectedId,
-                    viewModel = launcherViewModel,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(4f),
-                )
-            }
             }
             Spacer(Modifier.height(8.dp))
             if (minimizedWindows.isNotEmpty()) {
@@ -1482,495 +1120,1101 @@ internal fun DesktopScreen(
                 .zIndex(1f),
         )
 
-        if (menuOpen) {
-            // Scrim: a tap anywhere outside the menu closes it.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(2f)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            menuOpen = false
-                            refocusDesktop()
-                        }
-                    },
-            )
-            DesktopDockPanel(
-                finder = desktop.finder,
-                finderShortcut = finderShortcut,
-                appsShortcut = appsShortcut,
-                clearRecentsShortcut = clearRecentsShortcut,
-                onOpenTab = onOpenTab,
-                onOpenApps = {
-                    menuOpen = false
-                    finderOpen = false
-                    windowOverviewOpen = false
-                    appGridOpen = true
-                },
-                onOpenFinder = {
-                    menuOpen = false
-                    finderOpen = true
-                },
-                onOpenSearch = {
-                    menuOpen = false
-                    searchOpen = true
-                },
-                onOpenControls = {
-                    menuOpen = false
-                    quickOpen = true
-                    refocusDesktop()
-                },
-                onOpenWindows = {
-                    menuOpen = false
-                    finderOpen = false
-                    appGridOpen = false
-                    searchOpen = false
-                    openFolderId = null
-                    openDockFolder = null
-                    closePile()
-                    windowOverviewOpen = true
-                },
-                onOpenAddWidget = {
-                    menuOpen = false
-                    widgetAddOpen = true
-                },
-                onOpenRadial = {
-                    menuOpen = false
-                    radialOpen = true
-                },
-                cyberDesktopOn = state.cyberGlass.desktopOn,
-                radialShortcut = radialShortcut,
-                onToggleWidgetEdit = {
-                    menuOpen = false
-                    if (state.decorEditMode) {
-                        launcherViewModel.setDecorEditMode(false)
-                        widgetEdit = false
-                    } else {
-                        widgetEdit = !widgetEdit
-                    }
-                    if (!widgetEdit) refocusDesktop()
-                },
-                widgetEdit = widgetEdit,
-                hasWidgets = desktop.widgets.isNotEmpty(),
-                decorEditMode = state.decorEditMode,
-                onEditDecor = {
-                    menuOpen = false
-                    widgetEdit = false
-                    launcherViewModel.setDecorEditMode(!state.decorEditMode)
-                    refocusDesktop()
-                },
-                hasRecents = recentKeys.isNotEmpty(),
-                onClearRecents = {
-                    clearRecents()
-                    refocusDesktop()
-                },
-                onNativeHome = nativeHome,
-                onOpenSettings = {
-                    menuOpen = false
-                    settingsOpen = true
-                },
-                onOpenWallpaper = {
-                    menuOpen = false
-                    settingsOpen = false
-                    wallpaperOpen = true
-                },
-                onOpenPanel = { panel ->
-                    menuOpen = false
-                    openPanel(panel)
-                },
-                onDismiss = {
-                    menuOpen = false
-                    refocusDesktop()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
-                    .zIndex(3f),
-            )
-        }
+        DesktopOverlaysHost(
+            ui = ui,
+            state = state,
+            apps = apps,
+            launcherViewModel = launcherViewModel,
+            musicState = musicState,
+            media = media,
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            launch = launch,
+            onAppLongPress = onAppLongPress,
+            onOpenConfigSection = onOpenConfigSection,
+            onOpenTab = onOpenTab,
+            openPanel = openPanel,
+            refocusDesktop = refocusDesktop,
+            closePile = closePile,
+            clearRecents = clearRecents,
+            addToDockFolder = addToDockFolder,
+            moveGridItem = moveGridItem,
+            recordUndo = recordUndo,
+            restoreWindow = restoreWindow,
+            closeWindow = closeWindow,
+            commitWindows = commitWindows,
+            localWindows = localWindows,
+            focusedPanel = focusedPanel,
+        )
 
-        if (quickOpen) {
-            // Scrim: a tap anywhere outside the panel closes it.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(2f)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            quickOpen = false
-                            refocusDesktop()
-                        }
-                    },
-            )
-            DesktopQuickControls(
-                musicState = musicState,
-                media = media,
-                onPrev = onPrev,
-                onTogglePlay = onTogglePlay,
-                onNext = onNext,
-                onDismiss = {
-                    quickOpen = false
-                    refocusDesktop()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
-                    .zIndex(3f),
-            )
-        }
+    }
 
-        if (settingsOpen) {
-            DesktopSettingsDialog(
-                desktop = desktop,
-                widgets = desktop.widgets,
-                cyberDesktopOn = state.cyberGlass.desktopOn,
-                cyberAddonOn = state.cyberGlass.desktopOn || state.cyberGlass.themeOn,
-                radialControllerLabel = KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL)),
-                viewModel = launcherViewModel,
-                onOpenAllSettings = {
-                    settingsOpen = false
-                    openPanel(DesktopPanels.SETTINGS)
-                },
-                onAddWidget = {
-                    settingsOpen = false
-                    widgetAddOpen = true
-                },
-                onWidgetEdit = {
-                    settingsOpen = false
-                    widgetEdit = true
-                    refocusDesktop()
-                },
-                onWidgetLook = { id ->
-                    settingsOpen = false
-                    widgetLook = id
-                },
-                onWidgetStyle = { id ->
-                    settingsOpen = false
-                    widgetStyle = id
-                },
-                onWidgetCyberStyle = { id ->
-                    settingsOpen = false
-                    widgetCyberStyle = id
-                },
-                onDismiss = {
-                    settingsOpen = false
-                    refocusDesktop()
-                },
-            )
-        }
+    DesktopDialogsHost(
+        ui = ui,
+        state = state,
+        apps = apps,
+        appByKey = appByKey,
+        folderById = folderById,
+        pinnedKeys = pinnedKeys,
+        liveItems = liveItems,
+        launcherViewModel = launcherViewModel,
+        launch = launch,
+        onAppLongPress = onAppLongPress,
+        toggleDockApp = toggleDockApp,
+        removeRecent = removeRecent,
+        addToDockFolder = addToDockFolder,
+        recordUndo = recordUndo,
+        arrangeGrid = arrangeGrid,
+        tidyAllWidgets = tidyAllWidgets,
+        addWidget = addWidget,
+        addAppWidget = addAppWidget,
+        addFolderWidget = addFolderWidget,
+        changeWidget = changeWidget,
+        refocusDesktop = refocusDesktop,
+    )
+    }
+}
 
-        if (wallpaperOpen) {
-            DesktopWallpaperDialog(
-                design = state.design,
-                wallpaperPath = state.wallpaperPath,
-                onPickImage = { pickWallpaper.launch(arrayOf("image/*")) },
-                onSetStyle = launcherViewModel::setWallpaperStyle,
-                onSetStrength = launcherViewModel::setWallpaperStrength,
-                onSetBlur = launcherViewModel::setWallpaperBlur,
-                onDismiss = {
-                    wallpaperOpen = false
-                    refocusDesktop()
-                },
-            )
-        }
-
-        if (appGridOpen) {
-            DesktopAppGrid(
-                apps = apps,
-                folders = folders,
-                appsByPackage = appsByPackage,
-                gridColumns = desktop.gridColumns,
-                desktopKeys = desktopKeys,
-                onLaunch = { app ->
-                    appGridOpen = false
-                    launch(app)
-                },
-                onOpenFolder = { folder ->
-                    appGridOpen = false
-                    feedback?.folderOpen()
-                    openFolderId = folder.id
-                },
-                onAppOptions = { app ->
-                    appGridOpen = false
-                    onAppLongPress(app)
-                },
-                onEditFolder = { folder ->
-                    appGridOpen = false
-                    folderDraft = FolderDraft(folder.id, folder.title, folder.accentKey, folder.packages, false)
-                },
-                onAddToDesktop = { kind, ref ->
-                    if (liveItems.none { it.kind == kind && it.ref == ref }) {
-                        placeFinderItem(FinderDragItem(kind, ref), 0, 0)
-                    }
-                },
-                onDismiss = {
-                    appGridOpen = false
-                    refocusDesktop()
-                },
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(6f),
-            )
-        }
-
-        if (finderOpen && desktop.finder) {
-            DesktopFinderCard(
-                apps = apps,
-                folders = folders,
-                recentApps = remember(recentKeys, appByKey) {
-                    recentKeys.mapNotNull { appByKey[it] }
-                },
-                shortcutLabel = finderShortcut,
-                onLaunch = { app ->
-                    finderOpen = false
-                    launch(app)
-                },
-                onOpenFolder = { folder ->
-                    finderOpen = false
-                    openFolderId = folder.id
-                },
-                onDismiss = {
-                    finderOpen = false
-                    refocusDesktop()
-                },
-                onDragStart = { item, rootPoint ->
-                    dragState.item = item
-                    dragState.pos = rootPoint
-                    val appDrag = item.kind == DesktopSettings.KIND_APP
-                    finderDropCell = if (appDrag && dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
-                    dockDropTarget = if (appDrag) dockDropAnchorAt(rootPoint) else null
-                },
-                onDragMove = { rootPoint ->
-                    dragState.pos = rootPoint
-                    val appDrag = dragState.item?.kind == DesktopSettings.KIND_APP
-                    // Over the open dock folder popup, no grid cell highlights.
-                    val cell = if (appDrag && dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
-                    if (cell != finderDropCell) finderDropCell = cell
-                    val dockKey = if (appDrag) dockDropAnchorAt(rootPoint) else null
-                    if (dockKey != dockDropTarget) dockDropTarget = dockKey
-                },
-                onDragEnd = { rootPoint ->
-                    val item = dragState.item
-                    dragState.item = null
-                    finderDropCell = null
-                    dockDropTarget = null
-                    val dockKey = if (item?.kind == DesktopSettings.KIND_APP) dockDropAnchorAt(rootPoint) else null
-                    if (item != null && dockKey != null) {
-                        addToDockFolder(item.ref, dockKey)
-                    } else {
-                        val cell = dragSpace.cellAt(rootPoint)
-                        if (item != null && cell != null) placeFinderItem(item, cell.first, cell.second)
-                    }
-                },
-                onDragCancel = {
-                    dragState.item = null
-                    finderDropCell = null
-                    dockDropTarget = null
-                },
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(8f),
-            )
-        }
-
-        // Dock folder popup: tap the anchor icon on the dock to see its apps and open one.
-        // Right-click an app for OPEN or REMOVE FROM FOLDER.
-        val folderAnchor = openDockFolder
-        val folderExtraKeys = folderAnchor?.let { dockFolderApps[it] }
-        if (folderAnchor != null && folderExtraKeys != null) {
-            val anchorApp = appByKey[folderAnchor]
-            if (anchorApp != null) {
-                DesktopDockFolderCard(
-                    title = anchorApp.label + " FOLDER",
-                    apps = (listOf(folderAnchor) + folderExtraKeys).distinct().mapNotNull { appByKey[it] },
-                    onLaunch = { app ->
-                        openDockFolder = null
-                        launch(app)
-                    },
-                    onLongPress = { app ->
-                        feedback?.dockTap()
-                        dockFolderOption = appKey(app)
-                    },
-                    onAdd = {
-                        feedback?.dockTap()
-                        folderAddAnchor = folderAnchor
-                    },
-                    onDismiss = {
-                        openDockFolder = null
-                        refocusDesktop()
-                    },
-                    dropHover = dragState.item?.kind == DesktopSettings.KIND_APP &&
-                        dockFolderPopupAt(dragState.pos) != null,
-                    onBounds = { rect -> dragSpace.dockFolderRect = rect },
-                    onGridDragStart = gridDragStart,
-                    onGridDragMove = gridDragMove,
-                    onGridDragEnd = gridDragEnd,
-                    onGridDragCancel = gridDragCancel,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(7f),
-                )
+/** Overlays that float over the desktop surface: panel, search, app grid, finder, dock card and pile. */
+@Composable
+private fun BoxScope.DesktopOverlaysHost(
+    ui: DesktopChromeState,
+    state: LauncherUiState,
+    apps: List<AppEntry>,
+    launcherViewModel: LauncherViewModel,
+    musicState: NowPlayingState,
+    media: MediaUiState,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    launch: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
+    onOpenConfigSection: (String) -> Unit,
+    onOpenTab: (LynTab?) -> Unit,
+    openPanel: (String) -> Unit,
+    refocusDesktop: () -> Unit,
+    closePile: () -> Unit,
+    clearRecents: () -> Unit,
+    addToDockFolder: (String, String) -> Boolean,
+    moveGridItem: (DesktopItem, Int, Int) -> Unit,
+    recordUndo: (String) -> Unit,
+    restoreWindow: (String) -> Unit,
+    closeWindow: (String) -> Unit,
+    commitWindows: (List<DesktopWindow>) -> Unit,
+    localWindows: List<DesktopWindow>,
+    focusedPanel: String?,
+) {
+    val feedback = LocalLynFeedback.current
+    val effects = LocalLynEffects.current
+    val context = LocalContext.current
+    val desktop = state.desktop
+    val folders = state.folders
+    val appByKey = remember(apps) { apps.associateBy { appKey(it) } }
+    val folderById = remember(folders) { folders.associateBy { it.id } }
+    val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
+    val pinnedKeys = remember(desktop.dockPins, appByKey) {
+        (desktop.dockPins ?: defaultDockPins(apps)).filter { it in appByKey }
+    }
+    val dockFolderApps = remember(desktop.dockFolders, appByKey) {
+        desktop.dockFolders.mapNotNull { folder ->
+            val apps = folder.apps.filter { it in appByKey }
+            if (apps.isEmpty()) null else folder.anchor to apps
+        }.toMap()
+    }
+    val launcherRecentKeys = remember(desktop.recents, appByKey) {
+        desktop.recents.filter { it in appByKey }
+    }
+    val usageRecentKeys = remember(desktop.usageRecents, desktop.usageRecentPackages, apps) {
+        if (!desktop.usageRecents) {
+            emptyList()
+        } else {
+            desktop.usageRecentPackages.mapNotNull { pkg ->
+                apps.firstOrNull { it.packageName == pkg }?.let { appKey(it) }
             }
         }
+    }
+    val recentKeys = remember(launcherRecentKeys, usageRecentKeys) {
+        (launcherRecentKeys + usageRecentKeys).distinct().take(DesktopSettings.MAX_DOCK)
+    }
+    val shownRecentKeys = remember(recentKeys, desktop.showRecents, desktop.recentCount) {
+        if (desktop.showRecents) recentKeys.take(desktop.recentCount) else emptyList()
+    }
+    val pileRecentKeys = remember(recentKeys, desktop.showRecents, desktop.recentCount) {
+        if (desktop.showRecents) recentKeys.drop(desktop.recentCount) else emptyList()
+    }
+    val pileApps = remember(pileRecentKeys, appByKey) { pileRecentKeys.mapNotNull { appByKey[it] } }
+    val gridItems = remember(desktop.grid, apps, folders, desktop.finder) {
+        when {
+            desktop.grid != null -> desktop.grid
+            desktop.finder -> emptyList()
+            else -> defaultDesktopGrid(apps, folders)
+        }
+    }
+    val liveItems = remember(gridItems, appByKey, folderById) {
+        gridItems.filter { item ->
+            when (item.kind) {
+                DesktopSettings.KIND_APP -> item.ref in appByKey
+                DesktopSettings.KIND_FOLDER -> item.ref in folderById
+                else -> false
+            }
+        }
+    }
+    val desktopKeys = remember(liveItems) { liveItems.mapTo(HashSet()) { desktopItemKey(it) } }
+    val keyMappingsNow = LocalKeyMappings.current
+    val finderShortcut = remember(desktop.finderKey) { "CTRL+" + KeyNames.label(desktop.finderKey) }
+    val appsShortcut = remember(desktop.appsKey) { "CTRL+" + KeyNames.label(desktop.appsKey) }
+    val clearRecentsShortcut = remember(desktop.clearRecentsKey) {
+        "CTRL+" + KeyNames.label(desktop.clearRecentsKey)
+    }
+    val radialShortcut = remember(keyMappingsNow, desktop.radialKey) {
+        "CTRL+" + KeyNames.label(desktop.radialKey) + " · " + KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL))
+    }
+    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) launcherViewModel.onWallpaperPicked(uri)
+    }
+    val nativeHome: () -> Unit = {
+        feedback?.dockTap()
+        if (DesktopExtras.homeIsSelf(context)) {
+            onOpenTab(LynTab.HOME)
+        } else {
+            DesktopExtras.openHome(context)
+        }
+    }
+    val dragSpace = ui.dragSpace
+    val dragState = ui.dragState
+    val folderAnchor = ui.openDockFolder
+    val folderExtraKeys = folderAnchor?.let { dockFolderApps[it] }
+    val dockFolderPopupAt: (Offset) -> String? = { point ->
+        val open = folderAnchor != null && folderAnchor in pinnedKeys && folderAnchor in dockFolderApps
+        if (open && dragSpace.dockFolderRect.contains(point)) folderAnchor else null
+    }
+    val dockDropAnchorAt: (Offset) -> String? = { point ->
+        dockFolderPopupAt(point) ?: dragSpace.dockKeyAt(point)?.takeIf { it in pinnedKeys }
+    }
+    with(ui) {
+    // Places a finder item on the desktop grid: moves it when already there, else adds at a free cell.
+    val placeFinderItem: (FinderDragItem, Int, Int) -> Unit = { item, col, row ->
+        val current = liveItems.toMutableList()
+        val existingIndex = current.indexOfFirst { it.kind == item.kind && it.ref == item.ref }
+        val landed: Boolean = if (existingIndex >= 0) {
+            val from = current[existingIndex]
+            val targetIndex = current.indexOfFirst {
+                !(it.kind == from.kind && it.ref == from.ref) && it.col == col && it.row == row
+            }
+            if (targetIndex < 0) {
+                current[existingIndex] = from.copy(col = col, row = row)
+            } else {
+                val target = current[targetIndex]
+                current[existingIndex] = from.copy(col = target.col, row = target.row)
+                current[targetIndex] = target.copy(col = from.col, row = from.row)
+            }
+            true
+        } else if (current.size >= DesktopSettings.MAX_GRID_ITEMS) {
+            false
+        } else {
+            val free = nearestFreeCell(current, col, row, dragSpace.cols, dragSpace.rows)
+            if (free != null) {
+                current.add(DesktopItem(item.kind, item.ref, free.first, free.second))
+                true
+            } else {
+                false
+            }
+        }
+        if (landed) {
+            recordUndo("MOVE")
+            launcherViewModel.saveDesktopGrid(current)
+            feedback?.dockTap()
+        }
+    }
+    // Grid drags that start on the dock folder popup backdrop reuse the finder drag ghost
+    // and drop targets, so the open popup no longer blocks desktop grid drags.
+    val gridDragStart: (Offset) -> Boolean = { rootPoint ->
+        val cell = dragSpace.cellAt(rootPoint)
+        val item = cell?.let { (col, row) ->
+            liveItems.firstOrNull {
+                it.kind == DesktopSettings.KIND_APP && it.col == col && it.row == row
+            }
+        }
+        if (item != null) {
+            dragState.item = FinderDragItem(DesktopSettings.KIND_APP, item.ref)
+            dragState.pos = rootPoint
+            finderDropCell = if (dockFolderPopupAt(rootPoint) != null) null else cell
+            dockDropTarget = dockDropAnchorAt(rootPoint)
+            true
+        } else {
+            false
+        }
+    }
+    val gridDragMove: (Offset) -> Unit = { rootPoint ->
+        dragState.pos = rootPoint
+        // Over the open dock folder popup, no grid cell highlights.
+        val cell = if (dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
+        if (cell != finderDropCell) finderDropCell = cell
+        val dockKey = dockDropAnchorAt(rootPoint)
+        if (dockKey != dockDropTarget) dockDropTarget = dockKey
+    }
+    val gridDragEnd: (Offset) -> Unit = { rootPoint ->
+        val item = dragState.item
+        dragState.item = null
+        finderDropCell = null
+        dockDropTarget = null
+        if (item != null && item.kind == DesktopSettings.KIND_APP) {
+            val dockKey = dockDropAnchorAt(rootPoint)
+            if (dockKey != null) {
+                if (addToDockFolder(item.ref, dockKey)) {
+                    recordUndo("MOVE")
+                    launcherViewModel.saveDesktopGrid(
+                        liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
+                    )
+                }
+            } else {
+                val cell = dragSpace.cellAt(rootPoint)
+                val from = liveItems.firstOrNull { it.kind == item.kind && it.ref == item.ref }
+                if (cell != null && from != null) moveGridItem(from, cell.first, cell.second)
+            }
+        }
+    }
+    val gridDragCancel: () -> Unit = {
+        dragState.item = null
+        finderDropCell = null
+        dockDropTarget = null
+    }
 
-        // Recent-app pile: pops out above the dock when tapped or hovered.
-        if (pileBounds.width > 0f && pileApps.isNotEmpty()) {
-            DesktopRecentPileOverlay(
-                open = pileOpen,
-                apps = pileApps,
-                anchor = Offset(
-                    pileBounds.center.x - dragSpace.rootOrigin.x,
-                    pileBounds.center.y - dragSpace.rootOrigin.y,
-                ),
-                style = RecentPileStyles.clean(desktop.pileStyle),
-                animate = desktop.pileAnimation &&
-                    !effects.reducedMotion &&
-                    !effects.performance,
-                onHover = { hovering -> pileHoverFan = hovering },
+    if (menuOpen) {
+        // Scrim: a tap anywhere outside the menu closes it.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(2f)
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        menuOpen = false
+                        refocusDesktop()
+                    }
+                },
+        )
+        DesktopDockPanel(
+            finder = desktop.finder,
+            finderShortcut = finderShortcut,
+            appsShortcut = appsShortcut,
+            clearRecentsShortcut = clearRecentsShortcut,
+            onOpenTab = onOpenTab,
+            onOpenApps = {
+                menuOpen = false
+                finderOpen = false
+                windowOverviewOpen = false
+                appGridOpen = true
+            },
+            onOpenFinder = {
+                menuOpen = false
+                finderOpen = true
+            },
+            onOpenSearch = {
+                menuOpen = false
+                searchOpen = true
+            },
+            onOpenControls = {
+                menuOpen = false
+                quickOpen = true
+                refocusDesktop()
+            },
+            onOpenWindows = {
+                menuOpen = false
+                finderOpen = false
+                appGridOpen = false
+                searchOpen = false
+                openFolderId = null
+                openDockFolder = null
+                closePile()
+                windowOverviewOpen = true
+            },
+            onOpenAddWidget = {
+                menuOpen = false
+                widgetAddOpen = true
+            },
+            onOpenRadial = {
+                menuOpen = false
+                radialOpen = true
+            },
+            cyberDesktopOn = state.cyberGlass.desktopOn,
+            radialShortcut = radialShortcut,
+            onToggleWidgetEdit = {
+                menuOpen = false
+                if (state.decorEditMode) {
+                    launcherViewModel.setDecorEditMode(false)
+                    widgetEdit = false
+                } else {
+                    widgetEdit = !widgetEdit
+                }
+                if (!widgetEdit) refocusDesktop()
+            },
+            widgetEdit = widgetEdit,
+            hasWidgets = desktop.widgets.isNotEmpty(),
+            decorEditMode = state.decorEditMode,
+            onEditDecor = {
+                menuOpen = false
+                widgetEdit = false
+                launcherViewModel.setDecorEditMode(!state.decorEditMode)
+                refocusDesktop()
+            },
+            hasRecents = recentKeys.isNotEmpty(),
+            onClearRecents = {
+                clearRecents()
+                refocusDesktop()
+            },
+            onNativeHome = nativeHome,
+            onOpenSettings = {
+                menuOpen = false
+                settingsOpen = true
+            },
+            onOpenWallpaper = {
+                menuOpen = false
+                settingsOpen = false
+                wallpaperOpen = true
+            },
+            onOpenPanel = { panel ->
+                menuOpen = false
+                openPanel(panel)
+            },
+            onDismiss = {
+                menuOpen = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
+                .zIndex(3f),
+        )
+    }
+
+    if (quickOpen) {
+        // Scrim: a tap anywhere outside the panel closes it.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(2f)
+                .pointerInput(Unit) {
+                    detectTapGestures {
+                        quickOpen = false
+                        refocusDesktop()
+                    }
+                },
+        )
+        DesktopQuickControls(
+            musicState = musicState,
+            media = media,
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onDismiss = {
+                quickOpen = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
+                .zIndex(3f),
+        )
+    }
+
+    if (settingsOpen) {
+        DesktopSettingsDialog(
+            desktop = desktop,
+            widgets = desktop.widgets,
+            cyberDesktopOn = state.cyberGlass.desktopOn,
+            cyberAddonOn = state.cyberGlass.desktopOn || state.cyberGlass.themeOn,
+            radialControllerLabel = KeyNames.label(keyMappingsNow.keyFor(ControlActions.RADIAL)),
+            viewModel = launcherViewModel,
+            onOpenAllSettings = {
+                settingsOpen = false
+                openPanel(DesktopPanels.SETTINGS)
+            },
+            onAddWidget = {
+                settingsOpen = false
+                widgetAddOpen = true
+            },
+            onWidgetEdit = {
+                settingsOpen = false
+                widgetEdit = true
+                refocusDesktop()
+            },
+            onWidgetLook = { id ->
+                settingsOpen = false
+                widgetLook = id
+            },
+            onWidgetStyle = { id ->
+                settingsOpen = false
+                widgetStyle = id
+            },
+            onWidgetCyberStyle = { id ->
+                settingsOpen = false
+                widgetCyberStyle = id
+            },
+            onDismiss = {
+                settingsOpen = false
+                refocusDesktop()
+            },
+        )
+    }
+
+    if (wallpaperOpen) {
+        DesktopWallpaperDialog(
+            design = state.design,
+            wallpaperPath = state.wallpaperPath,
+            onPickImage = { pickWallpaper.launch(arrayOf("image/*")) },
+            onSetStyle = launcherViewModel::setWallpaperStyle,
+            onSetStrength = launcherViewModel::setWallpaperStrength,
+            onSetBlur = launcherViewModel::setWallpaperBlur,
+            onDismiss = {
+                wallpaperOpen = false
+                refocusDesktop()
+            },
+        )
+    }
+
+    if (appGridOpen) {
+        DesktopAppGrid(
+            apps = apps,
+            folders = folders,
+            appsByPackage = appsByPackage,
+            gridColumns = desktop.gridColumns,
+            desktopKeys = desktopKeys,
+            onLaunch = { app ->
+                appGridOpen = false
+                launch(app)
+            },
+            onOpenFolder = { folder ->
+                appGridOpen = false
+                feedback?.folderOpen()
+                openFolderId = folder.id
+            },
+            onAppOptions = { app ->
+                appGridOpen = false
+                onAppLongPress(app)
+            },
+            onEditFolder = { folder ->
+                appGridOpen = false
+                folderDraft = FolderDraft(folder.id, folder.title, folder.accentKey, folder.packages, false)
+            },
+            onAddToDesktop = { kind, ref ->
+                if (liveItems.none { it.kind == kind && it.ref == ref }) {
+                    placeFinderItem(FinderDragItem(kind, ref), 0, 0)
+                }
+            },
+            onDismiss = {
+                appGridOpen = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(6f),
+        )
+    }
+
+    if (finderOpen && desktop.finder) {
+        DesktopFinderCard(
+            apps = apps,
+            folders = folders,
+            recentApps = remember(recentKeys, appByKey) {
+                recentKeys.mapNotNull { appByKey[it] }
+            },
+            shortcutLabel = finderShortcut,
+            onLaunch = { app ->
+                finderOpen = false
+                launch(app)
+            },
+            onOpenFolder = { folder ->
+                finderOpen = false
+                openFolderId = folder.id
+            },
+            onDismiss = {
+                finderOpen = false
+                refocusDesktop()
+            },
+            onDragStart = { item, rootPoint ->
+                dragState.item = item
+                dragState.pos = rootPoint
+                val appDrag = item.kind == DesktopSettings.KIND_APP
+                finderDropCell = if (appDrag && dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
+                dockDropTarget = if (appDrag) dockDropAnchorAt(rootPoint) else null
+            },
+            onDragMove = { rootPoint ->
+                dragState.pos = rootPoint
+                val appDrag = dragState.item?.kind == DesktopSettings.KIND_APP
+                // Over the open dock folder popup, no grid cell highlights.
+                val cell = if (appDrag && dockFolderPopupAt(rootPoint) != null) null else dragSpace.cellAt(rootPoint)
+                if (cell != finderDropCell) finderDropCell = cell
+                val dockKey = if (appDrag) dockDropAnchorAt(rootPoint) else null
+                if (dockKey != dockDropTarget) dockDropTarget = dockKey
+            },
+            onDragEnd = { rootPoint ->
+                val item = dragState.item
+                dragState.item = null
+                finderDropCell = null
+                dockDropTarget = null
+                val dockKey = if (item?.kind == DesktopSettings.KIND_APP) dockDropAnchorAt(rootPoint) else null
+                if (item != null && dockKey != null) {
+                    addToDockFolder(item.ref, dockKey)
+                } else {
+                    val cell = dragSpace.cellAt(rootPoint)
+                    if (item != null && cell != null) placeFinderItem(item, cell.first, cell.second)
+                }
+            },
+            onDragCancel = {
+                dragState.item = null
+                finderDropCell = null
+                dockDropTarget = null
+            },
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(8f),
+        )
+    }
+
+    // Dock folder popup: tap the anchor icon on the dock to see its apps and open one.
+    // Right-click an app for OPEN or REMOVE FROM FOLDER.
+    if (folderAnchor != null && folderExtraKeys != null) {
+        val anchorApp = appByKey[folderAnchor]
+        if (anchorApp != null) {
+            DesktopDockFolderCard(
+                title = anchorApp.label + " FOLDER",
+                apps = (listOf(folderAnchor) + folderExtraKeys).distinct().mapNotNull { appByKey[it] },
                 onLaunch = { app ->
-                    closePile()
+                    openDockFolder = null
                     launch(app)
                 },
                 onLongPress = { app ->
                     feedback?.dockTap()
-                    dockOption = DockOption(appKey(app), true)
+                    dockFolderOption = appKey(app)
                 },
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(5f),
-            )
-        }
-
-        // Drag ghost follows the pointer while an app or folder is dragged from the finder card.
-        if (dragState.item != null) {
-            DesktopFinderGhost(
-                dragState = dragState,
-                dragSpace = dragSpace,
-                appByKey = appByKey,
-                folderById = folderById,
-                modifier = Modifier.zIndex(12f),
-            )
-        }
-
-        // Window overview: all open and minimized desktop windows as cards.
-        if (windowOverviewOpen) {
-            DesktopWindowOverview(
-                windows = localWindows.filter { it.open || it.minimized }.sortedByDescending { it.z },
-                focusedPanel = focusedPanel,
-                onOpen = { panel ->
-                    windowOverviewOpen = false
+                onAdd = {
                     feedback?.dockTap()
-                    restoreWindow(panel)
-                },
-                onClose = { panel ->
-                    feedback?.toggle()
-                    closeWindow(panel)
-                },
-                onCloseAll = {
-                    feedback?.toggle()
-                    commitWindows(localWindows.map { it.copy(open = false, minimized = false) })
+                    folderAddAnchor = folderAnchor
                 },
                 onDismiss = {
-                    windowOverviewOpen = false
+                    openDockFolder = null
                     refocusDesktop()
                 },
+                dropHover = dragState.item?.kind == DesktopSettings.KIND_APP &&
+                    dockFolderPopupAt(dragState.pos) != null,
+                onBounds = { rect -> dragSpace.dockFolderRect = rect },
+                onGridDragStart = gridDragStart,
+                onGridDragMove = gridDragMove,
+                onGridDragEnd = gridDragEnd,
+                onGridDragCancel = gridDragCancel,
                 modifier = Modifier
                     .matchParentSize()
-                    .zIndex(9f),
-            )
-        }
-
-        if (searchOpen) {
-            DesktopSearchOverlay(
-                apps = apps,
-                recentKeys = recentKeys,
-                onLaunch = { app ->
-                    searchOpen = false
-                    launch(app)
-                },
-                onOpenSection = { id ->
-                    searchOpen = false
-                    onOpenConfigSection(id)
-                },
-                onDismiss = {
-                    searchOpen = false
-                    refocusDesktop()
-                },
-                modifier = Modifier
-                    .matchParentSize()
-                    .zIndex(10f),
-            )
-        }
-
-        // Cyber Glass radial shortcut menu: pinned dock apps, recents and desktop actions.
-        // Open it with Ctrl + the chosen radial key (default R), the mapped RADIAL key (default R3) or the dock panel row.
-        // It closes at once if the desktop add-on is turned off.
-        if (!state.cyberGlass.desktopOn) {
-            LaunchedEffect(Unit) { radialOpen = false }
-        }
-        if (radialOpen && state.cyberGlass.desktopOn) {
-            DesktopRadialOverlay(
-                cyber = state.cyberGlass,
-                pinnedKeys = pinnedKeys,
-                recentKeys = shownRecentKeys,
-                appByKey = appByKey,
-                onLaunch = launch,
-                onOpenApps = {
-                    radialOpen = false
-                    menuOpen = false
-                    quickOpen = false
-                    finderOpen = false
-                    widgetAddOpen = false
-                    windowOverviewOpen = false
-                    openFolderId = null
-                    openDockFolder = null
-                    closePile()
-                    appGridOpen = true
-                },
-                onOpenSearch = {
-                    radialOpen = false
-                    menuOpen = false
-                    finderOpen = false
-                    appGridOpen = false
-                    windowOverviewOpen = false
-                    widgetAddOpen = false
-                    searchOpen = true
-                },
-                onOpenWindows = {
-                    radialOpen = false
-                    menuOpen = false
-                    finderOpen = false
-                    appGridOpen = false
-                    searchOpen = false
-                    openFolderId = null
-                    openDockFolder = null
-                    closePile()
-                    windowOverviewOpen = true
-                },
-                onAddWidget = {
-                    radialOpen = false
-                    menuOpen = false
-                    finderOpen = false
-                    searchOpen = false
-                    appGridOpen = false
-                    windowOverviewOpen = false
-                    widgetAddOpen = true
-                },
-                onOpenControls = {
-                    radialOpen = false
-                    menuOpen = false
-                    quickOpen = true
-                    refocusDesktop()
-                },
-                onClose = { radialOpen = false },
-                onDismiss = {
-                    radialOpen = false
-                    refocusDesktop()
-                },
+                    .zIndex(7f),
             )
         }
     }
 
+    // Recent-app pile: pops out above the dock when tapped or hovered.
+    if (pileBounds.width > 0f && pileApps.isNotEmpty()) {
+        DesktopRecentPileOverlay(
+            open = pileOpen,
+            apps = pileApps,
+            anchor = Offset(
+                pileBounds.center.x - dragSpace.rootOrigin.x,
+                pileBounds.center.y - dragSpace.rootOrigin.y,
+            ),
+            style = RecentPileStyles.clean(desktop.pileStyle),
+            animate = desktop.pileAnimation &&
+                !effects.reducedMotion &&
+                !effects.performance,
+            onHover = { hovering -> pileHoverFan = hovering },
+            onLaunch = { app ->
+                closePile()
+                launch(app)
+            },
+            onLongPress = { app ->
+                feedback?.dockTap()
+                dockOption = DockOption(appKey(app), true)
+            },
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(5f),
+        )
+    }
+
+    // Drag ghost follows the pointer while an app or folder is dragged from the finder card.
+    if (dragState.item != null) {
+        DesktopFinderGhost(
+            dragState = dragState,
+            dragSpace = dragSpace,
+            appByKey = appByKey,
+            folderById = folderById,
+            modifier = Modifier.zIndex(12f),
+        )
+    }
+
+    // Window overview: all open and minimized desktop windows as cards.
+    if (windowOverviewOpen) {
+        DesktopWindowOverview(
+            windows = localWindows.filter { it.open || it.minimized }.sortedByDescending { it.z },
+            focusedPanel = focusedPanel,
+            onOpen = { panel ->
+                windowOverviewOpen = false
+                feedback?.dockTap()
+                restoreWindow(panel)
+            },
+            onClose = { panel ->
+                feedback?.toggle()
+                closeWindow(panel)
+            },
+            onCloseAll = {
+                feedback?.toggle()
+                commitWindows(localWindows.map { it.copy(open = false, minimized = false) })
+            },
+            onDismiss = {
+                windowOverviewOpen = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(9f),
+        )
+    }
+
+    if (searchOpen) {
+        DesktopSearchOverlay(
+            apps = apps,
+            recentKeys = recentKeys,
+            onLaunch = { app ->
+                searchOpen = false
+                launch(app)
+            },
+            onOpenSection = { id ->
+                searchOpen = false
+                onOpenConfigSection(id)
+            },
+            onDismiss = {
+                searchOpen = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(10f),
+        )
+    }
+
+    // Cyber Glass radial shortcut menu: pinned dock apps, recents and desktop actions.
+    // Open it with Ctrl + the chosen radial key (default R), the mapped RADIAL key (default R3) or the dock panel row.
+    // It closes at once if the desktop add-on is turned off.
+    if (!state.cyberGlass.desktopOn) {
+        LaunchedEffect(Unit) { radialOpen = false }
+    }
+    if (radialOpen && state.cyberGlass.desktopOn) {
+        DesktopRadialOverlay(
+            cyber = state.cyberGlass,
+            pinnedKeys = pinnedKeys,
+            recentKeys = shownRecentKeys,
+            appByKey = appByKey,
+            onLaunch = launch,
+            onOpenApps = {
+                radialOpen = false
+                menuOpen = false
+                quickOpen = false
+                finderOpen = false
+                widgetAddOpen = false
+                windowOverviewOpen = false
+                openFolderId = null
+                openDockFolder = null
+                closePile()
+                appGridOpen = true
+            },
+            onOpenSearch = {
+                radialOpen = false
+                menuOpen = false
+                finderOpen = false
+                appGridOpen = false
+                windowOverviewOpen = false
+                widgetAddOpen = false
+                searchOpen = true
+            },
+            onOpenWindows = {
+                radialOpen = false
+                menuOpen = false
+                finderOpen = false
+                appGridOpen = false
+                searchOpen = false
+                openFolderId = null
+                openDockFolder = null
+                closePile()
+                windowOverviewOpen = true
+            },
+            onAddWidget = {
+                radialOpen = false
+                menuOpen = false
+                finderOpen = false
+                searchOpen = false
+                appGridOpen = false
+                windowOverviewOpen = false
+                widgetAddOpen = true
+            },
+            onOpenControls = {
+                radialOpen = false
+                menuOpen = false
+                quickOpen = true
+                refocusDesktop()
+            },
+            onClose = { radialOpen = false },
+            onDismiss = {
+                radialOpen = false
+                refocusDesktop()
+            },
+        )
+    }
+    }
+}
+
+/** The desktop surface: widgets, decorations, icon grid, selection tools and undo. */
+@Composable
+private fun BoxScope.DesktopSurface(
+    ui: DesktopChromeState,
+    state: LauncherUiState,
+    apps: List<AppEntry>,
+    liveItems: List<DesktopItem>,
+    gridItems: List<DesktopItem>,
+    appByKey: Map<String, AppEntry>,
+    folderById: Map<String, FolderSpec>,
+    appsByPackage: Map<String, List<AppEntry>>,
+    musicState: NowPlayingState,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onSeek: (Float) -> Unit,
+    launch: (AppEntry) -> Unit,
+    launcherViewModel: LauncherViewModel,
+    askAlarmPermission: () -> Unit,
+    addToDockFolder: (String, String) -> Boolean,
+    moveGridItem: (DesktopItem, Int, Int) -> Unit,
+    tidyAllWidgets: () -> Unit,
+    recordUndo: (String) -> Unit,
+    dockDropAnchorAt: (Offset) -> String?,
+    refocusDesktop: () -> Unit,
+) {
+    val feedback = LocalLynFeedback.current
+    val desktop = state.desktop
+    val folders = state.folders
+    val decorOrientation = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        "landscape"
+    } else {
+        "portrait"
+    }
+    val decorKey = "desktop:$decorOrientation"
+    val decorItems = state.decorLayouts[decorKey].orEmpty()
+    val finderShortcut = remember(desktop.finderKey) { "CTRL+" + KeyNames.label(desktop.finderKey) }
+    val snapDesk = state.cyberGlass.desktopOn
+    val moveSelected: (DesktopItem, Int, Int) -> Unit = moveSel@{ from, targetCol, targetRow ->
+        val next = moveGridSelection(
+            items = liveItems,
+            selectedKeys = ui.selectionStore.selected,
+            from = from,
+            targetCol = targetCol,
+            targetRow = targetRow,
+            cols = ui.dragSpace.cols,
+            rows = ui.dragSpace.rows,
+        ) ?: return@moveSel
+        recordUndo("MOVE")
+        launcherViewModel.saveDesktopGrid(next)
+        feedback?.dockTap()
+    }
+    val removeSelected: () -> Unit = {
+        if (ui.selectionStore.selected.isNotEmpty()) {
+            recordUndo("REMOVE")
+            launcherViewModel.saveDesktopGrid(
+                liveItems.filterNot { desktopItemKey(it) in ui.selectionStore.selected },
+            )
+            feedback?.toggle()
+            ui.selectionStore.clear()
+        }
+    }
+    val moveWidget: (DesktopWidget, Float, Float) -> Unit = moveW@{ widget, nx, ny ->
+        val dragSpace = ui.dragSpace
+        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
+        val x = when {
+            gridReady -> snapWidgetGridAxis(nx, widget.w, dragSpace.cols)
+            snapDesk -> snapCyberAxis(nx, widget.w)
+            else -> nx
+        }
+        val y = when {
+            gridReady -> snapWidgetGridAxis(ny, widget.h, dragSpace.rows)
+            snapDesk -> snapCyberAxis(ny, widget.h)
+            else -> ny
+        }
+        if (x == widget.x && y == widget.y) return@moveW
+        val desired = widget.copy(x = x, y = y)
+        val placed = moveWidgetWithoutOverlap(
+            current = widget,
+            desired = desired,
+            widgets = desktop.widgets,
+            cols = if (gridReady) dragSpace.cols else 0,
+            rows = if (gridReady) dragSpace.rows else 0,
+        )
+        if (placed == widget) return@moveW
+        recordUndo("MOVE WIDGET")
+        launcherViewModel.saveDesktopWidgets(
+            desktop.widgets.map { if (it.id == widget.id) placed else it },
+        )
+        feedback?.dockTap()
+    }
+    val resizeWidget: (DesktopWidget, Float, Float) -> Unit = resizeW@{ widget, nw, nh ->
+        val dragSpace = ui.dragSpace
+        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
+        val w = when {
+            gridReady -> snapWidgetGridSize(nw, DesktopWidgets.MIN_W, 1f - widget.x, dragSpace.cols)
+            snapDesk -> snapCyberSize(nw, DesktopWidgets.MIN_W, 1f - widget.x)
+            else -> nw
+        }
+        val h = when {
+            gridReady -> snapWidgetGridSize(nh, DesktopWidgets.MIN_H, 1f - widget.y, dragSpace.rows)
+            snapDesk -> snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y)
+            else -> nh
+        }
+        if (w == widget.w && h == widget.h) return@resizeW
+        val desired = widget.copy(w = w, h = h)
+        val placed = resizeWidgetWithoutOverlap(widget, desired, desktop.widgets)
+        if (placed == widget) return@resizeW
+        recordUndo("RESIZE WIDGET")
+        launcherViewModel.saveDesktopWidgets(
+            desktop.widgets.map { if (it.id == widget.id) placed else it },
+        )
+        feedback?.dockTap()
+    }
+    with(ui) {
+    // Empty-desktop right-click layer. It sits under the widgets and the icon grid, so
+    // it never takes a tap or a hold away from a widget or an icon.
+    DesktopBackdropMenu(
+        onMenu = {
+            gridMenuNote = null
+            gridMenuOpen = true
+        },
+        modifier = Modifier
+            .matchParentSize()
+            .zIndex(-1f),
+    )
+    // Desktop widgets sit on the desktop surface. The icon grid has no full-area touch
+    // handler, so widgets stay interactive under it and icons stay reachable above it.
+    // On the Cyber desktop the widget layer sits above the grid, and decorations sit
+    // above the widgets: wallpaper -> widgets -> decorations. In widget edit mode the
+    // widget layer rises above the grid so drags, the corner grip and the OPTIONS chip
+    // work anywhere. Windows, dock and overlays stay on top.
+    if (desktop.widgets.isNotEmpty()) {
+        DesktopWidgetLayer(
+            widgets = desktop.widgets,
+            editMode = widgetEdit,
+            apps = apps,
+            folders = folders,
+            musicState = musicState,
+            onMove = moveWidget,
+            onResize = resizeWidget,
+            onUpdate = { updated ->
+                if (updated.type == CyberWidgets.CG_ALARM && updated.alarmOn) askAlarmPermission()
+                launcherViewModel.saveDesktopWidgets(
+                    desktop.widgets.map { if (it.id == updated.id) updated else it },
+                )
+            },
+            onOptions = { widget ->
+                feedback?.dockTap()
+                widgetOptions = widget.id
+            },
+            onNote = { widget ->
+                feedback?.dockTap()
+                widgetNote = widget.id
+            },
+            onLaunch = launch,
+            onOpenFolder = { folder ->
+                feedback?.folderOpen()
+                openFolderId = folder.id
+            },
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onSeek = onSeek,
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(
+                    when {
+                        widgetEdit -> 2f
+                        state.cyberGlass.desktopOn -> 1.5f
+                        else -> 0f
+                    },
+                ),
+        )
+    }
+    if (decorItems.isNotEmpty() && !state.decorEditMode) {
+        // Locked decorations have no pointer input, so touches pass through to widgets.
+        DecorDisplayLayer(
+            items = decorItems,
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(if (state.cyberGlass.desktopOn) 1.6f else 0.8f),
+        )
+    }
+    DesktopGrid(
+        items = liveItems,
+        appByKey = appByKey,
+        folderById = folderById,
+        appsByPackage = appsByPackage,
+        gridColumns = desktop.gridColumns,
+        onOpenApp = launch,
+        onOpenFolder = { folder ->
+            feedback?.folderOpen()
+            openFolderId = folder.id
+        },
+        onLongPress = { item ->
+            feedback?.dockTap()
+            itemOption = item
+        },
+        onGridBounds = { rect, wPx, hPx, cols, rows ->
+            dragSpace.gridRect = rect
+            dragSpace.cellW = wPx
+            dragSpace.cellH = hPx
+            dragSpace.cols = cols
+            dragSpace.rows = rows
+            // After a rotation, a size change or a density change, fit icons and widgets.
+            if (dragSpace.fitCols != cols || dragSpace.fitRows != rows) {
+                dragSpace.fitCols = cols
+                dragSpace.fitRows = rows
+                val fittedGrid = fitGridToBounds(gridItems, cols, rows)
+                val fittedWidgets = fitWidgetsToGrid(desktop.widgets, cols, rows)
+                val gridChanged = fittedGrid != gridItems
+                val widgetsChanged = fittedWidgets != desktop.widgets
+                if (gridChanged || widgetsChanged) {
+                    recordUndo("GRID FIT")
+                    if (gridChanged) launcherViewModel.saveDesktopGrid(fittedGrid)
+                    if (widgetsChanged) launcherViewModel.saveDesktopWidgets(fittedWidgets)
+                }
+            }
+        },
+        dropTarget = finderDropCell,
+        dockKeyAt = dockDropAnchorAt,
+        dockTarget = dockDropTarget,
+        onDockTarget = { key -> dockDropTarget = key },
+        onDockDrop = { from, anchor ->
+            if (from.kind == DesktopSettings.KIND_APP && addToDockFolder(from.ref, anchor)) {
+                recordUndo("MOVE")
+                launcherViewModel.saveDesktopGrid(
+                    liveItems.filterNot { it.kind == from.kind && it.ref == from.ref },
+                )
+            }
+        },
+        emptyHint = if (desktop.finder && liveItems.isEmpty()) {
+            "DESKTOP IS EMPTY. OPEN THE FINDER ($finderShortcut) TO ADD ITEMS."
+        } else {
+            null
+        },
+        onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
+        selectionMode = selectionStore.active,
+        selectedKeys = selectionStore.selected,
+        onToggleSelect = { item ->
+            selectionStore.toggle(desktopItemKey(item))
+            feedback?.dockTap()
+        },
+        onMoveSelection = moveSelected,
+        showGridGuide = widgetEdit,
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(if (selectionStore.active) 2f else 1f),
+    )
+    if (selectionStore.active) {
+        DesktopSelectionBar(
+            count = selectionStore.selected.size,
+            onRemove = removeSelected,
+            onDone = {
+                selectionStore.clear()
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+                .zIndex(3f),
+        )
+    }
+    if (widgetEdit) {
+        DesktopWidgetEditBar(
+            onTidy = tidyAllWidgets,
+            onDone = {
+                widgetEdit = false
+                refocusDesktop()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+                .zIndex(3f),
+        )
+    }
+    undoStore.snapshot?.let { snapshot ->
+        DesktopUndoChip(
+            label = snapshot.label,
+            onUndo = {
+                val saved = undoStore.take()
+                if (saved != null) {
+                    launcherViewModel.saveDesktopGrid(saved.grid)
+                    launcherViewModel.saveDesktopWidgets(saved.widgets)
+                    if (saved.folders != state.folders) launcherViewModel.saveFolders(saved.folders)
+                    if (saved.dockPins != desktop.dockPins) launcherViewModel.saveDesktopDock(saved.dockPins)
+                    if (saved.dockFolders != desktop.dockFolders) {
+                        launcherViewModel.saveDesktopDockFolders(saved.dockFolders)
+                    }
+                    feedback?.toggle()
+                }
+            },
+            onDismiss = { undoStore.dismiss() },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp)
+                .zIndex(3.5f),
+        )
+    }
+    if (state.decorEditMode) {
+        DecorEditorLayer(
+            layoutKey = decorKey,
+            label = "DESKTOP · ${decorOrientation.uppercase()}",
+            items = decorItems,
+            selectedId = state.decorSelectedId,
+            viewModel = launcherViewModel,
+            modifier = Modifier
+                .matchParentSize()
+                .zIndex(4f),
+        )
+    }
+    }
+}
+
+/** Dialogs that belong to the desktop shell: folders, dock, grid menu and widgets. */
+@Composable
+private fun DesktopDialogsHost(
+    ui: DesktopChromeState,
+    state: LauncherUiState,
+    apps: List<AppEntry>,
+    appByKey: Map<String, AppEntry>,
+    folderById: Map<String, FolderSpec>,
+    pinnedKeys: List<String>,
+    liveItems: List<DesktopItem>,
+    launcherViewModel: LauncherViewModel,
+    launch: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
+    toggleDockApp: (AppEntry) -> Unit,
+    removeRecent: (String) -> Unit,
+    addToDockFolder: (String, String) -> Boolean,
+    recordUndo: (String) -> Unit,
+    arrangeGrid: (Boolean) -> Unit,
+    tidyAllWidgets: () -> Unit,
+    addWidget: (String) -> Boolean,
+    addAppWidget: (AppEntry) -> Boolean,
+    addFolderWidget: (FolderSpec) -> Boolean,
+    changeWidget: (String, (DesktopWidget) -> DesktopWidget) -> Unit,
+    refocusDesktop: () -> Unit,
+) {
+    val feedback = LocalLynFeedback.current
+    val context = LocalContext.current
+    val desktop = state.desktop
+    val folders = state.folders
+    val openFolder = ui.openFolderId?.let { folderById[it] }
+    with(ui) {
     openFolder?.let { folder ->
         FolderAppsDialog(
             folder = folder,
@@ -2247,6 +2491,7 @@ internal fun DesktopScreen(
             onDismiss = { folderDraft = null },
             recordUndo = recordUndo,
         )
+    }
     }
 }
 

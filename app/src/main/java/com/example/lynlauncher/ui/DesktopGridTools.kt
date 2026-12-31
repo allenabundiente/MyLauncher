@@ -46,6 +46,100 @@ internal class DesktopUndoStore {
     }
 }
 
+/** Stable key for a desktop grid item. */
+internal fun desktopItemKey(item: DesktopItem): String = item.kind + ":" + item.ref
+
+/** Multi-select state for desktop icon edit mode. */
+internal class DesktopSelectionStore {
+    var active by mutableStateOf(false)
+        private set
+    var selected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun start(initial: String? = null) {
+        active = true
+        selected = initial?.let { setOf(it) } ?: emptySet()
+    }
+
+    fun toggle(key: String) {
+        selected = if (key in selected) selected - key else selected + key
+    }
+
+    fun clear() {
+        active = false
+        selected = emptySet()
+    }
+}
+
+/**
+ * Moves every selected icon by the same cell offset as the dragged icon. Selected icons keep
+ * their shape. Unselected icons in the way move to the nearest free cells. Returns null when
+ * the move cannot fit, so the caller can leave the grid as it is.
+ */
+internal fun moveGridSelection(
+    items: List<DesktopItem>,
+    selectedKeys: Set<String>,
+    from: DesktopItem,
+    targetCol: Int,
+    targetRow: Int,
+    cols: Int,
+    rows: Int,
+): List<DesktopItem>? {
+    if (cols <= 0 || rows <= 0 || desktopItemKey(from) !in selectedKeys) return null
+    val selected = items.filter {
+        desktopItemKey(it) in selectedKeys && it.col in 0 until cols && it.row in 0 until rows
+    }
+    if (selected.isEmpty()) return null
+    val minCol = selected.minOf { it.col }
+    val maxCol = selected.maxOf { it.col }
+    val minRow = selected.minOf { it.row }
+    val maxRow = selected.maxOf { it.row }
+    val dc = (targetCol - from.col).coerceIn(-minCol, cols - 1 - maxCol)
+    val dr = (targetRow - from.row).coerceIn(-minRow, rows - 1 - maxRow)
+    if (dc == 0 && dr == 0) return null
+    val targets = selected.associate { desktopItemKey(it) to (it.col + dc to it.row + dr) }
+    val targetCells = targets.values.toHashSet()
+    val occupied = HashSet(targetCells)
+    // Unselected items that stay put reserve their cells before displaced items move.
+    items.forEach { item ->
+        if (desktopItemKey(item) in targets) return@forEach
+        val cell = item.col to item.row
+        if (cell !in targetCells && cell.first in 0 until cols && cell.second in 0 until rows) occupied.add(cell)
+    }
+    val placed = HashMap<String, DesktopItem>()
+    for (item in items) {
+        val key = desktopItemKey(item)
+        val target = targets[key]
+        if (target != null) {
+            placed[key] = item.copy(col = target.first, row = target.second)
+            continue
+        }
+        val cell = item.col to item.row
+        if (cell in targetCells) {
+            var best: Pair<Int, Int>? = null
+            var bestDist = Int.MAX_VALUE
+            for (row in 0 until rows) {
+                for (col in 0 until cols) {
+                    val free = col to row
+                    if (free in occupied) continue
+                    val dist = (col - item.col) * (col - item.col) + (row - item.row) * (row - item.row)
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        best = free
+                    }
+                }
+            }
+            val free = best ?: return null
+            occupied.add(free)
+            placed[key] = item.copy(col = free.first, row = free.second)
+        } else {
+            if (cell.first in 0 until cols && cell.second in 0 until rows) occupied.add(cell)
+            placed[key] = item
+        }
+    }
+    return items.map { placed[desktopItemKey(it)] ?: it }
+}
+
 private const val WIDGET_GAP = 0.004f
 
 /** True when [candidate] shares area with another widget. */

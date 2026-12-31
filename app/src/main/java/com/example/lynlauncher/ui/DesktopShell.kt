@@ -257,6 +257,7 @@ internal fun DesktopScreen(
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var folderAddAnchor by remember { mutableStateOf<String?>(null) }
     val undoStore = remember { DesktopUndoStore() }
+    val selectionStore = remember { DesktopSelectionStore() }
     var widgetEdit by remember { mutableStateOf(false) }
     var widgetAddOpen by remember { mutableStateOf(false) }
     var radialOpen by remember { mutableStateOf(false) }
@@ -449,12 +450,40 @@ internal fun DesktopScreen(
     val recordUndo: (String) -> Unit = { label ->
         undoStore.push(label, gridItems, desktop.widgets, state.folders, desktop.dockPins, desktop.dockFolders)
     }
+    val desktopKeys = remember(liveItems) { liveItems.mapTo(HashSet()) { desktopItemKey(it) } }
+    val moveSelected: (DesktopItem, Int, Int) -> Unit = moveSel@{ from, targetCol, targetRow ->
+        val next = moveGridSelection(
+            items = liveItems,
+            selectedKeys = selectionStore.selected,
+            from = from,
+            targetCol = targetCol,
+            targetRow = targetRow,
+            cols = dragSpace.cols,
+            rows = dragSpace.rows,
+        ) ?: return@moveSel
+        recordUndo("MOVE")
+        launcherViewModel.saveDesktopGrid(next)
+        feedback?.dockTap()
+    }
+    val removeSelected: () -> Unit = {
+        if (selectionStore.selected.isNotEmpty()) {
+            recordUndo("REMOVE")
+            launcherViewModel.saveDesktopGrid(
+                liveItems.filterNot { desktopItemKey(it) in selectionStore.selected },
+            )
+            feedback?.toggle()
+            selectionStore.clear()
+        }
+    }
     val openFolder = openFolderId?.let { folderById[it] }
     LaunchedEffect(openFolderId, folders) {
         if (openFolderId != null && folders.none { it.id == openFolderId }) openFolderId = null
     }
     LaunchedEffect(desktop.widgets.isEmpty()) {
         if (desktop.widgets.isEmpty() && widgetEdit) widgetEdit = false
+    }
+    LaunchedEffect(widgetEdit) {
+        if (widgetEdit && selectionStore.active) selectionStore.clear()
     }
     LaunchedEffect(openDockFolder, dockFolderApps, pinnedKeys) {
         val anchor = openDockFolder
@@ -602,6 +631,11 @@ internal fun DesktopScreen(
                 }
                 radialOpen -> {
                     radialOpen = false
+                    refocusDesktop()
+                    true
+                }
+                selectionStore.active -> {
+                    selectionStore.clear()
                     refocusDesktop()
                     true
                 }
@@ -1106,6 +1140,7 @@ internal fun DesktopScreen(
         widgetNote = null
         widgetControls = null
         widgetEdit = false
+        selectionStore.clear()
         navPrompt = false
         closePile()
         if (localWindows.any { it.open && !it.minimized }) {
@@ -1263,11 +1298,32 @@ internal fun DesktopScreen(
                     null
                 },
                 onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
+                selectionMode = selectionStore.active,
+                selectedKeys = selectionStore.selected,
+                onToggleSelect = { item ->
+                    selectionStore.toggle(desktopItemKey(item))
+                    feedback?.dockTap()
+                },
+                onMoveSelection = moveSelected,
                 showGridGuide = widgetEdit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(1f),
+                    .zIndex(if (selectionStore.active) 2f else 1f),
             )
+            if (selectionStore.active) {
+                DesktopSelectionBar(
+                    count = selectionStore.selected.size,
+                    onRemove = removeSelected,
+                    onDone = {
+                        selectionStore.clear()
+                        refocusDesktop()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .zIndex(3f),
+                )
+            }
             if (widgetEdit) {
                 DesktopWidgetEditBar(
                     onTidy = tidyAllWidgets,
@@ -1299,8 +1355,8 @@ internal fun DesktopScreen(
                     },
                     onDismiss = { undoStore.dismiss() },
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 6.dp, end = 8.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp)
                         .zIndex(3.5f),
                 )
             }
@@ -1615,6 +1671,7 @@ internal fun DesktopScreen(
                 folders = folders,
                 appsByPackage = appsByPackage,
                 gridColumns = desktop.gridColumns,
+                desktopKeys = desktopKeys,
                 onLaunch = { app ->
                     appGridOpen = false
                     launch(app)
@@ -1623,6 +1680,19 @@ internal fun DesktopScreen(
                     appGridOpen = false
                     feedback?.folderOpen()
                     openFolderId = folder.id
+                },
+                onAppOptions = { app ->
+                    appGridOpen = false
+                    onAppLongPress(app)
+                },
+                onEditFolder = { folder ->
+                    appGridOpen = false
+                    folderDraft = FolderDraft(folder.id, folder.title, folder.accentKey, folder.packages, false)
+                },
+                onAddToDesktop = { kind, ref ->
+                    if (liveItems.none { it.kind == kind && it.ref == ref }) {
+                        placeFinderItem(FinderDragItem(kind, ref), 0, 0)
+                    }
                 },
                 onDismiss = {
                     appGridOpen = false
@@ -1941,6 +2011,16 @@ internal fun DesktopScreen(
             subtitle = gridMenuNote
                 ?: "AUTO ARRANGE SORTS FOLDERS THEN APPS.",
             actions = buildList {
+                if (liveItems.isNotEmpty()) {
+                    add(
+                        "SELECT ICONS" to {
+                            gridMenuOpen = false
+                            gridMenuNote = null
+                            widgetEdit = false
+                            selectionStore.start()
+                        },
+                    )
+                }
                 add("AUTO ARRANGE" to { arrangeGrid(true) })
                 add("CLEAR EMPTY CELLS" to { arrangeGrid(false) })
                 if (folders.size < 8) {
@@ -2123,6 +2203,11 @@ internal fun DesktopScreen(
                 launcherViewModel.saveDesktopGrid(
                     liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
                 )
+            })
+            actions.add("SELECT ICONS" to {
+                itemOption = null
+                widgetEdit = false
+                selectionStore.start(desktopItemKey(item))
             })
             actions.add("AUTO ARRANGE DESKTOP" to {
                 itemOption = null

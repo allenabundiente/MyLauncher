@@ -537,6 +537,10 @@ internal fun DesktopGrid(
     onDockDrop: (DesktopItem, String) -> Unit,
     emptyHint: String?,
     onDrop: (DesktopItem, Int, Int) -> Unit,
+    selectionMode: Boolean = false,
+    selectedKeys: Set<String> = emptySet(),
+    onToggleSelect: (DesktopItem) -> Unit = {},
+    onMoveSelection: (DesktopItem, Int, Int) -> Unit = { _, _, _ -> },
     showGridGuide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -658,7 +662,7 @@ internal fun DesktopGrid(
                                 scaleY = dragScale
                                 alpha = if (isDragging) 0.92f else 1f
                             }
-                            .pointerInput(item.kind, item.ref, cellWpx, cellHpx, columns, rows) {
+                            .pointerInput(item.kind, item.ref, cellWpx, cellHpx, columns, rows, selectionMode, selectedKeys) {
                                 var startLocal = Offset.Zero
                                 fun pointerRoot(from: DesktopItem): Offset = Offset(
                                     gridOrigin.value.x + from.col * cellWpx + dragOffset.x + startLocal.x,
@@ -673,13 +677,13 @@ internal fun DesktopGrid(
                                     onDrag = { change, delta ->
                                         change.consume()
                                         dragOffset += delta
-                                        if (item.kind == DesktopSettings.KIND_APP) {
+                                        if (item.kind == DesktopSettings.KIND_APP && !selectionMode) {
                                             onDockTarget(currentDockKeyAt(pointerRoot(item)))
                                         }
                                     },
                                     onDragEnd = {
                                         val from = dragging ?: return@detectDragGestures
-                                        val dockKey = if (from.kind == DesktopSettings.KIND_APP) {
+                                        val dockKey = if (from.kind == DesktopSettings.KIND_APP && !selectionMode) {
                                             currentDockKeyAt(pointerRoot(from))
                                         } else {
                                             null
@@ -688,13 +692,18 @@ internal fun DesktopGrid(
                                             .coerceIn(0, columns - 1)
                                         val targetRow = (from.row + (dragOffset.y / cellHpx).roundToInt())
                                             .coerceIn(0, rows - 1)
+                                        val grouped = selectionMode && desktopItemKey(from) in selectedKeys
                                         dragging = null
                                         dragOffset = Offset.Zero
                                         onDockTarget(null)
                                         if (dockKey != null) {
                                             onDockDrop(from, dockKey)
                                         } else if (targetCol != from.col || targetRow != from.row) {
-                                            onDrop(from, targetCol, targetRow)
+                                            if (grouped) {
+                                                onMoveSelection(from, targetCol, targetRow)
+                                            } else {
+                                                onDrop(from, targetCol, targetRow)
+                                            }
                                         }
                                     },
                                     onDragCancel = {
@@ -713,10 +722,19 @@ internal fun DesktopGrid(
                                 f.packages.take(4).mapNotNull { appsByPackage[it]?.firstOrNull() }
                             }.orEmpty(),
                             iconSize = tileIconSize,
+                            selected = selectionMode && desktopItemKey(item) in selectedKeys,
                             onClick = {
-                                if (app != null) onOpenApp(app) else if (folder != null) onOpenFolder(folder)
+                                if (selectionMode) {
+                                    onToggleSelect(item)
+                                } else if (app != null) {
+                                    onOpenApp(app)
+                                } else if (folder != null) {
+                                    onOpenFolder(folder)
+                                }
                             },
-                            onLongClick = { onLongPress(item) },
+                            onLongClick = {
+                                if (selectionMode) onToggleSelect(item) else onLongPress(item)
+                            },
                         )
                     }
                 }
@@ -732,6 +750,7 @@ internal fun DesktopTile(
     folder: FolderSpec?,
     folderApps: List<AppEntry> = emptyList(),
     iconSize: Dp = 46.dp,
+    selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -753,8 +772,16 @@ internal fun DesktopTile(
             .padding(4.dp)
             .navFocus(shape)
             .clip(shape)
+            .background(if (selected) palette.accentAmber.copy(alpha = 0.16f) else Color.Transparent)
+            .then(
+                if (selected) {
+                    Modifier.border(1.2.dp, palette.accentAmber.copy(alpha = 0.7f), shape)
+                } else {
+                    Modifier
+                },
+            )
             .navCombinedClickable(
-                onClickLabel = "Open $label",
+                onClickLabel = if (selected) "Deselect $label" else "Open $label",
                 onLongClickLabel = "Desktop options",
                 onLongClick = onLongClick,
                 onClick = onClick,
@@ -3179,8 +3206,12 @@ internal fun DesktopAppGrid(
     folders: List<FolderSpec>,
     appsByPackage: Map<String, List<AppEntry>>,
     gridColumns: Int = DesktopSettings.AUTO_GRID_COLUMNS,
+    desktopKeys: Set<String> = emptySet(),
     onLaunch: (AppEntry) -> Unit,
     onOpenFolder: (FolderSpec) -> Unit,
+    onAppOptions: (AppEntry) -> Unit = {},
+    onEditFolder: (FolderSpec) -> Unit = {},
+    onAddToDesktop: (String, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -3192,6 +3223,7 @@ internal fun DesktopAppGrid(
     val searchFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
     var pageCount by remember { mutableIntStateOf(1) }
+    var menuEntry by remember { mutableStateOf<AppGridEntry?>(null) }
     val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
     val tokens = remember(query) { DesktopSearch.tokens(query) }
     val entries = remember(apps, folders) {
@@ -3385,7 +3417,7 @@ internal fun DesktopAppGrid(
                                                     closeSearch()
                                                     if (app != null) onLaunch(app) else if (folder != null) onOpenFolder(folder)
                                                 },
-                                                onLongClick = {},
+                                                onLongClick = { menuEntry = entry },
                                             )
                                         }
                                     }
@@ -3437,6 +3469,52 @@ internal fun DesktopAppGrid(
             )
         }
     }
+    menuEntry?.let { entry ->
+        val app = entry.app
+        val folder = entry.folder
+        val item = when {
+            app != null -> DesktopItem(DesktopSettings.KIND_APP, appKey(app), 0, 0)
+            folder != null -> DesktopItem(DesktopSettings.KIND_FOLDER, folder.id, 0, 0)
+            else -> null
+        }
+        val onDesktop = item != null && desktopItemKey(item) in desktopKeys
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        if (app != null || folder != null) {
+            actions.add("OPEN" to {
+                menuEntry = null
+                closeSearch()
+                if (app != null) onLaunch(app) else if (folder != null) onOpenFolder(folder)
+            })
+        }
+        if (app != null) {
+            actions.add("APP OPTIONS" to {
+                menuEntry = null
+                closeSearch()
+                onAppOptions(app)
+            })
+        }
+        if (folder != null) {
+            actions.add("EDIT FOLDER" to {
+                menuEntry = null
+                closeSearch()
+                onEditFolder(folder)
+            })
+        }
+        if (item != null && !onDesktop) {
+            actions.add("ADD TO DESKTOP" to {
+                menuEntry = null
+                closeSearch()
+                onAddToDesktop(item.kind, item.ref)
+                onDismiss()
+            })
+        }
+        DesktopActionDialog(
+            title = app?.label ?: folder?.title ?: "",
+            subtitle = if (folder != null) "APP GRID FOLDER" else "APP GRID APP",
+            actions = actions,
+            onDismiss = { menuEntry = null },
+        )
+    }
 }
 
 @Composable
@@ -3464,6 +3542,35 @@ internal fun DesktopTextChip(
             fontSize = 8.sp,
             letterSpacing = 0.7.sp,
         )
+    }
+}
+
+/** Top bar shown while desktop icons can be multi-selected, moved as a group or removed. */
+@Composable
+internal fun DesktopSelectionBar(
+    count: Int,
+    onRemove: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = modifier
+            .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false)
+            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "$count SELECTED · DRAG TO MOVE",
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+        DesktopTextChip(label = "REMOVE", enabled = count > 0, onClick = onRemove)
+        DesktopTextChip(label = "DONE", enabled = true, onClick = onDone)
     }
 }
 

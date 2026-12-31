@@ -2135,6 +2135,12 @@ private fun BoxScope.DesktopSurface(
     if (selectionStore.active) {
         DesktopSelectionBar(
             count = selectionStore.selected.size,
+            total = liveItems.size,
+            onSelectAll = {
+                selectionStore.selectAll(liveItems.map { desktopItemKey(it) })
+                feedback?.dockTap()
+            },
+            onSelectNone = { selectionStore.selectNone() },
             onRemove = removeSelected,
             onDone = {
                 selectionStore.clear()

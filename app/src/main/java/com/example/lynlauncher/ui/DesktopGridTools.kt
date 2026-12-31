@@ -72,6 +72,14 @@ internal class DesktopSelectionStore {
         selected = if (key in selected) selected - key else selected + key
     }
 
+    fun selectAll(keys: Collection<String>) {
+        if (active) selected = keys.toSet()
+    }
+
+    fun selectNone() {
+        selected = emptySet()
+    }
+
     fun clear() {
         active = false
         selected = emptySet()

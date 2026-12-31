@@ -3561,6 +3561,9 @@ internal fun DesktopTextChip(
 @Composable
 internal fun DesktopSelectionBar(
     count: Int,
+    total: Int,
+    onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -3581,6 +3584,8 @@ internal fun DesktopSelectionBar(
             fontSize = 8.sp,
             letterSpacing = 0.6.sp,
         )
+        DesktopTextChip(label = "ALL", enabled = count < total, onClick = onSelectAll)
+        DesktopTextChip(label = "NONE", enabled = count > 0, onClick = onSelectNone)
         DesktopTextChip(label = "REMOVE", enabled = count > 0, onClick = onRemove)
         DesktopTextChip(label = "DONE", enabled = true, onClick = onDone)
     }

@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -501,6 +502,23 @@ private fun CyberSeekRow(state: NowPlayingState, onSeek: (Float) -> Unit) {
     }
 }
 
+/** Endless 0..360 phase for widget motion. Read inside draw blocks so only the draw updates. */
+@Composable
+private fun rememberCyberSpin(active: Boolean, durationMs: Int, label: String): State<Float> {
+    val zero = remember { mutableStateOf(0f) }
+    if (!active) return zero
+    val loop = rememberInfiniteTransition(label = "cyberLoop")
+    return loop.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            tween(durationMs, easing = LinearEasing),
+            RepeatMode.Restart,
+        ),
+        label = label,
+    )
+}
+
 @Composable
 private fun CyberMusicCard(
     state: NowPlayingState,
@@ -515,22 +533,10 @@ private fun CyberMusicCard(
     val palette = LocalLynPalette.current
     val accent = palette.accentCoral
     val effects = LocalLynEffects.current
-    val calm = effects.reducedMotion || effects.performance
-    val loop = rememberInfiniteTransition(label = "cyberDisc")
-    val angle by loop.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
-        label = "cyberDiscAngle",
-    )
-    val wavePhase by loop.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "cyberWavePhase",
-    )
-    val rotation = if (state.isPlaying && !calm) angle else 0f
-    val phase = if (state.isPlaying && !calm) wavePhase else 0f
+    // The disc and bars keep moving in every effect step; Android reduced motion stops them.
+    val animate = state.isPlaying && !effects.reducedMotion
+    val discSpin = rememberCyberSpin(animate, 7000, "cyberDiscAngle")
+    val waveSpin = rememberCyberSpin(animate, 2400, "cyberWavePhase")
     val root = modifier
         .fillMaxSize()
         .cyberCardClicks(onClickLabel = "Music widget", onLongPress = onLongPress)
@@ -568,6 +574,7 @@ private fun CyberMusicCard(
                 val bars = 22
                 val gap = 3.dp.toPx()
                 val bw = ((size.width - gap * (bars - 1)) / bars).coerceAtLeast(1f)
+                val phase = if (animate) waveSpin.value else 0f
                 val rad = (phase * PI / 180.0)
                 for (i in 0 until bars) {
                     val t = rad + i * 0.62
@@ -601,6 +608,7 @@ private fun CyberMusicCard(
                         drawCircle(color = accent.copy(alpha = 0.25f), radius = r * 0.62f)
                         drawCircle(color = accent, radius = r * 0.16f)
                         if (state.isPlaying) {
+                            val rotation = if (animate) discSpin.value else 0f
                             drawArc(
                                 color = accent,
                                 startAngle = -90f + rotation,
@@ -621,7 +629,7 @@ private fun CyberMusicCard(
                             .fillMaxSize()
                             .padding(6.dp)
                             .clip(CircleShape)
-                            .graphicsLayer { rotationZ = rotation },
+                            .graphicsLayer { rotationZ = if (animate) discSpin.value else 0f },
                     )
                     Box(
                         modifier = Modifier

@@ -20,8 +20,8 @@ import kotlin.math.min
 
 /**
  * HUD poster backdrop for the HORIZON, SPY SPIDER, T-BOT and KING palettes and custom HUD themes.
- * Draws an oversized headline, thin HUD lines, corner brackets and a barcode. Decorative only:
- * it looks like a printed technical poster, but copies no logo or brand mark.
+ * Draws small details only: thin HUD lines, tick ruler, corner brackets, a barcode, grid marks
+ * and small captions. No large headline. Decorative only: it copies no logo or brand mark.
  */
 @Composable
 internal fun HudBackdrop(
@@ -95,17 +95,9 @@ internal fun HudBackdrop(
         corner(inset, h - inset, 1f, -1f)
         corner(w - inset, h - inset, -1f, -1f)
 
-        // Oversized headline, scaled to fit the width.
-        paint.letterSpacing = 0.02f
-        paint.textSize = (w * 0.23f).coerceAtLeast(48f)
-        val measured = paint.measureText(headline).coerceAtLeast(1f)
-        if (measured > w * 0.90f) paint.textSize *= (w * 0.90f) / measured
-        paint.color = accent.copy(alpha = 0.20f).toArgb()
-        val baseline = h * 0.34f
-        drawContext.canvas.nativeCanvas.drawText(headline, w * 0.05f, baseline, paint)
-        // Small technical caption line above the headline.
-        paint.textSize = 10.dp.toPx().coerceAtLeast(12f)
+        // Small technical caption line. The backdrop keeps only small details.
         paint.letterSpacing = 0.14f
+        paint.textSize = 10.dp.toPx().coerceAtLeast(12f)
         paint.color = ink.copy(alpha = 0.72f).toArgb()
         drawContext.canvas.nativeCanvas.drawText("LYN // HUD // ${headline.take(18)}", w * 0.05f, h * 0.115f, paint)
 

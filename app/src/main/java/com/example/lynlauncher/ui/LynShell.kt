@@ -615,7 +615,7 @@ fun LynShell(
                         ),
                     ),
             )
-            // HUD poster backdrop for the HUD style palettes: oversized headline, brackets, lines, barcode.
+            // HUD poster backdrop for the HUD style palettes: brackets, lines, barcode and small details.
             HudBackdrop(
                 palette = tabPalette,
                 label = hudLabel,

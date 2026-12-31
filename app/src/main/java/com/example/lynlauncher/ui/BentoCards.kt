@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -236,14 +237,15 @@ internal fun Modifier.bentoControlClickable(
 // ---- MUSIC ----
 
 /**
- * Looping phase for card animations such as the spinning record and sound waves.
- * Returns a steady 0 when [active] is false, so effects stop when paused or in PERFORMANCE.
+ * Endless phase for widget motion. Returns a State so draw blocks read it directly without
+ * recomposing the whole card, and no animation runs while inactive.
  */
 @Composable
-internal fun rememberWidgetPhase(active: Boolean, periodMs: Int = 2000): Float {
-    if (!active) return 0f
+internal fun rememberWidgetPhase(active: Boolean, periodMs: Int = 2000): State<Float> {
+    val zero = remember { mutableStateOf(0f) }
+    if (!active) return zero
     val transition = rememberInfiniteTransition(label = "bentoWidgetPhase")
-    val phase by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0f,
         targetValue = 2f * PI.toFloat(),
         animationSpec = infiniteRepeatable(
@@ -252,7 +254,6 @@ internal fun rememberWidgetPhase(active: Boolean, periodMs: Int = 2000): Float {
         ),
         label = "bentoWidgetPhaseValue",
     )
-    return phase
 }
 
 @Composable
@@ -280,7 +281,8 @@ fun BentoMusicCard(
         BentoCardTypes.MUSIC_WAVY -> 2
         else -> 0
     }
-    val animate = state.isPlaying && !effects.performance && effects.visible && !effects.reducedMotion
+    // The record and bars keep moving in every effect step; Android reduced motion stops them.
+    val animate = state.isPlaying && !effects.reducedMotion
     val spinPhase = rememberWidgetPhase(animate && vinyl, periodMs = 6000)
     val wavePhase = rememberWidgetPhase(animate && waveStyle != 0, periodMs = 1800)
 
@@ -390,7 +392,9 @@ fun BentoMusicCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { rotationZ = Math.toDegrees(spinPhase.toDouble()).toFloat() }
+                                .graphicsLayer {
+                                    rotationZ = if (animate) Math.toDegrees(spinPhase.value.toDouble()).toFloat() else 0f
+                                }
                                 .padding(artSize * 0.22f)
                                 .clip(CircleShape)
                                 .background(accent.copy(alpha = 0.35f)),
@@ -531,7 +535,7 @@ fun BentoMusicCard(
 @Composable
 private fun MusicWave(
     blocky: Boolean,
-    phase: Float,
+    phase: State<Float>,
     active: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
@@ -540,13 +544,14 @@ private fun MusicWave(
         val w = size.width
         val h = size.height
         val mid = h / 2f
+        val p = if (active) phase.value else 0f
         if (blocky) {
             val bars = 7
             val gap = w / bars * 0.32f
             val barW = ((w - gap * (bars - 1)) / bars).coerceAtLeast(1f)
             for (i in 0 until bars) {
                 val base = if (active) {
-                    val s = 0.5f + 0.5f * sin(phase * 2f + i * 0.9f)
+                    val s = 0.5f + 0.5f * sin(p * 2f + i * 0.9f)
                     0.18f + 0.82f * s * s
                 } else {
                     0.20f + 0.12f * ((i * 3) % 4)
@@ -568,7 +573,7 @@ private fun MusicWave(
                 val t = i.toFloat() / steps
                 val x = w * t
                 val envelope = 0.5f + 0.5f * sin(t * PI.toFloat())
-                val wave = sin(t * 2f * PI.toFloat() * 1.6f + phase * 2f)
+                val wave = sin(t * 2f * PI.toFloat() * 1.6f + p * 2f)
                 val y = mid + wave * amp * envelope
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }

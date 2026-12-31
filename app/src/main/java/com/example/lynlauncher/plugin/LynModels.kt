@@ -474,7 +474,7 @@ object LynPalettes {
                 accentRose = Color(0xFFFF6BD6),
             ),
         ),
-        // HUD poster palettes: hard panels, oversized type, thin lines, barcodes and brackets.
+        // HUD poster palettes: hard panels, small readouts, thin lines, barcodes and brackets.
         Preset(
             id = "horizon",
             label = "HORIZON",

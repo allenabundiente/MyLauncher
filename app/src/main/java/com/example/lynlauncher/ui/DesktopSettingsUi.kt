@@ -398,6 +398,15 @@ internal fun DesktopSettingsDialog(
                     }
                 }
                 SettingsNote("AUTO FITS THE SCREEN. WIDGETS SNAP TO THE CHOSEN GRID.")
+                SettingsSectionTitle("LAYOUT LOCK")
+                SettingsToggleRow(
+                    label = "LOCK DESKTOP LAYOUT",
+                    on = desktop.layoutLocked,
+                ) { on ->
+                    feedback?.toggle()
+                    viewModel.setDesktopLayoutLock(on)
+                }
+                SettingsNote("BLOCKS ICON DRAGS AND WIDGET MOVES UNTIL YOU UNLOCK IT.")
                 SettingsSectionTitle("APP FINDER CARD")
                 SettingsToggleRow(
                     label = "APP FINDER CARD",

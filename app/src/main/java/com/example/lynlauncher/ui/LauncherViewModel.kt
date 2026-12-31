@@ -163,6 +163,8 @@ data class DesktopUiState(
     val grid: List<DesktopItem>? = null,
     /** Desktop grid density: AUTO_GRID_COLUMNS or a fixed column count. Widgets snap to it. */
     val gridColumns: Int = DesktopSettings.AUTO_GRID_COLUMNS,
+    /** When true, desktop icon drags and widget moves and resizes are blocked. */
+    val layoutLocked: Boolean = false,
     /** Desktop windows: open state, minimized, bounds, maximized and focus order. */
     val windows: List<DesktopWindow> = DesktopWindows.defaults(),
     /** LYN widgets placed on the desktop surface. */
@@ -355,6 +357,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             gridColumns = DesktopSettings.cleanGridColumns(
                 prefs.getInt(KEY_DESKTOP_GRID_COLUMNS, DesktopSettings.AUTO_GRID_COLUMNS),
             ),
+            layoutLocked = prefs.getBoolean(KEY_DESKTOP_LAYOUT_LOCK, false),
             windows = DesktopWindows.decode(prefs.getString(KEY_DESKTOP_WINDOWS, null)),
             widgets = DesktopWidgets.decode(prefs.getString(KEY_DESKTOP_WIDGETS, null)),
             freeformBounds = prefs.getBoolean(KEY_DESKTOP_FREEFORM, false),
@@ -1851,6 +1854,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Locks the desktop layout: blocks icon drags and widget moves until it is unlocked. */
+    fun setDesktopLayoutLock(on: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP_LAYOUT_LOCK, on).apply()
+        _uiState.update {
+            it.copy(
+                desktop = it.desktop.copy(layoutLocked = on),
+                message = if (on) "DESKTOP LAYOUT LOCKED" else "DESKTOP LAYOUT UNLOCKED",
+            )
+        }
+    }
+
     /** Shows or hides the recent apps and the pile in the dock. Apps are still recorded. */
     fun setDesktopShowRecents(on: Boolean) {
         prefs.edit().putBoolean(KEY_DESKTOP_SHOW_RECENTS, on).apply()
@@ -2255,6 +2269,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .remove(KEY_DESKTOP_RECENTS)
             .remove(KEY_DESKTOP_GRID)
             .remove(KEY_DESKTOP_GRID_COLUMNS)
+            .remove(KEY_DESKTOP_LAYOUT_LOCK)
             .remove(KEY_DESKTOP_WINDOWS)
             .remove(KEY_DESKTOP_WIDGETS)
             .remove(KEY_DESKTOP_PILE_STYLE)
@@ -2280,6 +2295,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     recents = emptyList(),
                     grid = null,
                     gridColumns = DesktopSettings.AUTO_GRID_COLUMNS,
+                    layoutLocked = false,
                     windows = DesktopWindows.defaults(),
                     widgets = emptyList(),
                     pileStyle = RecentPileStyles.FAN,
@@ -2573,6 +2589,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .remove(KEY_DESKTOP_RECENTS)
                 .remove(KEY_DESKTOP_GRID)
                 .remove(KEY_DESKTOP_GRID_COLUMNS)
+                .remove(KEY_DESKTOP_LAYOUT_LOCK)
                 .remove(KEY_DESKTOP_WINDOWS)
                 .remove(KEY_DESKTOP_WIDGETS)
                 .remove(KEY_DESKTOP_FREEFORM)
@@ -3255,6 +3272,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             .put("recents", JSONArray(DesktopSettings.encodeKeyList(desktop.recents)))
                             .put("grid", desktop.grid?.let { JSONArray(DesktopSettings.encodeGrid(it)) } ?: JSONObject.NULL)
                             .put("gridColumns", desktop.gridColumns)
+                            .put("layoutLocked", desktop.layoutLocked)
                             .put("windows", JSONArray(DesktopWindows.encode(desktop.windows)))
                             .put("widgets", JSONArray(DesktopWidgets.encode(desktop.widgets)))
                             .put("freeformBounds", desktop.freeformBounds)
@@ -3869,6 +3887,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 cur.gridColumns
             }
+            val layoutLocked = desktopObj.optBoolean("layoutLocked", cur.layoutLocked)
             val windows = if (desktopObj.has("windows")) {
                 DesktopWindows.decode(desktopObj.optJSONArray("windows")?.toString())
             } else cur.windows
@@ -3914,6 +3933,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 recents = recents,
                 grid = grid,
                 gridColumns = gridColumns,
+                layoutLocked = layoutLocked,
                 windows = windows,
                 widgets = widgets,
                 freeformBounds = freeformOn,
@@ -3963,6 +3983,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 prefsEdit.putInt(KEY_DESKTOP_GRID_COLUMNS, gridColumns)
             }
+            prefsEdit.putBoolean(KEY_DESKTOP_LAYOUT_LOCK, layoutLocked)
             prefsEdit.putString(KEY_DESKTOP_WINDOWS, DesktopWindows.encode(windows))
             if (widgets.isEmpty()) {
                 prefsEdit.remove(KEY_DESKTOP_WIDGETS)
@@ -4317,6 +4338,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DESKTOP_RECENTS = "desktop_recent_apps"
         const val KEY_DESKTOP_GRID = "desktop_grid_items"
         const val KEY_DESKTOP_GRID_COLUMNS = "desktop_grid_columns"
+        const val KEY_DESKTOP_LAYOUT_LOCK = "desktop_layout_lock"
         const val KEY_DESKTOP_WINDOWS = "desktop_windows"
         const val KEY_DESKTOP_WIDGETS = "desktop_widgets"
         const val KEY_DESKTOP_FREEFORM = "desktop_freeform_bounds"

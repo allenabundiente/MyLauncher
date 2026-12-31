@@ -172,6 +172,8 @@ internal fun DesktopDockPanel(
     appsShortcut: String,
     clearRecentsShortcut: String,
     widgetEdit: Boolean,
+    layoutLocked: Boolean = false,
+    onToggleLayoutLock: () -> Unit = {},
     hasWidgets: Boolean,
     hasRecents: Boolean,
     onOpenTab: (LynTab?) -> Unit,
@@ -384,6 +386,13 @@ internal fun DesktopDockPanel(
             }
         }
         DesktopMenuRow(
+            label = if (layoutLocked) "UNLOCK LAYOUT" else "LOCK LAYOUT",
+            accent = palette.accentAmber,
+        ) {
+            onDismiss()
+            onToggleLayoutLock()
+        }
+        DesktopMenuRow(
             label = if (decorEditMode) "DONE DECOR EDIT" else "EDIT DECORATIONS",
             accent = palette.accentAmber,
         ) {
@@ -553,6 +562,7 @@ internal fun DesktopGrid(
     selectedKeys: Set<String> = emptySet(),
     onToggleSelect: (DesktopItem) -> Unit = {},
     onMoveSelection: (DesktopItem, Int, Int) -> Unit = { _, _, _ -> },
+    dragLocked: Boolean = false,
     showGridGuide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -674,7 +684,8 @@ internal fun DesktopGrid(
                                 scaleY = dragScale
                                 alpha = if (isDragging) 0.92f else 1f
                             }
-                            .pointerInput(item.kind, item.ref, cellWpx, cellHpx, columns, rows, selectionMode, selectedKeys) {
+                            .pointerInput(item.kind, item.ref, cellWpx, cellHpx, columns, rows, selectionMode, selectedKeys, dragLocked) {
+                                if (dragLocked) return@pointerInput
                                 var startLocal = Offset.Zero
                                 fun pointerRoot(from: DesktopItem): Offset = Offset(
                                     gridOrigin.value.x + from.col * cellWpx + dragOffset.x + startLocal.x,

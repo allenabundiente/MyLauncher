@@ -98,6 +98,7 @@ internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): Des
 internal fun DesktopWidgetLayer(
     widgets: List<DesktopWidget>,
     editMode: Boolean,
+    layoutLocked: Boolean = false,
     apps: List<AppEntry>,
     folders: List<FolderSpec>,
     musicState: NowPlayingState,
@@ -129,6 +130,7 @@ internal fun DesktopWidgetLayer(
                 DesktopWidgetItem(
                     widget = widget,
                     editMode = editMode,
+                    layoutLocked = layoutLocked,
                     prompted = promptedId == widget.id,
                     onPrompt = { promptedId = widget.id },
                     onPromptClear = { if (promptedId == widget.id) promptedId = null },
@@ -158,6 +160,7 @@ internal fun DesktopWidgetLayer(
 private fun DesktopWidgetItem(
     widget: DesktopWidget,
     editMode: Boolean,
+    layoutLocked: Boolean,
     prompted: Boolean,
     onPrompt: () -> Unit,
     onPromptClear: () -> Unit,
@@ -203,9 +206,9 @@ private fun DesktopWidgetItem(
     val cyber = LocalCyberGlass.current
     val cyberDesktop = cyber.desktopOn
     // On the Cyber desktop an unlocked widget moves by hold-and-drag without edit mode.
-    val directMove = cyberDesktop && !editMode && !widget.locked
+    val directMove = cyberDesktop && !editMode && !widget.locked && !layoutLocked
     // The corner resize grip stays hidden until the widget is long pressed or right-clicked.
-    val showGrip = !widget.locked && (editMode || (cyberDesktop && prompted))
+    val showGrip = !widget.locked && !layoutLocked && (editMode || (cyberDesktop && prompted))
     val currentPrompt by rememberUpdatedState(prompted)
     val currentOnPrompt by rememberUpdatedState(onPrompt)
     val currentOnPromptClear by rememberUpdatedState(onPromptClear)
@@ -258,7 +261,7 @@ private fun DesktopWidgetItem(
                     Modifier
                         .border(2.dp, palette.accentCoral, shape)
                         .then(
-                            if (widget.locked) {
+                            if (widget.locked || layoutLocked) {
                                 Modifier
                             } else {
                                 Modifier.pointerInput(widget.id, widget.x, widget.y, widget.w, widget.h, areaW, areaH) {
@@ -383,7 +386,11 @@ private fun DesktopWidgetItem(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (widget.locked) "LOCKED · UNLOCK IN OPTIONS" else "DRAG TO MOVE · CORNER TO RESIZE",
+                    text = when {
+                        layoutLocked -> "LAYOUT LOCKED · UNLOCK IN DESKTOP MENU"
+                        widget.locked -> "LOCKED · UNLOCK IN OPTIONS"
+                        else -> "DRAG TO MOVE · CORNER TO RESIZE"
+                    },
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,

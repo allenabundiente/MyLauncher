@@ -817,6 +817,7 @@ internal fun DesktopScreen(
     }
     // Drops a grid item on a cell: joins a folder, swaps icons, or moves to a free cell.
     val moveGridItem: (DesktopItem, Int, Int) -> Unit = dropGrid@{ from, targetCol, targetRow ->
+        if (desktop.layoutLocked) return@dropGrid
         val current = liveItems.toMutableList()
         val fromIndex = current.indexOfFirst { it.kind == from.kind && it.ref == from.ref }
         if (fromIndex < 0) return@dropGrid
@@ -1329,7 +1330,8 @@ private fun BoxScope.DesktopOverlaysHost(
     }
     // Grid drags that start on the dock folder popup backdrop reuse the finder drag ghost
     // and drop targets, so the open popup no longer blocks desktop grid drags.
-    val gridDragStart: (Offset) -> Boolean = { rootPoint ->
+    val gridDragStart: (Offset) -> Boolean = gridStart@{ rootPoint ->
+        if (desktop.layoutLocked) return@gridStart false
         val cell = dragSpace.cellAt(rootPoint)
         val item = cell?.let { (col, row) ->
             liveItems.firstOrNull {
@@ -1450,6 +1452,12 @@ private fun BoxScope.DesktopOverlaysHost(
                 if (!widgetEdit) refocusDesktop()
             },
             widgetEdit = widgetEdit,
+            layoutLocked = desktop.layoutLocked,
+            onToggleLayoutLock = {
+                menuOpen = false
+                feedback?.toggle()
+                launcherViewModel.setDesktopLayoutLock(!desktop.layoutLocked)
+            },
             hasWidgets = desktop.widgets.isNotEmpty(),
             hasIcons = liveItems.isNotEmpty(),
             selectionMode = selectionStore.active,
@@ -1921,6 +1929,7 @@ private fun BoxScope.DesktopSurface(
     val finderShortcut = remember(desktop.finderKey) { "CTRL+" + KeyNames.label(desktop.finderKey) }
     val snapDesk = state.cyberGlass.desktopOn
     val moveSelected: (DesktopItem, Int, Int) -> Unit = moveSel@{ from, targetCol, targetRow ->
+        if (desktop.layoutLocked) return@moveSel
         val next = moveGridSelection(
             items = liveItems,
             selectedKeys = ui.selectionStore.selected,
@@ -1945,6 +1954,7 @@ private fun BoxScope.DesktopSurface(
         }
     }
     val moveWidget: (DesktopWidget, Float, Float) -> Unit = moveW@{ widget, nx, ny ->
+        if (desktop.layoutLocked) return@moveW
         val dragSpace = ui.dragSpace
         val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
         val x = when {
@@ -1974,6 +1984,7 @@ private fun BoxScope.DesktopSurface(
         feedback?.dockTap()
     }
     val resizeWidget: (DesktopWidget, Float, Float) -> Unit = resizeW@{ widget, nw, nh ->
+        if (desktop.layoutLocked) return@resizeW
         val dragSpace = ui.dragSpace
         val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
         val w = when {
@@ -2018,6 +2029,7 @@ private fun BoxScope.DesktopSurface(
         DesktopWidgetLayer(
             widgets = desktop.widgets,
             editMode = widgetEdit,
+            layoutLocked = desktop.layoutLocked,
             apps = apps,
             folders = folders,
             musicState = musicState,
@@ -2127,6 +2139,7 @@ private fun BoxScope.DesktopSurface(
             feedback?.dockTap()
         },
         onMoveSelection = moveSelected,
+        dragLocked = desktop.layoutLocked,
         showGridGuide = widgetEdit,
         modifier = Modifier
             .fillMaxSize()

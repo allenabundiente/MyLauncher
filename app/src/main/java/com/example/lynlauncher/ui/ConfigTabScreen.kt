@@ -486,6 +486,25 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
+                    FieldLabel("DESKTOP LAYOUT LOCK")
+                    Text(
+                        text = "Blocks icon drags and widget moves until you unlock it. The dock menu has a quick lock and unlock row.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        PillChip(label = "LOCKED", selected = state.desktop.layoutLocked) {
+                            viewModel.setDesktopLayoutLock(true)
+                        }
+                        PillChip(label = "UNLOCKED", selected = !state.desktop.layoutLocked) {
+                            viewModel.setDesktopLayoutLock(false)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
                     FieldLabel("APP FINDER CARD")
                     Text(
                         text = "Popup card with all apps and folders. Drag items onto the desktop or dock.",

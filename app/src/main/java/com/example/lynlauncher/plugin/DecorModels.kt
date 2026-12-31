@@ -106,6 +106,11 @@ data class DecorItem(
     val colorCustom: String = "#FFFFFF",
     val outline: Boolean = false,
     val vertical: Boolean = false,
+    /** Normalized crop rectangle inside the source PNG, from 0 to 1. Full image is 0, 0, 1, 1. */
+    val cropX: Float = 0f,
+    val cropY: Float = 0f,
+    val cropW: Float = 1f,
+    val cropH: Float = 1f,
 )
 
 /** Saves, loads and clamps decoration items. Layout keys are page/orientation based. */
@@ -134,6 +139,10 @@ object DecorStore {
         val kind = DecorKinds.clean(item.kind)
         val safeId = item.id.takeIf { ID_SAFE.matches(it) } ?: newId()
         val file = cleanFileName(item.file)
+        val cropW = (if (item.cropW.isFinite()) item.cropW else 1f).coerceIn(0.05f, 1f)
+        val cropH = (if (item.cropH.isFinite()) item.cropH else 1f).coerceIn(0.05f, 1f)
+        val rawCropX = if (item.cropX.isFinite()) item.cropX else 0f
+        val rawCropY = if (item.cropY.isFinite()) item.cropY else 0f
         return item.copy(
             id = safeId,
             kind = kind,
@@ -150,6 +159,10 @@ object DecorStore {
             font = DecorFonts.clean(item.font),
             colorRole = DecorTextColors.clean(item.colorRole),
             colorCustom = formatColor(parseColor(item.colorCustom) ?: Color.White),
+            cropX = if (kind == DecorKinds.IMAGE) rawCropX.coerceIn(0f, 1f - cropW) else 0f,
+            cropY = if (kind == DecorKinds.IMAGE) rawCropY.coerceIn(0f, 1f - cropH) else 0f,
+            cropW = if (kind == DecorKinds.IMAGE) cropW else 1f,
+            cropH = if (kind == DecorKinds.IMAGE) cropH else 1f,
         )
     }
 
@@ -230,6 +243,10 @@ object DecorStore {
         .put("colorCustom", item.colorCustom)
         .put("outline", item.outline)
         .put("vertical", item.vertical)
+        .put("cropX", item.cropX.toDouble())
+        .put("cropY", item.cropY.toDouble())
+        .put("cropW", item.cropW.toDouble())
+        .put("cropH", item.cropH.toDouble())
 
     private fun decodeItem(o: JSONObject): DecorItem? {
         val kind = DecorKinds.clean(o.optString("kind", DecorKinds.IMAGE))
@@ -254,6 +271,10 @@ object DecorStore {
             colorCustom = o.optString("colorCustom", "#FFFFFF"),
             outline = o.optBoolean("outline", false),
             vertical = o.optBoolean("vertical", false),
+            cropX = o.floatOr("cropX", 0f),
+            cropY = o.floatOr("cropY", 0f),
+            cropW = o.floatOr("cropW", 1f),
+            cropH = o.floatOr("cropH", 1f),
         )
         return cleanItem(raw)
     }

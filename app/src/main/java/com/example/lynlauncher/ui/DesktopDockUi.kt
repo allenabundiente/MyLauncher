@@ -535,6 +535,7 @@ internal fun DesktopGrid(
     onDockDrop: (DesktopItem, String) -> Unit,
     emptyHint: String?,
     onDrop: (DesktopItem, Int, Int) -> Unit,
+    showGridGuide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -569,6 +570,21 @@ internal fun DesktopGrid(
                     onGridBounds(coords.boundsInRoot(), cellWpx, cellHpx, columns, rows)
                 },
         ) {
+            // Grid guide in widget edit mode, so widgets and icons share one visible grid.
+            if (showGridGuide) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
+                    val line = palette.accentAmber.copy(alpha = 0.24f)
+                    val stroke = 1.dp.toPx()
+                    for (col in 0..columns) {
+                        val x = col * cellWpx
+                        drawLine(line, Offset(x, 0f), Offset(x, size.height), stroke)
+                    }
+                    for (row in 0..rows) {
+                        val y = row * cellHpx
+                        drawLine(line, Offset(0f, y), Offset(size.width, y), stroke)
+                    }
+                }
+            }
             // Cell that a dragged icon or finder item will land in.
             (dropTarget ?: dragCell)?.let { (col, row) ->
                 if (col in 0 until columns && row in 0 until rows) {
@@ -2938,11 +2954,13 @@ internal fun DesktopFolderDialogs(
     rows: Int,
     viewModel: LauncherViewModel,
     onDismiss: () -> Unit,
+    recordUndo: (String) -> Unit = {},
 ) {
     val feedback = LocalLynFeedback.current
     var confirmDelete by remember { mutableStateOf(false) }
     val desktopCount = items.count { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id }
     val deleteFolder: () -> Unit = {
+        recordUndo("FOLDER")
         viewModel.saveFolders(folders.filter { it.id != draft.id })
         viewModel.saveDesktopGrid(
             items.filterNot { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id },
@@ -2955,6 +2973,7 @@ internal fun DesktopFolderDialogs(
         canDelete = !draft.isNew && folders.size > 1,
         onDismiss = onDismiss,
         onSave = { folder ->
+            recordUndo("FOLDER")
             val nextFolders = if (draft.isNew) {
                 folders + folder
             } else {
@@ -3377,6 +3396,88 @@ internal fun DesktopTextChip(
             fontSize = 8.sp,
             letterSpacing = 0.7.sp,
         )
+    }
+}
+
+/** Top bar shown while desktop widgets can be dragged and resized. */
+@Composable
+internal fun DesktopWidgetEditBar(
+    onTidy: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    Row(
+        modifier = modifier
+            .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false)
+            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "WIDGETS: DRAG TO MOVE · GRID SNAP",
+            color = palette.textOnDark,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.sp,
+            letterSpacing = 0.6.sp,
+        )
+        DesktopTextChip(label = "TIDY", enabled = true, onClick = onTidy)
+        DesktopTextChip(label = "DONE", enabled = true, onClick = onDone)
+    }
+}
+
+/** One-tap UNDO chip for desktop layout edits. */
+@Composable
+internal fun DesktopUndoChip(
+    label: String,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalLynPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(palette.surfaceContrast.copy(alpha = 0.88f))
+            .border(1.dp, palette.accentAmber.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .navFocus(shape)
+                .clip(shape)
+                .navClickable(onClickLabel = "Undo $label") { onUndo() }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = "UNDO $label",
+                color = palette.accentAmber,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp,
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .navFocus(shape)
+                .clip(shape)
+                .navClickable(onClickLabel = "Dismiss undo") { onDismiss() }
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = "X",
+                color = palette.mutedText,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp,
+            )
+        }
     }
 }
 

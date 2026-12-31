@@ -256,6 +256,7 @@ internal fun DesktopScreen(
     var gridMenuNote by remember { mutableStateOf<String?>(null) }
     var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var folderAddAnchor by remember { mutableStateOf<String?>(null) }
+    val undoStore = remember { DesktopUndoStore() }
     var widgetEdit by remember { mutableStateOf(false) }
     var widgetAddOpen by remember { mutableStateOf(false) }
     var radialOpen by remember { mutableStateOf(false) }
@@ -443,6 +444,10 @@ internal fun DesktopScreen(
                 else -> false
             }
         }
+    }
+    // One step of UNDO for desktop layout edits: grid, widgets and folders.
+    val recordUndo: (String) -> Unit = { label ->
+        undoStore.push(label, gridItems, desktop.widgets, state.folders, desktop.dockPins, desktop.dockFolders)
     }
     val openFolder = openFolderId?.let { folderById[it] }
     LaunchedEffect(openFolderId, folders) {
@@ -838,6 +843,7 @@ internal fun DesktopScreen(
             }
         }
         if (landed) {
+            recordUndo("MOVE")
             launcherViewModel.saveDesktopGrid(current)
             feedback?.dockTap()
         }
@@ -847,6 +853,7 @@ internal fun DesktopScreen(
         val current = liveItems.toMutableList()
         val fromIndex = current.indexOfFirst { it.kind == from.kind && it.ref == from.ref }
         if (fromIndex < 0) return@dropGrid
+        recordUndo("MOVE")
         val targetIndex = current.indexOfFirst {
             it.col == targetCol && it.row == targetRow && !(it.kind == from.kind && it.ref == from.ref)
         }
@@ -921,6 +928,7 @@ internal fun DesktopScreen(
             val dockKey = dockDropAnchorAt(rootPoint)
             if (dockKey != null) {
                 if (addToDockFolder(item.ref, dockKey)) {
+                    recordUndo("MOVE")
                     launcherViewModel.saveDesktopGrid(
                         liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
                     )
@@ -960,6 +968,7 @@ internal fun DesktopScreen(
             liveItems.sortedWith(compareBy<DesktopItem> { it.row }.thenBy { it.col })
         }
         val next = ordered.mapIndexed { index, item -> item.copy(col = index % cols, row = index / cols) }
+        recordUndo("ARRANGE")
         launcherViewModel.saveDesktopGrid(next)
         feedback?.dockTap()
         gridMenuNote = null
@@ -968,6 +977,7 @@ internal fun DesktopScreen(
     // Desktop widgets: add at a free spot, then move, resize, restyle or remove each one.
     val addWidget: (String) -> Boolean = addW@{ type ->
         val next = DesktopWidgets.added(desktop.widgets, type) ?: return@addW false
+        recordUndo("ADD WIDGET")
         launcherViewModel.saveDesktopWidgets(next)
         if (DesktopWidgets.cleanType(type) == CyberWidgets.CG_ALARM) askAlarmPermission()
         feedback?.dockTap()
@@ -983,6 +993,7 @@ internal fun DesktopScreen(
         if (next == null) {
             false
         } else {
+            recordUndo("ADD WIDGET")
             launcherViewModel.saveDesktopWidgets(next)
             feedback?.dockTap()
             true
@@ -993,6 +1004,7 @@ internal fun DesktopScreen(
         if (next == null) {
             false
         } else {
+            recordUndo("ADD WIDGET")
             launcherViewModel.saveDesktopWidgets(next)
             feedback?.dockTap()
             true
@@ -1000,7 +1012,7 @@ internal fun DesktopScreen(
     }
     // Desktop add-on: moving and resizing snaps to a small grid and to the left, right, top and bottom edges.
     val snapDesk = state.cyberGlass.desktopOn
-    val moveWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nx, ny ->
+    val moveWidget: (DesktopWidget, Float, Float) -> Unit = moveW@{ widget, nx, ny ->
         val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
         val x = when {
             gridReady -> snapWidgetGridAxis(nx, widget.w, dragSpace.cols)
@@ -1012,12 +1024,23 @@ internal fun DesktopScreen(
             snapDesk -> snapCyberAxis(ny, widget.h)
             else -> ny
         }
+        if (x == widget.x && y == widget.y) return@moveW
+        val desired = widget.copy(x = x, y = y)
+        val placed = moveWidgetWithoutOverlap(
+            current = widget,
+            desired = desired,
+            widgets = desktop.widgets,
+            cols = if (gridReady) dragSpace.cols else 0,
+            rows = if (gridReady) dragSpace.rows else 0,
+        )
+        if (placed == widget) return@moveW
+        recordUndo("MOVE WIDGET")
         launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) it.copy(x = x, y = y) else it },
+            desktop.widgets.map { if (it.id == widget.id) placed else it },
         )
         feedback?.dockTap()
     }
-    val resizeWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nw, nh ->
+    val resizeWidget: (DesktopWidget, Float, Float) -> Unit = resizeW@{ widget, nw, nh ->
         val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
         val w = when {
             gridReady -> snapWidgetGridSize(nw, DesktopWidgets.MIN_W, 1f - widget.x, dragSpace.cols)
@@ -1029,9 +1052,23 @@ internal fun DesktopScreen(
             snapDesk -> snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y)
             else -> nh
         }
+        if (w == widget.w && h == widget.h) return@resizeW
+        val desired = widget.copy(w = w, h = h)
+        val placed = resizeWidgetWithoutOverlap(widget, desired, desktop.widgets)
+        if (placed == widget) return@resizeW
+        recordUndo("RESIZE WIDGET")
         launcherViewModel.saveDesktopWidgets(
-            desktop.widgets.map { if (it.id == widget.id) it.copy(w = w, h = h) else it },
+            desktop.widgets.map { if (it.id == widget.id) placed else it },
         )
+        feedback?.dockTap()
+    }
+    // TIDY WIDGETS: pack widgets in reading order on free grid spots without overlap.
+    val tidyAllWidgets: () -> Unit = tidy@{
+        if (desktop.widgets.isEmpty() || dragSpace.cols <= 0 || dragSpace.rows <= 0) return@tidy
+        val next = tidyWidgets(desktop.widgets, dragSpace.cols, dragSpace.rows)
+        if (next == desktop.widgets) return@tidy
+        recordUndo("TIDY WIDGETS")
+        launcherViewModel.saveDesktopWidgets(next)
         feedback?.dockTap()
     }
     val changeWidget: (String, (DesktopWidget) -> DesktopWidget) -> Unit = { id, change ->
@@ -1213,6 +1250,7 @@ internal fun DesktopScreen(
                 onDockTarget = { key -> dockDropTarget = key },
                 onDockDrop = { from, anchor ->
                     if (from.kind == DesktopSettings.KIND_APP && addToDockFolder(from.ref, anchor)) {
+                        recordUndo("MOVE")
                         launcherViewModel.saveDesktopGrid(
                             liveItems.filterNot { it.kind == from.kind && it.ref == from.ref },
                         )
@@ -1224,38 +1262,46 @@ internal fun DesktopScreen(
                     null
                 },
                 onDrop = { from, targetCol, targetRow -> moveGridItem(from, targetCol, targetRow) },
+                showGridGuide = widgetEdit,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f),
             )
             if (widgetEdit) {
-                Row(
+                DesktopWidgetEditBar(
+                    onTidy = tidyAllWidgets,
+                    onDone = {
+                        widgetEdit = false
+                        refocusDesktop()
+                    },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 6.dp)
-                        .zIndex(3f)
-                        .glass(palette.surfaceContrast, RoundedCornerShape(999.dp), elevation = 10.dp, blur = false)
-                        .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "WIDGETS: DRAG TO MOVE · CORNER TO RESIZE",
-                        color = palette.textOnDark,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp,
-                        letterSpacing = 0.6.sp,
-                    )
-                    DesktopTextChip(
-                        label = "DONE",
-                        enabled = true,
-                        onClick = {
-                            widgetEdit = false
-                            refocusDesktop()
-                        },
-                    )
-                }
+                        .zIndex(3f),
+                )
+            }
+            undoStore.snapshot?.let { snapshot ->
+                DesktopUndoChip(
+                    label = snapshot.label,
+                    onUndo = {
+                        val saved = undoStore.take()
+                        if (saved != null) {
+                            launcherViewModel.saveDesktopGrid(saved.grid)
+                            launcherViewModel.saveDesktopWidgets(saved.widgets)
+                            if (saved.folders != state.folders) launcherViewModel.saveFolders(saved.folders)
+                            if (saved.dockPins != desktop.dockPins) launcherViewModel.saveDesktopDock(saved.dockPins)
+                            if (saved.dockFolders != desktop.dockFolders) {
+                                launcherViewModel.saveDesktopDockFolders(saved.dockFolders)
+                            }
+                            feedback?.toggle()
+                        }
+                    },
+                    onDismiss = { undoStore.dismiss() },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 8.dp)
+                        .zIndex(3.5f),
+                )
             }
             if (state.decorEditMode) {
                 DecorEditorLayer(
@@ -1919,6 +1965,13 @@ internal fun DesktopScreen(
                             widgetEdit = !widgetEdit
                         },
                     )
+                    add(
+                        "TIDY WIDGETS" to {
+                            gridMenuOpen = false
+                            gridMenuNote = null
+                            tidyAllWidgets()
+                        },
+                    )
                 }
             },
             onDismiss = {
@@ -1972,6 +2025,7 @@ internal fun DesktopScreen(
         onWidgetNote = { widgetNote = it },
         widgetControls = widgetControls,
         onWidgetControls = { widgetControls = it },
+        recordUndo = recordUndo,
     )
 
     dockPicker?.let { picker ->
@@ -2063,6 +2117,7 @@ internal fun DesktopScreen(
             }
             actions.add("REMOVE FROM DESKTOP" to {
                 itemOption = null
+                recordUndo("REMOVE")
                 launcherViewModel.saveDesktopGrid(
                     liveItems.filterNot { it.kind == item.kind && it.ref == item.ref },
                 )
@@ -2094,6 +2149,7 @@ internal fun DesktopScreen(
             rows = dragSpace.rows,
             viewModel = launcherViewModel,
             onDismiss = { folderDraft = null },
+            recordUndo = recordUndo,
         )
     }
 }
@@ -2541,6 +2597,7 @@ internal fun DesktopWidgetDialogs(
     onWidgetNote: (String?) -> Unit,
     widgetControls: String?,
     onWidgetControls: (String?) -> Unit,
+    recordUndo: (String) -> Unit = {},
 ) {
     val feedback = LocalLynFeedback.current
     if (widgetAddOpen) {
@@ -2595,6 +2652,7 @@ internal fun DesktopWidgetDialogs(
                 onDuplicate = {
                     val next = DesktopWidgets.duplicate(desktop.widgets, id)
                     if (next != null) {
+                        recordUndo("ADD WIDGET")
                         launcherViewModel.saveDesktopWidgets(next)
                         feedback?.dockTap()
                     }
@@ -2604,6 +2662,7 @@ internal fun DesktopWidgetDialogs(
                     refocusDesktop()
                 },
                 onRemove = {
+                    recordUndo("REMOVE WIDGET")
                     launcherViewModel.saveDesktopWidgets(desktop.widgets.filterNot { it.id == id })
                     feedback?.toggle()
                 },

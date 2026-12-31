@@ -221,9 +221,14 @@ fun rememberGyroTilt(enabled: Boolean): State<Offset> {
                 lastTimestamp = event.timestamp
                 val current = tilt.value
                 // Gyroscope values are radians per second. Integrate into a small clamped tilt.
-                val nx = (current.x * 0.94f - event.values[1] * dt * 0.95f).coerceIn(-1f, 1f)
-                val ny = (current.y * 0.94f + event.values[0] * dt * 0.95f).coerceIn(-1f, 1f)
-                tilt.value = Offset(nx, ny)
+                // Frame-rate independent decay: same feel on 60 Hz and 144 Hz screens.
+                val decay = kotlin.math.exp(-dt / 0.26f)
+                val nx = (current.x * decay - event.values[1] * dt * 0.95f).coerceIn(-1f, 1f)
+                val ny = (current.y * decay + event.values[0] * dt * 0.95f).coerceIn(-1f, 1f)
+                // Skip tiny changes so the shine does not redraw for sensor noise.
+                if (kotlin.math.abs(nx - current.x) > 0.0015f || kotlin.math.abs(ny - current.y) > 0.0015f) {
+                    tilt.value = Offset(nx, ny)
+                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

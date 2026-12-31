@@ -55,6 +55,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
+import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberGlassActive
 import com.example.lynlauncher.cyberglass.cyberOverlay
@@ -186,7 +187,11 @@ fun Modifier.glass(
     val cyber = LocalCyberGlass.current
     val cyberOn = cyberGlassActive(cyber) ||
         (cyberKey != null && (cyber.themeOn || cyber.desktopOn))
-    val cyberStyle = if (cyberOn) cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current) else null
+    val cyberStyle = if (cyberOn) {
+        cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current, LocalCyberDesktopScope.current)
+    } else {
+        null
+    }
     val perf = effects.performance || cyberStyle?.performance == true
     val cyberBlur = cyberStyle?.blur ?: 1f
     val scale = (opacityScale * (cyberStyle?.opacity ?: 1f)).coerceIn(0f, 1f)
@@ -543,9 +548,11 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
             0.45f to Color.Transparent,
             1f to Color.Transparent,
         )
+        // The still liquid rim brushes are built once per size change, not per frame.
+        val rim = if (liquid) buildLiquidRim(shape, tint, size, this) else null
         onDrawBehind {
             drawRect(brush = glow)
-            if (liquid) drawLiquidRim(shape, tint)
+            if (rim != null) drawLiquidRim(rim)
             if (refraction) {
                 // Older phones: moving specular highlight driven by the gyroscope.
                 val t = tilt.value
@@ -570,74 +577,109 @@ private fun Modifier.glassOptics(shape: Shape, refraction: Boolean): Modifier {
     }
 }
 
+/** Precomputed brushes and bounds for the still liquid glass rim. */
+private class LiquidRim(
+    val prism: Brush,
+    val topGlow: Brush,
+    val sheen: Brush,
+    val topLeft: Offset,
+    val rimSize: Size,
+    val corner: CornerRadius,
+    val rimWidth: Float,
+    val innerTopLeft: Offset,
+    val innerSize: Size,
+    val innerCorner: CornerRadius,
+    val innerStroke: Float,
+    val sheenCorner: CornerRadius,
+)
+
 /**
  * Still liquid glass rim for QUALITY on older phones and inner panels:
  * a cool-to-warm prism edge, a bright top edge and a soft diagonal sheen.
  * It costs a few rounded rect strokes and needs no shader.
  */
-private fun DrawScope.drawLiquidRim(shape: Shape, tint: Float) {
-    if (size.width <= 1f || size.height <= 1f) return
-    val radius = shape.radiusPx(size, this)
-    val rimWidth = (1.8f + 1.4f * tint).dp.toPx()
-    val outset = 0.5.dp.toPx() + rimWidth / 2f
-    val innerSize = Size(
-        (size.width - outset * 2f).coerceAtLeast(0f),
-        (size.height - outset * 2f).coerceAtLeast(0f),
-    )
-    if (innerSize.width <= 0f || innerSize.height <= 0f) return
-    val topLeft = Offset(outset, outset)
-    // Prism rim: cool light enters at the top-left, warm light leaves at the bottom-right.
-    val prism = Brush.linearGradient(
-        colors = listOf(
-            Color(0.78f, 0.92f, 1f, 0.46f + 0.22f * tint),
-            Color(1f, 1f, 1f, 0.20f + 0.14f * tint),
-            Color(1f, 0.88f, 0.72f, 0.36f + 0.22f * tint),
-        ),
-        start = topLeft,
-        end = Offset(size.width, size.height),
-    )
-    drawRoundRect(
-        brush = prism,
-        topLeft = topLeft,
-        size = innerSize,
-        cornerRadius = CornerRadius((radius - outset).coerceAtLeast(0f)),
-        style = Stroke(width = rimWidth),
-    )
-    // Bright top edge that fades down the sides.
-    val topGlow = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.30f + 0.20f * tint),
-        0.45f to Color.White.copy(alpha = 0.05f),
-        1f to Color.Transparent,
-        startY = 0f,
-        endY = size.height * 0.60f,
-    )
-    val innerInset = outset + 3.dp.toPx()
-    val innerWidth = 1.2.dp.toPx()
-    val innerCorner = (radius - innerInset).coerceAtLeast(0f)
-    val glowSize = Size(
-        (size.width - innerInset * 2f).coerceAtLeast(0f),
-        (size.height - innerInset * 2f).coerceAtLeast(0f),
-    )
-    if (glowSize.width > 0f && glowSize.height > 0f) {
-        drawRoundRect(
-            brush = topGlow,
-            topLeft = Offset(innerInset, innerInset),
-            size = glowSize,
-            cornerRadius = CornerRadius(innerCorner),
-            style = Stroke(width = innerWidth),
+private fun buildLiquidRim(shape: Shape, tint: Float, size: Size, density: Density): LiquidRim? {
+    if (size.width <= 1f || size.height <= 1f) return null
+    return with(density) {
+        val radius = shape.radiusPx(size, this)
+        val rimWidth = (1.8f + 1.4f * tint).dp.toPx()
+        val outset = 0.5.dp.toPx() + rimWidth / 2f
+        val innerSize = Size(
+            (size.width - outset * 2f).coerceAtLeast(0f),
+            (size.height - outset * 2f).coerceAtLeast(0f),
         )
-    }
-    // Soft diagonal sheen across the top-left corner.
-    drawRoundRect(
-        brush = Brush.linearGradient(
+        if (innerSize.width <= 0f || innerSize.height <= 0f) return null
+        val topLeft = Offset(outset, outset)
+        // Prism rim: cool light enters at the top-left, warm light leaves at the bottom-right.
+        val prism = Brush.linearGradient(
+            colors = listOf(
+                Color(0.78f, 0.92f, 1f, 0.46f + 0.22f * tint),
+                Color(1f, 1f, 1f, 0.20f + 0.14f * tint),
+                Color(1f, 0.88f, 0.72f, 0.36f + 0.22f * tint),
+            ),
+            start = topLeft,
+            end = Offset(size.width, size.height),
+        )
+        // Bright top edge that fades down the sides.
+        val topGlow = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.30f + 0.20f * tint),
+            0.45f to Color.White.copy(alpha = 0.05f),
+            1f to Color.Transparent,
+            startY = 0f,
+            endY = size.height * 0.60f,
+        )
+        val innerInset = outset + 3.dp.toPx()
+        val innerCorner = (radius - innerInset).coerceAtLeast(0f)
+        val glowSize = Size(
+            (size.width - innerInset * 2f).coerceAtLeast(0f),
+            (size.height - innerInset * 2f).coerceAtLeast(0f),
+        )
+        // Soft diagonal sheen across the top-left corner.
+        val sheen = Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.07f + 0.05f * tint),
                 Color.Transparent,
             ),
             start = Offset.Zero,
             end = Offset(size.width * 0.62f, size.height * 0.62f),
-        ),
-        cornerRadius = CornerRadius(radius.coerceAtMost(size.minDimension / 2f)),
+        )
+        LiquidRim(
+            prism = prism,
+            topGlow = topGlow,
+            sheen = sheen,
+            topLeft = topLeft,
+            rimSize = innerSize,
+            corner = CornerRadius((radius - outset).coerceAtLeast(0f)),
+            rimWidth = rimWidth,
+            innerTopLeft = Offset(innerInset, innerInset),
+            innerSize = glowSize,
+            innerCorner = CornerRadius(innerCorner),
+            innerStroke = 1.2.dp.toPx(),
+            sheenCorner = CornerRadius(radius.coerceAtMost(size.minDimension / 2f)),
+        )
+    }
+}
+
+private fun DrawScope.drawLiquidRim(rim: LiquidRim) {
+    drawRoundRect(
+        brush = rim.prism,
+        topLeft = rim.topLeft,
+        size = rim.rimSize,
+        cornerRadius = rim.corner,
+        style = Stroke(width = rim.rimWidth),
+    )
+    if (rim.innerSize.width > 0f && rim.innerSize.height > 0f) {
+        drawRoundRect(
+            brush = rim.topGlow,
+            topLeft = rim.innerTopLeft,
+            size = rim.innerSize,
+            cornerRadius = rim.innerCorner,
+            style = Stroke(width = rim.innerStroke),
+        )
+    }
+    drawRoundRect(
+        brush = rim.sheen,
+        cornerRadius = rim.sheenCorner,
     )
 }
 

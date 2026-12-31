@@ -439,6 +439,7 @@ fun BentoHomeScreen(
                                         cyber.accent,
                                         desktop = false,
                                         accentOverride = LocalCyberAutoAccent.current,
+                                        glassId = cyber.glassColor,
                                     )
                                 } else {
                                     basePalette
@@ -1309,7 +1310,11 @@ private fun AddCardDialog(
                                 DialogRow(
                                     title = BentoCardTypes.label(type),
                                     subtitle = cardTypeHint(type, columns),
-                                    accent = if (isCyber) CyberAccents.color(cyber.accent) else palette.accentAmber,
+                                    accent = if (isCyber) {
+                                        CyberAccents.resolvedColor(cyber.accent, LocalCyberAutoAccent.current)
+                                    } else {
+                                        palette.accentAmber
+                                    },
                                 ) {
                                     when {
                                         type == BentoCardTypes.FOLDER -> pick = "folder"

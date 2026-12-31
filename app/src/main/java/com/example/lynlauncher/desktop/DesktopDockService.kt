@@ -312,6 +312,8 @@ class DesktopDockService : Service() {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             x = dp(6)
             y = 0
+            val mode = preferredModeId()
+            if (mode != 0) preferredDisplayModeId = mode
         }
         val ok = runCatching { wm.addView(strip, params) }.isSuccess
         if (ok) {
@@ -323,6 +325,22 @@ class DesktopDockService : Service() {
             added = true
         }
     }
+
+    /** Highest refresh rate display mode id at the current resolution, or 0 when unknown. */
+    @Suppress("DEPRECATION")
+    private fun preferredModeId(): Int = runCatching {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            (getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay
+        } ?: return@runCatching 0
+        val current = display.mode ?: return@runCatching 0
+        val modes = display.supportedModes ?: return@runCatching 0
+        val sameSize = modes.filter {
+            it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+        }
+        (sameSize.ifEmpty { modes.toList() }).maxByOrNull { it.refreshRate }?.modeId ?: 0
+    }.getOrDefault(0)
 
     /** Updates the live strip colors and shape when the Dex theme or launcher theme changes. */
     private fun applyTheme(theme: StripTheme) {

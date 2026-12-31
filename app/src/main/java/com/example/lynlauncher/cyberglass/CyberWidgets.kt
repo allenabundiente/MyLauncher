@@ -1400,6 +1400,7 @@ internal fun CyberWidgetStyleDialog(
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     var draft by remember(style) { mutableStateOf(CyberWidgetStyle.clean(style)) }
+    var accentCustomHex by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1441,9 +1442,60 @@ internal fun CyberWidgetStyleDialog(
                         selected = draft.accent == CyberWidgetStyle.DEFAULT,
                     ) { draft = draft.copy(accent = CyberWidgetStyle.DEFAULT) }
                     CyberAccents.ALL.forEach { id ->
-                        SettingsChoiceChip(label = CyberAccents.label(id), selected = draft.accent == id) {
+                        SettingsChoiceChip(
+                            label = CyberAccents.label(id),
+                            selected = draft.accent == id,
+                            swatch = CyberAccents.color(id),
+                        ) {
                             draft = draft.copy(accent = id)
                         }
+                    }
+                    SettingsChoiceChip(
+                        label = "CUSTOM",
+                        selected = CyberAccents.isCustom(draft.accent),
+                        swatch = CyberAccents.color(CyberAccents.custom(accentCustomHex)),
+                        description = "Custom accent color",
+                    ) {
+                        draft = draft.copy(accent = CyberAccents.custom(accentCustomHex))
+                    }
+                }
+                if (CyberAccents.isCustom(draft.accent)) {
+                    val channels = CyberAccents.customChannels(draft.accent) ?: Triple(255, 61, 139)
+                    val red = channels.first
+                    val green = channels.second
+                    val blue = channels.third
+                    SettingsSliderRow(
+                        label = "ACCENT RED",
+                        value = red.toFloat(),
+                        range = 0f..255f,
+                        format = { it.toInt().toString() },
+                        live = true,
+                    ) { value ->
+                        val next = CyberAccents.customFromChannels(value.toInt(), green, blue)
+                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        draft = draft.copy(accent = next)
+                    }
+                    SettingsSliderRow(
+                        label = "ACCENT GREEN",
+                        value = green.toFloat(),
+                        range = 0f..255f,
+                        format = { it.toInt().toString() },
+                        live = true,
+                    ) { value ->
+                        val next = CyberAccents.customFromChannels(red, value.toInt(), blue)
+                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        draft = draft.copy(accent = next)
+                    }
+                    SettingsSliderRow(
+                        label = "ACCENT BLUE",
+                        value = blue.toFloat(),
+                        range = 0f..255f,
+                        format = { it.toInt().toString() },
+                        live = true,
+                    ) { value ->
+                        val next = CyberAccents.customFromChannels(red, green, value.toInt())
+                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        draft = draft.copy(accent = next)
                     }
                 }
                 SettingsChipRow(label = "CORNER STYLE") {

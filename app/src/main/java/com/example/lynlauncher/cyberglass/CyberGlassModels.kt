@@ -2,8 +2,10 @@ package com.example.lynlauncher.cyberglass
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.example.lynlauncher.plugin.ThemeProfiles
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Accent choices for the Cyber Glass add-on. One accent per theme; the default is lime. */
 object CyberAccents {
@@ -13,27 +15,209 @@ object CyberAccents {
     const val AMBER = "amber"
     const val VIOLET = "violet"
     const val ICE = "ice"
+    const val RED = "red"
+    const val ORANGE = "orange"
+    const val YELLOW = "yellow"
+    const val GREEN = "green"
+    const val BLUE = "blue"
+    const val PINK = "pink"
+    const val WHITE = "white"
+    /** Takes the hue opposite the wallpaper color, so widgets stand out from the wallpaper. */
+    const val CONTRAST = "contrast"
     /** Takes the accent from the wallpaper color. Resolved where the wallpaper is known. */
     const val AUTO = "auto"
+    const val CUSTOM_PREFIX = "custom:"
+    const val DEFAULT_CUSTOM = "#FF3D8B"
+    const val MAX_LENGTH = 16
+    private val CUSTOM_HEX = Regex("^#[0-9A-Fa-f]{6}$")
 
-    val ALL: List<String> = listOf(LIME, CYAN, MAGENTA, AMBER, VIOLET, ICE)
-    /** Global accent choices, with AUTO. Per-widget styles use [ALL], so they follow the global accent. */
-    val GLOBAL: List<String> = ALL + AUTO
+    val ALL: List<String> = listOf(
+        LIME, CYAN, MAGENTA, AMBER, VIOLET, ICE,
+        RED, ORANGE, YELLOW, GREEN, BLUE, PINK, WHITE,
+    )
+    /** Global accent choices, with CONTRAST, AUTO and custom colors. Per-widget styles use [ALL]. */
+    val GLOBAL: List<String> = ALL + listOf(CONTRAST, AUTO)
 
-    fun clean(raw: String?): String =
-        raw?.trim()?.lowercase()?.takeIf { it in GLOBAL } ?: LIME
-
-    fun label(id: String): String = if (clean(id) == AUTO) "AUTO" else clean(id).uppercase()
-
-    /** The single accent color of the theme. AUTO resolves elsewhere; its fallback is lime. */
-    fun color(id: String): Color = when (clean(id)) {
-        CYAN -> Color(0xFF39E6FF)
-        MAGENTA -> Color(0xFFFF4CD8)
-        AMBER -> Color(0xFFFFC24D)
-        VIOLET -> Color(0xFFAE8CFF)
-        ICE -> Color(0xFFD4F3FF)
-        else -> Color(0xFFB6FF3B)
+    /** Uppercase #RRGGBB hex for a custom accent id, or null when it is not a custom accent. */
+    fun customHex(id: String?): String? {
+        val value = id?.trim().orEmpty()
+        if (!value.lowercase().startsWith(CUSTOM_PREFIX)) return null
+        val hex = value.substring(CUSTOM_PREFIX.length)
+        if (!CUSTOM_HEX.matches(hex)) return null
+        return hex.uppercase()
     }
+
+    /** True when [id] is a custom accent color. */
+    fun isCustom(id: String?): Boolean = customHex(id) != null
+
+    /** Saved id for a custom accent color. Bad input falls back to [DEFAULT_CUSTOM]. */
+    fun custom(rawHex: String?): String {
+        val hex = rawHex?.trim().orEmpty()
+        val clean = if (CUSTOM_HEX.matches(hex)) hex.uppercase() else DEFAULT_CUSTOM
+        return CUSTOM_PREFIX + clean
+    }
+
+    /** Saved custom accent id from red, green and blue channels, each clamped to 0-255. */
+    fun customFromChannels(red: Int, green: Int, blue: Int): String =
+        custom(
+            ThemeProfiles.hex(
+                Color(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255)),
+            ),
+        )
+
+    /** Red, green and blue channels (0-255) of a custom accent id, or null for a preset. */
+    fun customChannels(id: String?): Triple<Int, Int, Int>? {
+        val color = customHex(id)?.let { ThemeProfiles.parseColor(it) } ?: return null
+        return Triple(
+            (color.red * 255f).roundToInt().coerceIn(0, 255),
+            (color.green * 255f).roundToInt().coerceIn(0, 255),
+            (color.blue * 255f).roundToInt().coerceIn(0, 255),
+        )
+    }
+
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        if (value in GLOBAL) return value
+        if (value.length <= MAX_LENGTH) {
+            customHex(value)?.let { return CUSTOM_PREFIX + it }
+        }
+        return LIME
+    }
+
+    fun label(id: String): String {
+        val clean = clean(id)
+        return when {
+            clean == AUTO -> "AUTO"
+            clean == CONTRAST -> "CONTRAST"
+            isCustom(clean) -> "CUSTOM"
+            else -> clean.uppercase()
+        }
+    }
+
+    /** The single accent color of the theme. AUTO and CONTRAST resolve elsewhere; fallback is lime. */
+    fun color(id: String): Color {
+        val clean = clean(id)
+        if (isCustom(clean)) {
+            return ThemeProfiles.parseColor(customHex(clean)) ?: Color(0xFFB6FF3B)
+        }
+        return when (clean) {
+            CYAN -> Color(0xFF39E6FF)
+            MAGENTA -> Color(0xFFFF4CD8)
+            AMBER -> Color(0xFFFFC24D)
+            VIOLET -> Color(0xFFAE8CFF)
+            ICE -> Color(0xFFD4F3FF)
+            RED -> Color(0xFFFF5252)
+            ORANGE -> Color(0xFFFF8A3D)
+            YELLOW -> Color(0xFFFFE45C)
+            GREEN -> Color(0xFF4DF08A)
+            BLUE -> Color(0xFF4D8DFF)
+            PINK -> Color(0xFFFF6FB5)
+            WHITE -> Color(0xFFFFFFFF)
+            else -> Color(0xFFB6FF3B)
+        }
+    }
+
+    /** Accent color for [id], with the wallpaper-based override for AUTO and CONTRAST. */
+    fun resolvedColor(id: String, override: Color? = null): Color {
+        val clean = clean(id)
+        return if (clean == AUTO || clean == CONTRAST) override ?: color(LIME) else color(clean)
+    }
+}
+
+/** Glass base color choices for the Cyber Glass add-on. Presets range from deep ink to bright frost. */
+object CyberGlassColors {
+    const val DEFAULT = "default"
+    const val INK = "ink"
+    const val NAVY = "navy"
+    const val PLUM = "plum"
+    const val FOREST = "forest"
+    const val EMBER = "ember"
+    const val SLATE = "slate"
+    const val FROST = "frost"
+    const val CUSTOM_PREFIX = "custom:"
+    const val DEFAULT_CUSTOM = "#1C2A3A"
+    const val MAX_LENGTH = 16
+    private val CUSTOM_HEX = Regex("^#[0-9A-Fa-f]{6}$")
+
+    val ALL: List<String> = listOf(DEFAULT, INK, NAVY, PLUM, FOREST, EMBER, SLATE, FROST)
+
+    /** Uppercase #RRGGBB hex for a custom glass id, or null when it is not a custom glass color. */
+    fun customHex(id: String?): String? {
+        val value = id?.trim().orEmpty()
+        if (!value.lowercase().startsWith(CUSTOM_PREFIX)) return null
+        val hex = value.substring(CUSTOM_PREFIX.length)
+        if (!CUSTOM_HEX.matches(hex)) return null
+        return hex.uppercase()
+    }
+
+    /** True when [id] is a custom glass color. */
+    fun isCustom(id: String?): Boolean = customHex(id) != null
+
+    /** Saved id for a custom glass color. Bad input falls back to [DEFAULT_CUSTOM]. */
+    fun custom(rawHex: String?): String {
+        val hex = rawHex?.trim().orEmpty()
+        val clean = if (CUSTOM_HEX.matches(hex)) hex.uppercase() else DEFAULT_CUSTOM
+        return CUSTOM_PREFIX + clean
+    }
+
+    /** Saved custom glass id from red, green and blue channels, each clamped to 0-255. */
+    fun customFromChannels(red: Int, green: Int, blue: Int): String =
+        custom(
+            ThemeProfiles.hex(
+                Color(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255)),
+            ),
+        )
+
+    /** Red, green and blue channels (0-255) of a custom glass id, or null for a preset. */
+    fun customChannels(id: String?): Triple<Int, Int, Int>? {
+        val color = customHex(id)?.let { ThemeProfiles.parseColor(it) } ?: return null
+        return Triple(
+            (color.red * 255f).roundToInt().coerceIn(0, 255),
+            (color.green * 255f).roundToInt().coerceIn(0, 255),
+            (color.blue * 255f).roundToInt().coerceIn(0, 255),
+        )
+    }
+
+    fun clean(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        if (value in ALL) return value
+        if (value.length <= MAX_LENGTH) {
+            customHex(value)?.let { return CUSTOM_PREFIX + it }
+        }
+        return DEFAULT
+    }
+
+    fun label(id: String): String = when (clean(id)) {
+        DEFAULT -> "DEEP"
+        INK -> "INK"
+        NAVY -> "NAVY"
+        PLUM -> "PLUM"
+        FOREST -> "FOREST"
+        EMBER -> "EMBER"
+        SLATE -> "SLATE"
+        FROST -> "FROST"
+        else -> "CUSTOM"
+    }
+
+    /** Panel color for the glass choice. DEFAULT keeps the original deep ink panels. */
+    fun panel(id: String, desktop: Boolean = false): Color {
+        val clean = clean(id)
+        if (isCustom(clean)) {
+            return ThemeProfiles.parseColor(customHex(clean)) ?: Color(0xFF101922)
+        }
+        return when (clean) {
+            INK -> Color(0xFF05080D)
+            NAVY -> Color(0xFF0A1C40)
+            PLUM -> Color(0xFF281034)
+            FOREST -> Color(0xFF08261B)
+            EMBER -> Color(0xFF2F1508)
+            SLATE -> Color(0xFF33404F)
+            FROST -> Color(0xFFDCE8F5)
+            else -> if (desktop) Color(0xFF0D141C) else Color(0xFF101922)
+        }
+    }
+
+    fun color(id: String): Color = panel(id, desktop = false)
 }
 
 /** Corner shape drawn by the Cyber Glass frame. */
@@ -214,8 +398,13 @@ data class CyberWidgetStyle(
         val NONE = CyberWidgetStyle()
 
         fun clean(raw: CyberWidgetStyle): CyberWidgetStyle = CyberWidgetStyle(
-            accent = raw.accent.trim().lowercase()
-                .takeIf { it == DEFAULT || it in CyberAccents.ALL } ?: DEFAULT,
+            accent = raw.accent.trim().lowercase().let { value ->
+                when {
+                    value == DEFAULT || value in CyberAccents.ALL -> value
+                    CyberAccents.isCustom(value) -> CyberAccents.clean(value)
+                    else -> DEFAULT
+                }
+            },
             corner = raw.corner.trim().lowercase()
                 .takeIf { it == DEFAULT || it in CyberCorners.ALL } ?: DEFAULT,
             border = raw.border.trim().lowercase()
@@ -246,6 +435,8 @@ data class CyberGlassSettings(
     val themeOn: Boolean = false,
     val desktopOn: Boolean = false,
     val accent: String = CyberAccents.LIME,
+    /** Glass base color id. See [CyberGlassColors]. */
+    val glassColor: String = CyberGlassColors.DEFAULT,
     val blur: Float = 0.7f,
     val opacity: Float = 1f,
     val corner: String = CyberCorners.NOTCH,
@@ -264,18 +455,19 @@ data class CyberGlassSettings(
     val radialSize: Float = 1f,
 ) {
     /** Resolves the style for a widget: its own overrides first, then the global values. */
-    fun surfaceFor(widgetId: String? = null, autoAccent: Color? = null): CyberSurfaceStyle {
+    fun surfaceFor(
+        widgetId: String? = null,
+        autoAccent: Color? = null,
+        desktop: Boolean = false,
+    ): CyberSurfaceStyle {
         val own = widgetId?.let { widgetStyles[it] } ?: CyberWidgetStyle.NONE
         val accentId = own.accent.takeIf { it != CyberWidgetStyle.DEFAULT } ?: accent
         val cornerId = own.corner.takeIf { it != CyberWidgetStyle.DEFAULT } ?: corner
         val borderId = own.border.takeIf { it != CyberWidgetStyle.DEFAULT } ?: border
-        val rawAccent = if (accentId == CyberAccents.AUTO) {
-            autoAccent ?: CyberAccents.color(CyberAccents.LIME)
-        } else {
-            CyberAccents.color(accentId)
-        }
+        val rawAccent = CyberAccents.resolvedColor(accentId, autoAccent)
+        val panel = CyberGlassColors.panel(glassColor, desktop)
         return CyberSurfaceStyle(
-            accent = cyberEnsureContrast(rawAccent, Color(0xFF0D141C), 3.6f),
+            accent = cyberEnsureContrast(rawAccent, panel, 3.6f),
             corner = CyberCorners.clean(cornerId),
             border = CyberBorders.clean(borderId),
             blur = if (own.blur >= 0f) own.blur else blur,
@@ -301,6 +493,7 @@ data class CyberGlassSettings(
                 themeOn = raw.themeOn,
                 desktopOn = raw.desktopOn,
                 accent = CyberAccents.clean(raw.accent),
+                glassColor = CyberGlassColors.clean(raw.glassColor),
                 blur = raw.blur.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: DEFAULT.blur,
                 opacity = raw.opacity.takeIf { it.isFinite() }?.coerceIn(0.4f, 1f) ?: 1f,
                 corner = CyberCorners.clean(raw.corner),
@@ -322,6 +515,7 @@ data class CyberGlassSettings(
             obj.put("themeOn", clean.themeOn)
             obj.put("desktopOn", clean.desktopOn)
             obj.put("accent", clean.accent)
+            obj.put("glassColor", clean.glassColor)
             obj.put("blur", clean.blur.toDouble())
             obj.put("opacity", clean.opacity.toDouble())
             obj.put("corner", clean.corner)
@@ -379,6 +573,7 @@ data class CyberGlassSettings(
                     themeOn = obj.optBoolean("themeOn", false),
                     desktopOn = obj.optBoolean("desktopOn", false),
                     accent = obj.optString("accent", CyberAccents.LIME),
+                    glassColor = obj.optString("glassColor", CyberGlassColors.DEFAULT),
                     blur = obj.optDouble("blur", DEFAULT.blur.toDouble()).toFloat(),
                     opacity = obj.optDouble("opacity", 1.0).toFloat(),
                     corner = obj.optString("corner", CyberCorners.NOTCH),

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.lynlauncher.cyberglass.CyberAccents
+import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.CyberWidgetCard
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
@@ -658,7 +659,11 @@ internal fun DesktopWidgetAddDialog(
                         WidgetOptionRow(
                             title = if (isCyber) CyberWidgets.label(type) else BentoCardTypes.label(type),
                             subtitle = if (isCyber) CyberWidgets.hint(type) else cardTypeHint(type, 4),
-                            accent = if (isCyber) CyberAccents.color(cyber.accent) else palette.accentCoral,
+                            accent = if (isCyber) {
+                                CyberAccents.resolvedColor(cyber.accent, LocalCyberAutoAccent.current)
+                            } else {
+                                palette.accentCoral
+                            },
                             symbol = "+",
                         ) {
                             note = null

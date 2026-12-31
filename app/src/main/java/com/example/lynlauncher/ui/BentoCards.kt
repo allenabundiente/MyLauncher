@@ -128,6 +128,7 @@ fun bentoCardFill(card: BentoCard): Color {
             cyber.accent,
             desktop = false,
             accentOverride = LocalCyberAutoAccent.current,
+            glassId = cyber.glassColor,
         )
         return homeCyber.surfaceContrast
     }

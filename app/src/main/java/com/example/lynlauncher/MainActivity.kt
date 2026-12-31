@@ -146,6 +146,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        applyMaxRefreshRate()
+    }
+
+    /** Asks for the highest refresh rate mode at the current resolution, so the UI can run at 144 Hz. */
+    @Suppress("DEPRECATION")
+    private fun applyMaxRefreshRate() {
+        runCatching {
+            val display = windowManager.defaultDisplay ?: return@runCatching
+            val current = display.mode ?: return@runCatching
+            val modes = display.supportedModes ?: return@runCatching
+            val sameSize = modes.filter {
+                it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+            }
+            val best = (sameSize.ifEmpty { modes.toList() }).maxByOrNull { it.refreshRate } ?: return@runCatching
+            if (window.attributes.preferredDisplayModeId != best.modeId) {
+                val attrs = window.attributes
+                attrs.preferredDisplayModeId = best.modeId
+                window.attributes = attrs
+            }
+        }
+    }
+
     /** HOME pressed while LYN is the top app returns to the HOME tab. A lyn:// link runs a command. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -324,8 +348,12 @@ private fun LynTerminal(
     val effectiveCyber = remember(cyberSettings, lowBattery) {
         if (cyberSettings.autoPerformance && lowBattery) cyberSettings.copy(performance = true) else cyberSettings
     }
-    val shownPalette = remember(palette, effectiveCyber.themeOn, effectiveCyber.accent) {
-        if (effectiveCyber.themeOn) cyberPalette(palette, effectiveCyber.accent) else palette
+    val shownPalette = remember(palette, effectiveCyber.themeOn, effectiveCyber.accent, effectiveCyber.glassColor) {
+        if (effectiveCyber.themeOn) {
+            cyberPalette(palette, effectiveCyber.accent, glassId = effectiveCyber.glassColor)
+        } else {
+            palette
+        }
     }
 
     // System pickers. Images are copied inside the launcher, so no storage permission is needed.

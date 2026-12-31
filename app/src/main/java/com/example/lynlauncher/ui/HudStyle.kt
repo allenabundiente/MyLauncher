@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,6 +32,14 @@ internal fun HudBackdrop(
 ) {
     if (ThemeStyles.clean(style) != ThemeStyles.HUD) return
     val headline = label.trim().uppercase().ifEmpty { "LYN" }
+    // One Paint and typeface reused for every draw of the poster backdrop.
+    val paint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            letterSpacing = 0.02f
+        }
+    }
     Canvas(modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -87,11 +96,7 @@ internal fun HudBackdrop(
         corner(w - inset, h - inset, -1f, -1f)
 
         // Oversized headline, scaled to fit the width.
-        val paint = Paint().apply {
-            isAntiAlias = true
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            letterSpacing = 0.02f
-        }
+        paint.letterSpacing = 0.02f
         paint.textSize = (w * 0.23f).coerceAtLeast(48f)
         val measured = paint.measureText(headline).coerceAtLeast(1f)
         if (measured > w * 0.90f) paint.textSize *= (w * 0.90f) / measured

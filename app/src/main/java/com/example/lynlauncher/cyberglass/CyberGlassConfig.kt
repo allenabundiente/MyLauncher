@@ -69,7 +69,18 @@ import com.example.lynlauncher.ui.navSlider
 internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier = Modifier) {
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
-    val style = settings.surfaceFor(autoAccent = LocalCyberAutoAccent.current)
+    val desktopScope = LocalCyberDesktopScope.current
+    val style = settings.surfaceFor(
+        autoAccent = LocalCyberAutoAccent.current,
+        desktop = desktopScope,
+    )
+    val previewPalette = cyberPalette(
+        palette,
+        settings.accent,
+        desktop = desktopScope,
+        accentOverride = LocalCyberAutoAccent.current,
+        glassId = settings.glassColor,
+    )
     // When the add-on already applies here, the glass hook draws the frame and applies the blur
     // and opacity. Draw the sample frame here only when the hook is off, so one frame shows.
     val hooked = cyberGlassActive(settings)
@@ -80,7 +91,7 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
             .height(72.dp)
             .clip(shape)
             .glass(
-                fill = palette.surfaceContrast,
+                fill = previewPalette.surfaceContrast,
                 shape = shape,
                 elevation = 6.dp,
                 opacityScale = if (hooked) 1f else style.opacity,
@@ -103,7 +114,7 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
         Column {
             Text(
                 text = "CYBER GLASS PREVIEW",
-                color = palette.textOnDark,
+                color = previewPalette.textOnDark,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
@@ -111,11 +122,144 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
             )
             Text(
                 text = "GLASS BASE · ACCENT FRAME · HAZARD STRIPES",
-                color = palette.mutedText,
+                color = previewPalette.mutedText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 letterSpacing = 0.6.sp,
             )
+        }
+    }
+}
+
+/** Accent and glass color pickers, with preset swatches, CONTRAST, AUTO and custom RGB colors. */
+@Composable
+private fun CyberColorControls(
+    settings: CyberGlassSettings,
+    onUpdate: (CyberGlassSettings) -> Unit,
+) {
+    var accentCustomHex by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
+    var glassCustomHex by remember { mutableStateOf(CyberGlassColors.DEFAULT_CUSTOM) }
+    SettingsChipRow(label = "ACCENT", value = CyberAccents.label(settings.accent)) {
+        CyberAccents.GLOBAL.forEach { id ->
+            SettingsChoiceChip(
+                label = CyberAccents.label(id),
+                selected = id == settings.accent,
+                swatch = if (id == CyberAccents.CONTRAST || id == CyberAccents.AUTO) {
+                    null
+                } else {
+                    CyberAccents.color(id)
+                },
+            ) { onUpdate(settings.copy(accent = id)) }
+        }
+        SettingsChoiceChip(
+            label = "CUSTOM",
+            selected = CyberAccents.isCustom(settings.accent),
+            swatch = CyberAccents.color(CyberAccents.custom(accentCustomHex)),
+            description = "Custom accent color",
+        ) {
+            onUpdate(settings.copy(accent = CyberAccents.custom(accentCustomHex)))
+        }
+    }
+    if (CyberAccents.isCustom(settings.accent)) {
+        val channels = CyberAccents.customChannels(settings.accent) ?: Triple(255, 61, 139)
+        val red = channels.first
+        val green = channels.second
+        val blue = channels.third
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "ACCENT RED",
+            value = red.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberAccents.customFromChannels(value.toInt(), green, blue)
+            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            onUpdate(settings.copy(accent = next))
+        }
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "ACCENT GREEN",
+            value = green.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberAccents.customFromChannels(red, value.toInt(), blue)
+            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            onUpdate(settings.copy(accent = next))
+        }
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "ACCENT BLUE",
+            value = blue.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberAccents.customFromChannels(red, green, value.toInt())
+            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            onUpdate(settings.copy(accent = next))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    SettingsChipRow(label = "GLASS COLOR", value = CyberGlassColors.label(settings.glassColor)) {
+        CyberGlassColors.ALL.forEach { id ->
+            SettingsChoiceChip(
+                label = CyberGlassColors.label(id),
+                selected = id == settings.glassColor,
+                swatch = CyberGlassColors.panel(id),
+            ) { onUpdate(settings.copy(glassColor = id)) }
+        }
+        SettingsChoiceChip(
+            label = "CUSTOM",
+            selected = CyberGlassColors.isCustom(settings.glassColor),
+            swatch = CyberGlassColors.panel(CyberGlassColors.custom(glassCustomHex)),
+            description = "Custom glass color",
+        ) {
+            onUpdate(settings.copy(glassColor = CyberGlassColors.custom(glassCustomHex)))
+        }
+    }
+    if (CyberGlassColors.isCustom(settings.glassColor)) {
+        val channels = CyberGlassColors.customChannels(settings.glassColor) ?: Triple(28, 42, 58)
+        val red = channels.first
+        val green = channels.second
+        val blue = channels.third
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "GLASS RED",
+            value = red.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberGlassColors.customFromChannels(value.toInt(), green, blue)
+            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            onUpdate(settings.copy(glassColor = next))
+        }
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "GLASS GREEN",
+            value = green.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberGlassColors.customFromChannels(red, value.toInt(), blue)
+            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            onUpdate(settings.copy(glassColor = next))
+        }
+        Spacer(Modifier.height(6.dp))
+        SettingsSliderRow(
+            label = "GLASS BLUE",
+            value = blue.toFloat(),
+            range = 0f..255f,
+            format = { it.toInt().toString() },
+            live = true,
+        ) { value ->
+            val next = CyberGlassColors.customFromChannels(red, green, value.toInt())
+            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            onUpdate(settings.copy(glassColor = next))
         }
     }
 }
@@ -221,18 +365,11 @@ fun CyberGlassConfigSection(
         SettingsCard {
             SettingsSectionTitle("ACCENT & GLASS")
             SettingsNote(
-                "Accent, glass, corner and border for the add-on.",
+                "Accent, glass color, blur, corner and border for the add-on. CONTRAST picks an accent opposite the wallpaper color.",
             )
             Spacer(Modifier.height(10.dp))
-            SettingsChipRow(label = "ACCENT") {
-                CyberAccents.GLOBAL.forEach { id ->
-                    SettingsChoiceChip(
-                        label = CyberAccents.label(id),
-                        selected = id == settings.accent,
-                    ) { onUpdate(settings.copy(accent = id)) }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
+            CyberColorControls(settings, onUpdate)
+            Spacer(Modifier.height(6.dp))
             SettingsSliderRow(
                 label = "BLUR STRENGTH",
                 value = settings.blur,

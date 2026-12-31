@@ -85,6 +85,7 @@ import com.example.lynlauncher.cyberglass.CyberAccents
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.cyberContrastAccent
 import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.plugin.DesktopTheme
 import com.example.lynlauncher.plugin.DockPin
@@ -501,11 +502,28 @@ fun LynShell(
     // Cyber Glass theme add-on on every tab and HOME page, with the AUTO accent from the wallpaper.
     val cyberForShell = LocalCyberGlass.current
     val autoAccent = remember(wallpaperSwatches, cyberForShell.accent) {
-        if (cyberForShell.accent == CyberAccents.AUTO) wallpaperSwatches.firstOrNull() else null
+        when (cyberForShell.accent) {
+            // CONTRAST takes the hue opposite the wallpaper color, so widgets stand out.
+            CyberAccents.CONTRAST -> cyberContrastAccent(wallpaperSwatches.firstOrNull())
+            CyberAccents.AUTO -> wallpaperSwatches.firstOrNull()
+            else -> null
+        }
     }
-    val tabPalette = remember(tabBasePalette, cyberForShell.themeOn, cyberForShell.accent, autoAccent) {
+    val tabPalette = remember(
+        tabBasePalette,
+        cyberForShell.themeOn,
+        cyberForShell.accent,
+        cyberForShell.glassColor,
+        autoAccent,
+    ) {
         if (cyberForShell.themeOn) {
-            cyberPalette(tabBasePalette, cyberForShell.accent, desktop = false, accentOverride = autoAccent)
+            cyberPalette(
+                tabBasePalette,
+                cyberForShell.accent,
+                desktop = false,
+                accentOverride = autoAccent,
+                glassId = cyberForShell.glassColor,
+            )
         } else {
             tabBasePalette
         }
@@ -941,9 +959,21 @@ fun LynShell(
                 if (desktopOn) {
                     // Cyber Glass desktop add-on: one accent palette and the cyber frame in desktop mode.
                     val cyber = LocalCyberGlass.current
-                    val dexShown = remember(dexPalette, cyber.desktopOn, cyber.accent, autoAccent) {
+                    val dexShown = remember(
+                        dexPalette,
+                        cyber.desktopOn,
+                        cyber.accent,
+                        cyber.glassColor,
+                        autoAccent,
+                    ) {
                         if (cyber.desktopOn) {
-                            cyberPalette(dexPalette, cyber.accent, desktop = true, accentOverride = autoAccent)
+                            cyberPalette(
+                                dexPalette,
+                                cyber.accent,
+                                desktop = true,
+                                accentOverride = autoAccent,
+                                glassId = cyber.glassColor,
+                            )
                         } else {
                             dexPalette
                         }

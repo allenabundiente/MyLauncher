@@ -1071,6 +1071,26 @@ internal fun snapCyberAxis(value: Float, size: Float): Float {
 internal fun snapCyberSize(value: Float, min: Float, max: Float): Float =
     ((value / 0.02f).roundToInt() * 0.02f).coerceIn(min.coerceAtMost(max), max.coerceAtLeast(min))
 
+/** Snaps a desktop widget edge to the app grid columns or rows, with left, center and right magnets. */
+internal fun snapWidgetGridAxis(value: Float, size: Float, cells: Int): Float {
+    val max = (1f - size).coerceAtLeast(0f)
+    if (value <= 0.02f) return 0f
+    if (value >= max - 0.02f) return max
+    val center = 0.5f - size / 2f
+    if (center in 0f..max && abs(value - center) <= 0.02f) return center
+    if (cells <= 0) return value.coerceIn(0f, max)
+    return ((value * cells).roundToInt() / cells.toFloat()).coerceIn(0f, max)
+}
+
+/** Snaps a desktop widget width or height to whole app grid cells, inside the size limits. */
+internal fun snapWidgetGridSize(value: Float, min: Float, max: Float, cells: Int): Float {
+    val low = min.coerceAtMost(max).coerceAtLeast(0f)
+    val high = max.coerceAtLeast(low)
+    if (cells <= 0) return value.coerceIn(low, high)
+    val snapped = ((value * cells).roundToInt().coerceAtLeast(1)) / cells.toFloat()
+    return snapped.coerceIn(low, high)
+}
+
 internal fun panelTab(panel: String): LynTab? = when (DesktopPanels.clean(panel)) {
     DesktopPanels.SETTINGS -> LynTab.CONFIG
     DesktopPanels.MEDIA -> LynTab.MEDIA

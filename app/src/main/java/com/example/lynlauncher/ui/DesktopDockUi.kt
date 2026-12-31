@@ -548,11 +548,17 @@ internal fun DesktopGrid(
     BoxWithConstraints(modifier = modifier) {
         val columns = (maxWidth / 104.dp).toInt().coerceIn(4, DesktopSettings.MAX_COLS)
         val cellW = maxWidth / columns
-        val cellH = 104.dp
-        val rows = (maxHeight / cellH).toInt().coerceIn(1, DesktopSettings.MAX_ROWS)
+        // Spread the rows over the full desktop height instead of leaving a strip at the bottom.
+        val rows = (maxHeight / 104.dp).toInt().coerceIn(1, DesktopSettings.MAX_ROWS)
+        val cellH = maxHeight / rows.toFloat()
         val cellWpx = with(density) { cellW.toPx() }
         val cellHpx = with(density) { cellH.toPx() }
         val visible = items.filter { it.col < columns && it.row < rows }
+        val dragCell = dragging?.let { from ->
+            val targetCol = (from.col + (dragOffset.x / cellWpx).roundToInt()).coerceIn(0, columns - 1)
+            val targetRow = (from.row + (dragOffset.y / cellHpx).roundToInt()).coerceIn(0, rows - 1)
+            if (targetCol == from.col && targetRow == from.row) null else targetCol to targetRow
+        }
         val springSpec = spring<Float>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 
         Box(
@@ -563,8 +569,8 @@ internal fun DesktopGrid(
                     onGridBounds(coords.boundsInRoot(), cellWpx, cellHpx, columns, rows)
                 },
         ) {
-            // Cell that a dragged finder item will land in.
-            dropTarget?.let { (col, row) ->
+            // Cell that a dragged icon or finder item will land in.
+            (dropTarget ?: dragCell)?.let { (col, row) ->
                 if (col in 0 until columns && row in 0 until rows) {
                     val cellShape = RoundedCornerShape(16.dp)
                     Box(
@@ -2921,6 +2927,54 @@ internal fun DesktopWindowOverview(
     }
 }
 
+/** Editor for a desktop folder. A new folder joins the desktop grid at the nearest free cell. */
+@Composable
+internal fun DesktopFolderDialogs(
+    draft: FolderDraft,
+    folders: List<FolderSpec>,
+    apps: List<AppEntry>,
+    items: List<DesktopItem>,
+    cols: Int,
+    rows: Int,
+    viewModel: LauncherViewModel,
+    onDismiss: () -> Unit,
+) {
+    val feedback = LocalLynFeedback.current
+    FolderEditorDialog(
+        draft = draft,
+        installedApps = apps,
+        canDelete = !draft.isNew && folders.size > 1,
+        onDismiss = onDismiss,
+        onSave = { folder ->
+            val nextFolders = if (draft.isNew) {
+                folders + folder
+            } else {
+                folders.map { if (it.id == folder.id) folder else it }
+            }
+            viewModel.saveFolders(nextFolders)
+            if (draft.isNew) {
+                val current = items.toMutableList()
+                if (current.size < DesktopSettings.MAX_GRID_ITEMS) {
+                    val free = nearestFreeCell(current, 0, 0, cols, rows)
+                    if (free != null) {
+                        current.add(DesktopItem(DesktopSettings.KIND_FOLDER, folder.id, free.first, free.second))
+                        viewModel.saveDesktopGrid(current)
+                    }
+                }
+            }
+            feedback?.folderOpen()
+            onDismiss()
+        },
+        onDelete = {
+            viewModel.saveFolders(folders.filter { it.id != draft.id })
+            viewModel.saveDesktopGrid(
+                items.filterNot { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id },
+            )
+            onDismiss()
+        },
+    )
+}
+
 // ---- shared small parts ----
 
 internal const val APP_GRID_CELL_WIDTH_DP = 108f
@@ -3050,11 +3104,24 @@ internal fun DesktopSearchField(
 
 // ---- full-screen app grid ----
 
-/** Full-screen app grid over the desktop: pages, a search field and a page count. */
+private data class AppGridEntry(
+    val key: String,
+    val app: AppEntry? = null,
+    val folder: FolderSpec? = null,
+    val search: String,
+)
+
+/**
+ * Full-screen app grid over the desktop: pages, a search field and a page count.
+ * Folders sit before the apps. A folder matches search by its title or its app names.
+ */
 @Composable
 internal fun DesktopAppGrid(
     apps: List<AppEntry>,
+    folders: List<FolderSpec>,
+    appsByPackage: Map<String, List<AppEntry>>,
     onLaunch: (AppEntry) -> Unit,
+    onOpenFolder: (FolderSpec) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -3066,8 +3133,23 @@ internal fun DesktopAppGrid(
     val searchFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
     val tokens = remember(query) { DesktopSearch.tokens(query) }
-    val filtered = remember(apps, tokens) {
-        if (tokens.isEmpty()) apps else apps.filter { DesktopSearch.matches(it.label, tokens) }
+    val entries = remember(apps, folders) {
+        val labels = apps.associate { it.packageName to it.label }
+        val folderEntries = folders.map { folder ->
+            val names = folder.packages.mapNotNull { labels[it] }.joinToString(" ")
+            AppGridEntry(
+                key = "folder:" + folder.id,
+                folder = folder,
+                search = folder.title + " " + names,
+            )
+        }
+        val appEntries = apps.map { app ->
+            AppGridEntry(key = appKey(app), app = app, search = app.label)
+        }
+        folderEntries + appEntries
+    }
+    val filtered = remember(entries, tokens) {
+        if (tokens.isEmpty()) entries else entries.filter { DesktopSearch.matches(it.search, tokens) }
     }
     val closeSearch: () -> Unit = {
         if (searchActive) {
@@ -3129,7 +3211,7 @@ internal fun DesktopAppGrid(
                     )
                 }
                 Text(
-                    text = "${filtered.size} APPS",
+                    text = "${filtered.size} ITEMS",
                     color = palette.mutedText,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -3152,11 +3234,11 @@ internal fun DesktopAppGrid(
                 val pageSize = (cols * rows).coerceAtLeast(1)
                 val pageCount = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
                 val current = page.coerceIn(0, pageCount - 1)
-                val pageApps = filtered.drop(current * pageSize).take(pageSize)
+                val pageItems = filtered.drop(current * pageSize).take(pageSize)
                 if (filtered.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "NO APPS MATCH \"${query.trim().uppercase()}\"",
+                            text = "NO APPS OR FOLDERS MATCH \"${query.trim().uppercase()}\"",
                             color = palette.mutedText,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -3167,14 +3249,16 @@ internal fun DesktopAppGrid(
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        pageApps.chunked(cols).forEach { rowApps ->
+                        pageItems.chunked(cols).forEach { rowItems ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
                             ) {
-                                rowApps.forEach { app ->
-                                    key(appKey(app)) {
+                                rowItems.forEach { entry ->
+                                    key(entry.key) {
+                                        val folder = entry.folder
+                                        val app = entry.app
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -3182,17 +3266,20 @@ internal fun DesktopAppGrid(
                                         ) {
                                             DesktopTile(
                                                 app = app,
-                                                folder = null,
+                                                folder = folder,
+                                                folderApps = folder?.packages.orEmpty().take(4).mapNotNull { pkg ->
+                                                    appsByPackage[pkg]?.firstOrNull()
+                                                },
                                                 onClick = {
                                                     closeSearch()
-                                                    onLaunch(app)
+                                                    if (app != null) onLaunch(app) else if (folder != null) onOpenFolder(folder)
                                                 },
                                                 onLongClick = {},
                                             )
                                         }
                                     }
                                 }
-                                repeat(cols - rowApps.size) {
+                                repeat(cols - rowItems.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }

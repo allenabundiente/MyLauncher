@@ -254,6 +254,7 @@ internal fun DesktopScreen(
     var windowOverviewOpen by remember { mutableStateOf(false) }
     var gridMenuOpen by remember { mutableStateOf(false) }
     var gridMenuNote by remember { mutableStateOf<String?>(null) }
+    var folderDraft by remember { mutableStateOf<FolderDraft?>(null) }
     var folderAddAnchor by remember { mutableStateOf<String?>(null) }
     var widgetEdit by remember { mutableStateOf(false) }
     var widgetAddOpen by remember { mutableStateOf(false) }
@@ -1000,16 +1001,34 @@ internal fun DesktopScreen(
     // Desktop add-on: moving and resizing snaps to a small grid and to the left, right, top and bottom edges.
     val snapDesk = state.cyberGlass.desktopOn
     val moveWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nx, ny ->
-        val x = if (snapDesk) snapCyberAxis(nx, widget.w) else nx
-        val y = if (snapDesk) snapCyberAxis(ny, widget.h) else ny
+        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
+        val x = when {
+            gridReady -> snapWidgetGridAxis(nx, widget.w, dragSpace.cols)
+            snapDesk -> snapCyberAxis(nx, widget.w)
+            else -> nx
+        }
+        val y = when {
+            gridReady -> snapWidgetGridAxis(ny, widget.h, dragSpace.rows)
+            snapDesk -> snapCyberAxis(ny, widget.h)
+            else -> ny
+        }
         launcherViewModel.saveDesktopWidgets(
             desktop.widgets.map { if (it.id == widget.id) it.copy(x = x, y = y) else it },
         )
         feedback?.dockTap()
     }
     val resizeWidget: (DesktopWidget, Float, Float) -> Unit = { widget, nw, nh ->
-        val w = if (snapDesk) snapCyberSize(nw, DesktopWidgets.MIN_W, 1f - widget.x) else nw
-        val h = if (snapDesk) snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y) else nh
+        val gridReady = dragSpace.gridRect.width > 0f && dragSpace.gridRect.height > 0f
+        val w = when {
+            gridReady -> snapWidgetGridSize(nw, DesktopWidgets.MIN_W, 1f - widget.x, dragSpace.cols)
+            snapDesk -> snapCyberSize(nw, DesktopWidgets.MIN_W, 1f - widget.x)
+            else -> nw
+        }
+        val h = when {
+            gridReady -> snapWidgetGridSize(nh, DesktopWidgets.MIN_H, 1f - widget.y, dragSpace.rows)
+            snapDesk -> snapCyberSize(nh, DesktopWidgets.MIN_H, 1f - widget.y)
+            else -> nh
+        }
         launcherViewModel.saveDesktopWidgets(
             desktop.widgets.map { if (it.id == widget.id) it.copy(w = w, h = h) else it },
         )
@@ -1541,9 +1560,16 @@ internal fun DesktopScreen(
         if (appGridOpen) {
             DesktopAppGrid(
                 apps = apps,
+                folders = folders,
+                appsByPackage = appsByPackage,
                 onLaunch = { app ->
                     appGridOpen = false
                     launch(app)
+                },
+                onOpenFolder = { folder ->
+                    appGridOpen = false
+                    feedback?.folderOpen()
+                    openFolderId = folder.id
                 },
                 onDismiss = {
                     appGridOpen = false
@@ -1864,6 +1890,15 @@ internal fun DesktopScreen(
             actions = buildList {
                 add("AUTO ARRANGE" to { arrangeGrid(true) })
                 add("CLEAR EMPTY CELLS" to { arrangeGrid(false) })
+                if (folders.size < 8) {
+                    add(
+                        "NEW FOLDER" to {
+                            gridMenuOpen = false
+                            gridMenuNote = null
+                            folderDraft = newFolderDraft(folders)
+                        },
+                    )
+                }
                 add(
                     "ADD WIDGET" to {
                         gridMenuOpen = false
@@ -2007,6 +2042,12 @@ internal fun DesktopScreen(
                 itemOption = null
                 if (app != null) launch(app) else if (folder != null) openFolderId = folder.id
             })
+            if (folder != null) {
+                actions.add("EDIT FOLDER" to {
+                    itemOption = null
+                    folderDraft = FolderDraft(folder.id, folder.title, folder.accentKey, folder.packages, false)
+                })
+            }
             if (app != null) {
                 val key = appKey(app)
                 val pinned = key in pinnedKeys
@@ -2036,6 +2077,19 @@ internal fun DesktopScreen(
                 onDismiss = { itemOption = null },
             )
         }
+    }
+
+    folderDraft?.let { draft ->
+        DesktopFolderDialogs(
+            draft = draft,
+            folders = state.folders,
+            apps = apps,
+            items = liveItems,
+            cols = dragSpace.cols,
+            rows = dragSpace.rows,
+            viewModel = launcherViewModel,
+            onDismiss = { folderDraft = null },
+        )
     }
 }
 

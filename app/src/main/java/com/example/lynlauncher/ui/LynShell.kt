@@ -505,8 +505,9 @@ fun LynShell(
     val cyberForShell = LocalCyberGlass.current
     val wallpaperAuto = remember(wallpaperSwatches) { wallpaperSwatches.firstOrNull() }
     val wallpaperContrast = remember(wallpaperAuto) { cyberContrastAccent(wallpaperAuto) }
-    val wallpaperAccents = remember(wallpaperAuto, wallpaperContrast) {
-        CyberWallpaperAccents(wallpaperAuto, wallpaperContrast)
+    val wallpaperBrightness = rememberWallpaperBrightness(wallpaperBitmap)
+    val wallpaperAccents = remember(wallpaperAuto, wallpaperContrast, wallpaperBrightness) {
+        CyberWallpaperAccents(wallpaperAuto, wallpaperContrast, wallpaperBrightness)
     }
     val autoAccent = remember(wallpaperAuto, wallpaperContrast, cyberForShell.accent) {
         when (cyberForShell.accent) {
@@ -522,6 +523,7 @@ fun LynShell(
         cyberForShell.accent,
         cyberForShell.glassColor,
         autoAccent,
+        wallpaperBrightness,
     ) {
         if (cyberForShell.themeOn) {
             cyberPalette(
@@ -530,6 +532,7 @@ fun LynShell(
                 desktop = false,
                 accentOverride = autoAccent,
                 glassId = cyberForShell.glassColor,
+                wallpaperBrightness = wallpaperBrightness,
             )
         } else {
             tabBasePalette
@@ -973,6 +976,7 @@ fun LynShell(
                         cyber.accent,
                         cyber.glassColor,
                         autoAccent,
+                        wallpaperBrightness,
                     ) {
                         if (cyber.desktopOn) {
                             cyberPalette(
@@ -981,6 +985,7 @@ fun LynShell(
                                 desktop = true,
                                 accentOverride = autoAccent,
                                 glassId = cyber.glassColor,
+                                wallpaperBrightness = wallpaperBrightness,
                             )
                         } else {
                             dexPalette

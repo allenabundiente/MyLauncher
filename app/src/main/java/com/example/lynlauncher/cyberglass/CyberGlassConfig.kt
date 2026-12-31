@@ -76,6 +76,7 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
         autoAccent = wallpaperAccents?.auto ?: fallbackAccent,
         desktop = desktopScope,
         contrastAccent = wallpaperAccents?.contrast ?: fallbackAccent,
+        wallpaperBrightness = wallpaperAccents?.brightness,
     )
     val previewPalette = cyberPalette(
         palette,
@@ -83,6 +84,7 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
         desktop = desktopScope,
         accentOverride = LocalCyberAutoAccent.current,
         glassId = settings.glassColor,
+        wallpaperBrightness = wallpaperAccents?.brightness,
     )
     // When the add-on already applies here, the glass hook draws the frame and applies the blur
     // and opacity. Draw the sample frame here only when the hook is off, so one frame shows.
@@ -140,6 +142,7 @@ private fun CyberColorControls(
     settings: CyberGlassSettings,
     onUpdate: (CyberGlassSettings) -> Unit,
 ) {
+    val wallpaperBrightness = LocalCyberWallpaperAccents.current?.brightness
     // Show the saved custom color first, so a profile import or reopen shows the right swatch.
     var accentCustomLast by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
     var glassCustomLast by remember { mutableStateOf(CyberGlassColors.DEFAULT_CUSTOM) }
@@ -214,7 +217,7 @@ private fun CyberColorControls(
             SettingsChoiceChip(
                 label = CyberGlassColors.label(id),
                 selected = id == settings.glassColor,
-                swatch = CyberGlassColors.panel(id),
+                swatch = CyberGlassColors.panel(id, wallpaperBrightness = wallpaperBrightness),
             ) { onUpdate(settings.copy(glassColor = id)) }
         }
         SettingsChoiceChip(
@@ -371,7 +374,7 @@ fun CyberGlassConfigSection(
         SettingsCard {
             SettingsSectionTitle("ACCENT & GLASS")
             SettingsNote(
-                "Accent, glass color, blur, corner and border for the add-on. CONTRAST picks an accent opposite the wallpaper color.",
+                "Accent, glass color, blur, corner and border for the add-on. CONTRAST picks colors that stand out from the wallpaper.",
             )
             Spacer(Modifier.height(10.dp))
             CyberColorControls(settings, onUpdate)

@@ -19,9 +19,14 @@ val LocalCyberDesktopScope = staticCompositionLocalOf { false }
 /** Wallpaper color picked for the AUTO accent. Null keeps the default lime. */
 val LocalCyberAutoAccent = staticCompositionLocalOf<Color?> { null }
 
-/** Wallpaper accent colors: AUTO takes the dominant color, CONTRAST takes the opposite hue. */
+/** Wallpaper accent colors and brightness. AUTO takes the dominant color, CONTRAST the opposite hue. */
 @Immutable
-data class CyberWallpaperAccents(val auto: Color?, val contrast: Color?)
+data class CyberWallpaperAccents(
+    val auto: Color?,
+    val contrast: Color?,
+    /** Mean wallpaper luminance from 0 (black) to 1 (white), or null without a wallpaper. */
+    val brightness: Float? = null,
+)
 
 /** Wallpaper accent colors for per-widget AUTO and CONTRAST accents. Null when unavailable. */
 val LocalCyberWallpaperAccents = staticCompositionLocalOf<CyberWallpaperAccents?> { null }
@@ -120,8 +125,9 @@ fun cyberPalette(
     desktop: Boolean = false,
     accentOverride: Color? = null,
     glassId: String = CyberGlassColors.DEFAULT,
+    wallpaperBrightness: Float? = null,
 ): LynPalette {
-    val panel = CyberGlassColors.panel(glassId, desktop)
+    val panel = CyberGlassColors.panel(glassId, desktop, wallpaperBrightness)
     val panelLight = luminance(panel) > LIGHT_PANEL_LUMINANCE
     // Light panels use a light base too, so chip text on darkened accents stays readable.
     val ink = when {

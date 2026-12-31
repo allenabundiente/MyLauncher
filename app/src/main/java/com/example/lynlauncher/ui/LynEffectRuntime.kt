@@ -268,6 +268,43 @@ fun rememberWallpaperSwatches(bitmap: ImageBitmap?): List<Color> {
     return state.value
 }
 
+/** Mean relative luminance of the wallpaper from 0 (black) to 1 (white). Null without a wallpaper. */
+@Composable
+fun rememberWallpaperBrightness(bitmap: ImageBitmap?): Float? {
+    val state = produceState<Float?>(initialValue = null, key1 = bitmap) {
+        value = if (bitmap == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) { extractWallpaperBrightness(bitmap) }
+        }
+    }
+    return state.value
+}
+
+private fun extractWallpaperBrightness(image: ImageBitmap): Float? = runCatching {
+    val source = image.asAndroidBitmap()
+    val side = 16
+    val small = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    Canvas(small).drawBitmap(source, null, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
+    val pixels = IntArray(side * side)
+    small.getPixels(pixels, 0, side, 0, 0, side, side)
+    fun linear(v: Float): Double =
+        if (v <= 0.03928f) (v / 12.92).toDouble() else Math.pow(((v + 0.055) / 1.055).toDouble(), 2.4)
+    var total = 0.0
+    var sum = 0.0
+    for (pixel in pixels) {
+        val alpha = ((pixel ushr 24) and 0xFF) / 255f
+        if (alpha < 0.25f) continue
+        val r = ((pixel shr 16) and 0xFF) / 255f
+        val g = ((pixel shr 8) and 0xFF) / 255f
+        val b = (pixel and 0xFF) / 255f
+        val lum = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        sum += lum * alpha
+        total += alpha
+    }
+    if (total <= 0.0) null else (sum / total).toFloat()
+}.getOrNull()
+
 private fun extractWallpaperSwatches(image: ImageBitmap): List<Color> = runCatching {
     val source = image.asAndroidBitmap()
     val width = 24

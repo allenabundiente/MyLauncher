@@ -130,6 +130,10 @@ object CyberAccents {
 /** Glass base color choices for the Cyber Glass add-on. Presets range from deep ink to bright frost. */
 object CyberGlassColors {
     const val DEFAULT = "default"
+    /** Picks a dark panel for a bright wallpaper and a light panel for a dark wallpaper. */
+    const val CONTRAST = "contrast"
+    /** Wallpaper luminance where the dark and light panels give the same contrast. */
+    const val CONTRAST_LUMINANCE = 0.179f
     const val INK = "ink"
     const val NAVY = "navy"
     const val PLUM = "plum"
@@ -142,7 +146,7 @@ object CyberGlassColors {
     const val MAX_LENGTH = 16
     private val CUSTOM_HEX = Regex("^#[0-9A-Fa-f]{6}$")
 
-    val ALL: List<String> = listOf(DEFAULT, INK, NAVY, PLUM, FOREST, EMBER, SLATE, FROST)
+    val ALL: List<String> = listOf(DEFAULT, CONTRAST, INK, NAVY, PLUM, FOREST, EMBER, SLATE, FROST)
 
     /** Uppercase #RRGGBB hex for a custom glass id, or null when it is not a custom glass color. */
     fun customHex(id: String?): String? {
@@ -192,6 +196,7 @@ object CyberGlassColors {
 
     fun label(id: String): String = when (clean(id)) {
         DEFAULT -> "DEEP"
+        CONTRAST -> "CONTRAST"
         INK -> "INK"
         NAVY -> "NAVY"
         PLUM -> "PLUM"
@@ -202,9 +207,20 @@ object CyberGlassColors {
         else -> "CUSTOM"
     }
 
-    /** Panel color for the glass choice. DEFAULT keeps the original deep ink panels. */
-    fun panel(id: String, desktop: Boolean = false): Color {
+    /**
+     * Panel color for the glass choice. DEFAULT keeps the original deep ink panels.
+     * CONTRAST picks a dark panel for a bright wallpaper and a light panel for a dark one.
+     */
+    fun panel(id: String, desktop: Boolean = false, wallpaperBrightness: Float? = null): Color {
         val clean = clean(id)
+        if (clean == CONTRAST) {
+            val brightWallpaper = wallpaperBrightness == null || wallpaperBrightness > CONTRAST_LUMINANCE
+            return if (brightWallpaper) {
+                if (desktop) Color(0xFF0D141C) else Color(0xFF101922)
+            } else {
+                Color(0xFFDCE8F5)
+            }
+        }
         if (isCustom(clean)) {
             return ThemeProfiles.parseColor(customHex(clean)) ?: Color(0xFF101922)
         }
@@ -463,13 +479,14 @@ data class CyberGlassSettings(
         autoAccent: Color? = null,
         desktop: Boolean = false,
         contrastAccent: Color? = null,
+        wallpaperBrightness: Float? = null,
     ): CyberSurfaceStyle {
         val own = widgetId?.let { widgetStyles[it] } ?: CyberWidgetStyle.NONE
         val accentId = own.accent.takeIf { it != CyberWidgetStyle.DEFAULT } ?: accent
         val cornerId = own.corner.takeIf { it != CyberWidgetStyle.DEFAULT } ?: corner
         val borderId = own.border.takeIf { it != CyberWidgetStyle.DEFAULT } ?: border
         val rawAccent = CyberAccents.resolvedColor(accentId, autoAccent, contrastAccent)
-        val panel = CyberGlassColors.panel(glassColor, desktop)
+        val panel = CyberGlassColors.panel(glassColor, desktop, wallpaperBrightness)
         return CyberSurfaceStyle(
             accent = cyberEnsureContrast(rawAccent, panel, 3.6f),
             corner = CyberCorners.clean(cornerId),

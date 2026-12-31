@@ -196,6 +196,7 @@ fun Modifier.glass(
             autoAccent = wallpaperAccents?.auto ?: fallbackAccent,
             desktop = LocalCyberDesktopScope.current,
             contrastAccent = wallpaperAccents?.contrast ?: fallbackAccent,
+            wallpaperBrightness = wallpaperAccents?.brightness,
         )
     } else {
         null

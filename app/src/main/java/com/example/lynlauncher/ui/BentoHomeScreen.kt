@@ -71,6 +71,7 @@ import com.example.lynlauncher.cyberglass.CyberWidgetStyleDialog
 import com.example.lynlauncher.cyberglass.CyberWidgetVariantDialog
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
+import com.example.lynlauncher.cyberglass.LocalCyberWallpaperAccents
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.data.AppEntry
@@ -440,6 +441,7 @@ fun BentoHomeScreen(
                                         desktop = false,
                                         accentOverride = LocalCyberAutoAccent.current,
                                         glassId = cyber.glassColor,
+                                        wallpaperBrightness = LocalCyberWallpaperAccents.current?.brightness,
                                     )
                                 } else {
                                     basePalette

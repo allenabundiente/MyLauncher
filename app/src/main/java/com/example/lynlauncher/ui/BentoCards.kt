@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.lynlauncher.cyberglass.CyberWidgets
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
+import com.example.lynlauncher.cyberglass.LocalCyberWallpaperAccents
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
 import com.example.lynlauncher.cyberglass.cyberPalette
@@ -129,6 +130,7 @@ fun bentoCardFill(card: BentoCard): Color {
             desktop = false,
             accentOverride = LocalCyberAutoAccent.current,
             glassId = cyber.glassColor,
+            wallpaperBrightness = LocalCyberWallpaperAccents.current?.brightness,
         )
         return homeCyber.surfaceContrast
     }

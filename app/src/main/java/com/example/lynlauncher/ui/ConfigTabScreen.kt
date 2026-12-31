@@ -465,6 +465,27 @@ fun ConfigTabScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 ConfigCard {
+                    FieldLabel("DESKTOP GRID")
+                    Text(
+                        text = "Columns for the desktop grid. AUTO fits the screen. Widgets snap to the chosen grid.",
+                        color = palette.mutedText,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        DesktopSettings.GRID_COLUMN_OPTIONS.forEach { count ->
+                            PillChip(
+                                label = if (count == DesktopSettings.AUTO_GRID_COLUMNS) "AUTO" else count.toString(),
+                                selected = state.desktop.gridColumns == count,
+                            ) {
+                                viewModel.setDesktopGridColumns(count)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ConfigCard {
                     FieldLabel("APP FINDER CARD")
                     Text(
                         text = "Popup card with all apps and folders. Drag items onto the desktop or dock.",

@@ -1201,6 +1201,11 @@ internal fun DesktopScreen(
                     dragSpace.cellH = hPx
                     dragSpace.cols = cols
                     dragSpace.rows = rows
+                    // After a rotation or a size change, keep every icon and widget reachable.
+                    val fittedGrid = fitGridToBounds(gridItems, cols, rows)
+                    if (fittedGrid != gridItems) launcherViewModel.saveDesktopGrid(fittedGrid)
+                    val fittedWidgets = fitWidgetsToGrid(desktop.widgets, cols, rows)
+                    if (fittedWidgets != desktop.widgets) launcherViewModel.saveDesktopWidgets(fittedWidgets)
                 },
                 dropTarget = finderDropCell,
                 dockKeyAt = dockDropAnchorAt,

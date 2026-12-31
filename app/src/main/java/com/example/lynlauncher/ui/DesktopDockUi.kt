@@ -2940,6 +2940,15 @@ internal fun DesktopFolderDialogs(
     onDismiss: () -> Unit,
 ) {
     val feedback = LocalLynFeedback.current
+    var confirmDelete by remember { mutableStateOf(false) }
+    val desktopCount = items.count { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id }
+    val deleteFolder: () -> Unit = {
+        viewModel.saveFolders(folders.filter { it.id != draft.id })
+        viewModel.saveDesktopGrid(
+            items.filterNot { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id },
+        )
+        onDismiss()
+    }
     FolderEditorDialog(
         draft = draft,
         installedApps = apps,
@@ -2966,13 +2975,28 @@ internal fun DesktopFolderDialogs(
             onDismiss()
         },
         onDelete = {
-            viewModel.saveFolders(folders.filter { it.id != draft.id })
-            viewModel.saveDesktopGrid(
-                items.filterNot { it.kind == DesktopSettings.KIND_FOLDER && it.ref == draft.id },
-            )
-            onDismiss()
+            if (desktopCount > 0) {
+                confirmDelete = true
+            } else {
+                deleteFolder()
+            }
         },
     )
+    if (confirmDelete) {
+        val itemWord = if (desktopCount == 1) "ITEM" else "ITEMS"
+        DesktopActionDialog(
+            title = "DELETE FOLDER?",
+            subtitle = "THIS FOLDER IS ON THE DESKTOP. DELETE REMOVES IT AND $desktopCount DESKTOP $itemWord.",
+            actions = listOf(
+                "DELETE FOLDER" to {
+                    confirmDelete = false
+                    deleteFolder()
+                },
+                "KEEP FOLDER" to { confirmDelete = false },
+            ),
+            onDismiss = { confirmDelete = false },
+        )
+    }
 }
 
 // ---- shared small parts ----

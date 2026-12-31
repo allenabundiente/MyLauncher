@@ -1400,7 +1400,9 @@ internal fun CyberWidgetStyleDialog(
     val palette = LocalLynPalette.current
     val radius = LocalLynGeometry.current.cardRadiusDp.dp
     var draft by remember(style) { mutableStateOf(CyberWidgetStyle.clean(style)) }
-    var accentCustomHex by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
+    // Show the saved custom color first, so a saved style or profile shows the right swatch.
+    var accentCustomLast by remember(style) { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
+    val accentCustomHex = CyberAccents.customHex(draft.accent) ?: accentCustomLast
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1472,7 +1474,7 @@ internal fun CyberWidgetStyleDialog(
                         live = true,
                     ) { value ->
                         val next = CyberAccents.customFromChannels(value.toInt(), green, blue)
-                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
                         draft = draft.copy(accent = next)
                     }
                     SettingsSliderRow(
@@ -1483,7 +1485,7 @@ internal fun CyberWidgetStyleDialog(
                         live = true,
                     ) { value ->
                         val next = CyberAccents.customFromChannels(red, value.toInt(), blue)
-                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
                         draft = draft.copy(accent = next)
                     }
                     SettingsSliderRow(
@@ -1494,7 +1496,7 @@ internal fun CyberWidgetStyleDialog(
                         live = true,
                     ) { value ->
                         val next = CyberAccents.customFromChannels(red, green, value.toInt())
-                        accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+                        accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
                         draft = draft.copy(accent = next)
                     }
                 }

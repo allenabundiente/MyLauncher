@@ -137,8 +137,11 @@ private fun CyberColorControls(
     settings: CyberGlassSettings,
     onUpdate: (CyberGlassSettings) -> Unit,
 ) {
-    var accentCustomHex by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
-    var glassCustomHex by remember { mutableStateOf(CyberGlassColors.DEFAULT_CUSTOM) }
+    // Show the saved custom color first, so a profile import or reopen shows the right swatch.
+    var accentCustomLast by remember { mutableStateOf(CyberAccents.DEFAULT_CUSTOM) }
+    var glassCustomLast by remember { mutableStateOf(CyberGlassColors.DEFAULT_CUSTOM) }
+    val accentCustomHex = CyberAccents.customHex(settings.accent) ?: accentCustomLast
+    val glassCustomHex = CyberGlassColors.customHex(settings.glassColor) ?: glassCustomLast
     SettingsChipRow(label = "ACCENT", value = CyberAccents.label(settings.accent)) {
         CyberAccents.GLOBAL.forEach { id ->
             SettingsChoiceChip(
@@ -174,7 +177,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberAccents.customFromChannels(value.toInt(), green, blue)
-            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
             onUpdate(settings.copy(accent = next))
         }
         Spacer(Modifier.height(6.dp))
@@ -186,7 +189,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberAccents.customFromChannels(red, value.toInt(), blue)
-            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
             onUpdate(settings.copy(accent = next))
         }
         Spacer(Modifier.height(6.dp))
@@ -198,7 +201,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberAccents.customFromChannels(red, green, value.toInt())
-            accentCustomHex = CyberAccents.customHex(next) ?: accentCustomHex
+            accentCustomLast = CyberAccents.customHex(next) ?: accentCustomHex
             onUpdate(settings.copy(accent = next))
         }
     }
@@ -234,7 +237,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberGlassColors.customFromChannels(value.toInt(), green, blue)
-            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            glassCustomLast = CyberGlassColors.customHex(next) ?: glassCustomHex
             onUpdate(settings.copy(glassColor = next))
         }
         Spacer(Modifier.height(6.dp))
@@ -246,7 +249,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberGlassColors.customFromChannels(red, value.toInt(), blue)
-            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            glassCustomLast = CyberGlassColors.customHex(next) ?: glassCustomHex
             onUpdate(settings.copy(glassColor = next))
         }
         Spacer(Modifier.height(6.dp))
@@ -258,7 +261,7 @@ private fun CyberColorControls(
             live = true,
         ) { value ->
             val next = CyberGlassColors.customFromChannels(red, green, value.toInt())
-            glassCustomHex = CyberGlassColors.customHex(next) ?: glassCustomHex
+            glassCustomLast = CyberGlassColors.customHex(next) ?: glassCustomHex
             onUpdate(settings.copy(glassColor = next))
         }
     }

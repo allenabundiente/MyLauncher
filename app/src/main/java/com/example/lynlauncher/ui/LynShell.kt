@@ -82,9 +82,11 @@ import com.example.lynlauncher.plugin.BentoLayouts
 import com.example.lynlauncher.plugin.BentoPages
 import com.example.lynlauncher.plugin.ControlActions
 import com.example.lynlauncher.cyberglass.CyberAccents
+import com.example.lynlauncher.cyberglass.CyberWallpaperAccents
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.LocalCyberWallpaperAccents
 import com.example.lynlauncher.cyberglass.cyberContrastAccent
 import com.example.lynlauncher.cyberglass.cyberPalette
 import com.example.lynlauncher.plugin.DesktopTheme
@@ -501,11 +503,16 @@ fun LynShell(
     }
     // Cyber Glass theme add-on on every tab and HOME page, with the AUTO accent from the wallpaper.
     val cyberForShell = LocalCyberGlass.current
-    val autoAccent = remember(wallpaperSwatches, cyberForShell.accent) {
+    val wallpaperAuto = remember(wallpaperSwatches) { wallpaperSwatches.firstOrNull() }
+    val wallpaperContrast = remember(wallpaperAuto) { cyberContrastAccent(wallpaperAuto) }
+    val wallpaperAccents = remember(wallpaperAuto, wallpaperContrast) {
+        CyberWallpaperAccents(wallpaperAuto, wallpaperContrast)
+    }
+    val autoAccent = remember(wallpaperAuto, wallpaperContrast, cyberForShell.accent) {
         when (cyberForShell.accent) {
             // CONTRAST takes the hue opposite the wallpaper color, so widgets stand out.
-            CyberAccents.CONTRAST -> cyberContrastAccent(wallpaperSwatches.firstOrNull())
-            CyberAccents.AUTO -> wallpaperSwatches.firstOrNull()
+            CyberAccents.CONTRAST -> wallpaperContrast
+            CyberAccents.AUTO -> wallpaperAuto
             else -> null
         }
     }
@@ -668,6 +675,7 @@ fun LynShell(
             LocalLynGlassTint provides wallpaperSwatches.firstOrNull(),
             LocalLynWallpaperColors provides wallpaperSwatches,
             LocalCyberAutoAccent provides autoAccent,
+            LocalCyberWallpaperAccents provides wallpaperAccents,
             LocalControllerPrompts provides promptTracker.state,
             LocalKeyMappings provides keyMappings,
             LocalControllerBridge provides bridge,

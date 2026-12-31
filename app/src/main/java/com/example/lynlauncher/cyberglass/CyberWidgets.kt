@@ -1443,11 +1443,15 @@ internal fun CyberWidgetStyleDialog(
                         label = "GLOBAL",
                         selected = draft.accent == CyberWidgetStyle.DEFAULT,
                     ) { draft = draft.copy(accent = CyberWidgetStyle.DEFAULT) }
-                    CyberAccents.ALL.forEach { id ->
+                    CyberAccents.GLOBAL.forEach { id ->
                         SettingsChoiceChip(
                             label = CyberAccents.label(id),
                             selected = draft.accent == id,
-                            swatch = CyberAccents.color(id),
+                            swatch = if (id == CyberAccents.CONTRAST || id == CyberAccents.AUTO) {
+                                null
+                            } else {
+                                CyberAccents.color(id)
+                            },
                         ) {
                             draft = draft.copy(accent = id)
                         }

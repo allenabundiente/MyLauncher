@@ -1,6 +1,7 @@
 package com.example.lynlauncher.cyberglass
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -17,6 +18,13 @@ val LocalCyberDesktopScope = staticCompositionLocalOf { false }
 
 /** Wallpaper color picked for the AUTO accent. Null keeps the default lime. */
 val LocalCyberAutoAccent = staticCompositionLocalOf<Color?> { null }
+
+/** Wallpaper accent colors: AUTO takes the dominant color, CONTRAST takes the opposite hue. */
+@Immutable
+data class CyberWallpaperAccents(val auto: Color?, val contrast: Color?)
+
+/** Wallpaper accent colors for per-widget AUTO and CONTRAST accents. Null when unavailable. */
+val LocalCyberWallpaperAccents = staticCompositionLocalOf<CyberWallpaperAccents?> { null }
 
 /** True when the Cyber Glass look applies here: the theme add-on, or the desktop add-on in desktop mode. */
 @Composable

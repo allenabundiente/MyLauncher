@@ -70,9 +70,12 @@ internal fun CyberGlassPreview(settings: CyberGlassSettings, modifier: Modifier 
     val palette = LocalLynPalette.current
     val geometry = LocalLynGeometry.current
     val desktopScope = LocalCyberDesktopScope.current
+    val wallpaperAccents = LocalCyberWallpaperAccents.current
+    val fallbackAccent = LocalCyberAutoAccent.current
     val style = settings.surfaceFor(
-        autoAccent = LocalCyberAutoAccent.current,
+        autoAccent = wallpaperAccents?.auto ?: fallbackAccent,
         desktop = desktopScope,
+        contrastAccent = wallpaperAccents?.contrast ?: fallbackAccent,
     )
     val previewPalette = cyberPalette(
         palette,

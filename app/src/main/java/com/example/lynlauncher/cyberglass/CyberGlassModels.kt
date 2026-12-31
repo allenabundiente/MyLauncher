@@ -117,10 +117,13 @@ object CyberAccents {
         }
     }
 
-    /** Accent color for [id], with the wallpaper-based override for AUTO and CONTRAST. */
-    fun resolvedColor(id: String, override: Color? = null): Color {
-        val clean = clean(id)
-        return if (clean == AUTO || clean == CONTRAST) override ?: color(LIME) else color(clean)
+    /** Accent color for [id], with wallpaper-based colors for AUTO and CONTRAST. */
+    fun resolvedColor(id: String, override: Color? = null, contrast: Color? = null): Color {
+        return when (val clean = clean(id)) {
+            AUTO -> override ?: color(LIME)
+            CONTRAST -> contrast ?: override ?: color(LIME)
+            else -> color(clean)
+        }
     }
 }
 
@@ -400,7 +403,7 @@ data class CyberWidgetStyle(
         fun clean(raw: CyberWidgetStyle): CyberWidgetStyle = CyberWidgetStyle(
             accent = raw.accent.trim().lowercase().let { value ->
                 when {
-                    value == DEFAULT || value in CyberAccents.ALL -> value
+                    value == DEFAULT || value in CyberAccents.GLOBAL -> value
                     CyberAccents.isCustom(value) -> CyberAccents.clean(value)
                     else -> DEFAULT
                 }
@@ -459,12 +462,13 @@ data class CyberGlassSettings(
         widgetId: String? = null,
         autoAccent: Color? = null,
         desktop: Boolean = false,
+        contrastAccent: Color? = null,
     ): CyberSurfaceStyle {
         val own = widgetId?.let { widgetStyles[it] } ?: CyberWidgetStyle.NONE
         val accentId = own.accent.takeIf { it != CyberWidgetStyle.DEFAULT } ?: accent
         val cornerId = own.corner.takeIf { it != CyberWidgetStyle.DEFAULT } ?: corner
         val borderId = own.border.takeIf { it != CyberWidgetStyle.DEFAULT } ?: border
-        val rawAccent = CyberAccents.resolvedColor(accentId, autoAccent)
+        val rawAccent = CyberAccents.resolvedColor(accentId, autoAccent, contrastAccent)
         val panel = CyberGlassColors.panel(glassColor, desktop)
         return CyberSurfaceStyle(
             accent = cyberEnsureContrast(rawAccent, panel, 3.6f),

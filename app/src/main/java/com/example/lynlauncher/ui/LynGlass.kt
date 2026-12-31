@@ -57,6 +57,7 @@ import dev.chrisbanes.haze.HazeTint
 import com.example.lynlauncher.cyberglass.LocalCyberAutoAccent
 import com.example.lynlauncher.cyberglass.LocalCyberDesktopScope
 import com.example.lynlauncher.cyberglass.LocalCyberGlass
+import com.example.lynlauncher.cyberglass.LocalCyberWallpaperAccents
 import com.example.lynlauncher.cyberglass.cyberGlassActive
 import com.example.lynlauncher.cyberglass.cyberOverlay
 import dev.chrisbanes.haze.hazeChild
@@ -188,7 +189,14 @@ fun Modifier.glass(
     val cyberOn = cyberGlassActive(cyber) ||
         (cyberKey != null && (cyber.themeOn || cyber.desktopOn))
     val cyberStyle = if (cyberOn) {
-        cyber.surfaceFor(cyberKey, LocalCyberAutoAccent.current, LocalCyberDesktopScope.current)
+        val wallpaperAccents = LocalCyberWallpaperAccents.current
+        val fallbackAccent = LocalCyberAutoAccent.current
+        cyber.surfaceFor(
+            widgetId = cyberKey,
+            autoAccent = wallpaperAccents?.auto ?: fallbackAccent,
+            desktop = LocalCyberDesktopScope.current,
+            contrastAccent = wallpaperAccents?.contrast ?: fallbackAccent,
+        )
     } else {
         null
     }

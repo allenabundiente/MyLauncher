@@ -185,6 +185,9 @@ internal fun DesktopDockPanel(
     cyberDesktopOn: Boolean,
     radialShortcut: String,
     onToggleWidgetEdit: () -> Unit,
+    hasIcons: Boolean = false,
+    selectionMode: Boolean = false,
+    onSelectIcons: () -> Unit = {},
     decorEditMode: Boolean = false,
     onEditDecor: () -> Unit = {},
     onClearRecents: () -> Unit,
@@ -369,6 +372,15 @@ internal fun DesktopDockPanel(
             DesktopMenuRow(label = if (widgetEdit) "DONE WIDGET EDIT" else "EDIT WIDGETS") {
                 onDismiss()
                 onToggleWidgetEdit()
+            }
+        }
+        if (hasIcons || selectionMode) {
+            DesktopMenuRow(
+                label = if (selectionMode) "DONE SELECT ICONS" else "SELECT ICONS",
+                accent = palette.accentAmber,
+            ) {
+                onDismiss()
+                onSelectIcons()
             }
         }
         DesktopMenuRow(
@@ -3562,8 +3574,8 @@ internal fun DesktopSelectionBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "$count SELECTED · DRAG TO MOVE",
-            color = palette.textOnDark,
+            text = if (count == 0) "TAP ICONS TO SELECT" else "$count SELECTED · DRAG TO MOVE",
+            color = if (count == 0) palette.accentAmber else palette.textOnDark,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             fontSize = 8.sp,

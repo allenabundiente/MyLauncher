@@ -1451,6 +1451,19 @@ private fun BoxScope.DesktopOverlaysHost(
             },
             widgetEdit = widgetEdit,
             hasWidgets = desktop.widgets.isNotEmpty(),
+            hasIcons = liveItems.isNotEmpty(),
+            selectionMode = selectionStore.active,
+            onSelectIcons = {
+                menuOpen = false
+                if (selectionStore.active) {
+                    selectionStore.clear()
+                } else {
+                    if (widgetEdit) widgetEdit = false
+                    if (state.decorEditMode) launcherViewModel.setDecorEditMode(false)
+                    selectionStore.start()
+                }
+                refocusDesktop()
+            },
             decorEditMode = state.decorEditMode,
             onEditDecor = {
                 menuOpen = false

@@ -734,6 +734,7 @@ internal fun DesktopGrid(
                                 f.packages.take(4).mapNotNull { appsByPackage[it]?.firstOrNull() }
                             }.orEmpty(),
                             iconSize = tileIconSize,
+                            selectionMode = selectionMode,
                             selected = selectionMode && desktopItemKey(item) in selectedKeys,
                             onClick = {
                                 if (selectionMode) {
@@ -762,6 +763,7 @@ internal fun DesktopTile(
     folder: FolderSpec?,
     folderApps: List<AppEntry> = emptyList(),
     iconSize: Dp = 46.dp,
+    selectionMode: Boolean = false,
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -793,7 +795,11 @@ internal fun DesktopTile(
                 },
             )
             .navCombinedClickable(
-                onClickLabel = if (selected) "Deselect $label" else "Open $label",
+                onClickLabel = when {
+                    selected -> "Deselect $label"
+                    selectionMode -> "Select $label"
+                    else -> "Open $label"
+                },
                 onLongClickLabel = "Desktop options",
                 onLongClick = onLongClick,
                 onClick = onClick,
@@ -840,6 +846,24 @@ internal fun DesktopTile(
                     packageName = app.packageName,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentAmber),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "\u2713",
+                        color = palette.surfaceContrast,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                    )
+                }
             }
         }
         if (!clean.hideAppNames) {

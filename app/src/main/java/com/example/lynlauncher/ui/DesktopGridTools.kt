@@ -156,15 +156,18 @@ internal fun widgetOverlaps(candidate: DesktopWidget, widgets: List<DesktopWidge
  * Uses the snapped move spot when it is free. When another widget is in the way, picks the
  * nearest free grid spot. Returns [current] when no free spot exists.
  */
-internal fun moveWidgetWithoutOverlap(
-    current: DesktopWidget,
+/**
+ * Returns [desired] when free, else the nearest free grid spot for the same widget size.
+ * Returns null when no free spot holds the widget.
+ */
+internal fun freeWidgetSpot(
     desired: DesktopWidget,
     widgets: List<DesktopWidget>,
     cols: Int,
     rows: Int,
-): DesktopWidget {
+): DesktopWidget? {
     if (!widgetOverlaps(desired, widgets)) return desired
-    if (cols <= 0 || rows <= 0) return current
+    if (cols <= 0 || rows <= 0) return null
     val xs = ArrayList<Float>()
     for (col in 0..cols) {
         val x = col / cols.toFloat()
@@ -194,8 +197,17 @@ internal fun moveWidgetWithoutOverlap(
             }
         }
     }
-    return best ?: current
+    return best
 }
+
+/** Uses the snapped move spot when it is free, else the nearest free grid spot, else [current]. */
+internal fun moveWidgetWithoutOverlap(
+    current: DesktopWidget,
+    desired: DesktopWidget,
+    widgets: List<DesktopWidget>,
+    cols: Int,
+    rows: Int,
+): DesktopWidget = freeWidgetSpot(desired, widgets, cols, rows) ?: current
 
 /** Keeps the resized widget only when it does not cover another widget. */
 internal fun resizeWidgetWithoutOverlap(
@@ -278,19 +290,30 @@ internal fun fitGridToBounds(items: List<DesktopItem>, cols: Int, rows: Int): Li
     return if (changed) out else items
 }
 
-/** Snaps widget bounds to the current icon grid when the grid columns or rows change. */
+/**
+ * Snaps widget bounds to the current icon grid when the grid columns or rows change.
+ * Widgets keep their reading order. A widget that overlaps an earlier widget moves to the
+ * nearest free grid cell. When the grid is full it stays at its snapped cell.
+ */
 internal fun fitWidgetsToGrid(widgets: List<DesktopWidget>, cols: Int, rows: Int): List<DesktopWidget> {
-    if (cols <= 0 || rows <= 0) return widgets
-    val out = widgets.map { widget ->
+    if (cols <= 0 || rows <= 0 || widgets.isEmpty()) return widgets
+    val ordered = widgets.sortedWith(compareBy<DesktopWidget> { it.y }.thenBy { it.x })
+    val placed = ArrayList<DesktopWidget>(ordered.size)
+    val byId = HashMap<String, DesktopWidget>()
+    for (widget in ordered) {
         val w = snapWidgetGridSize(widget.w, DesktopWidgets.MIN_W, 1f, cols)
         val h = snapWidgetGridSize(widget.h, DesktopWidgets.MIN_H, 1f, rows)
         val x = snapWidgetGridAxis(widget.x, w, cols)
         val y = snapWidgetGridAxis(widget.y, h, rows)
-        if (x == widget.x && y == widget.y && w == widget.w && h == widget.h) {
+        val snapped = if (x == widget.x && y == widget.y && w == widget.w && h == widget.h) {
             widget
         } else {
             widget.copy(x = x, y = y, w = w, h = h)
         }
+        val target = freeWidgetSpot(snapped, placed, cols, rows) ?: snapped
+        placed.add(target)
+        byId[widget.id] = target
     }
+    val out = widgets.map { byId[it.id] ?: it }
     return if (out == widgets) widgets else out
 }

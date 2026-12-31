@@ -1274,11 +1274,20 @@ internal fun DesktopScreen(
                     dragSpace.cellH = hPx
                     dragSpace.cols = cols
                     dragSpace.rows = rows
-                    // After a rotation or a size change, keep every icon and widget reachable.
-                    val fittedGrid = fitGridToBounds(gridItems, cols, rows)
-                    if (fittedGrid != gridItems) launcherViewModel.saveDesktopGrid(fittedGrid)
-                    val fittedWidgets = fitWidgetsToGrid(desktop.widgets, cols, rows)
-                    if (fittedWidgets != desktop.widgets) launcherViewModel.saveDesktopWidgets(fittedWidgets)
+                    // After a rotation, a size change or a density change, fit icons and widgets.
+                    if (dragSpace.fitCols != cols || dragSpace.fitRows != rows) {
+                        dragSpace.fitCols = cols
+                        dragSpace.fitRows = rows
+                        val fittedGrid = fitGridToBounds(gridItems, cols, rows)
+                        val fittedWidgets = fitWidgetsToGrid(desktop.widgets, cols, rows)
+                        val gridChanged = fittedGrid != gridItems
+                        val widgetsChanged = fittedWidgets != desktop.widgets
+                        if (gridChanged || widgetsChanged) {
+                            recordUndo("GRID FIT")
+                            if (gridChanged) launcherViewModel.saveDesktopGrid(fittedGrid)
+                            if (widgetsChanged) launcherViewModel.saveDesktopWidgets(fittedWidgets)
+                        }
+                    }
                 },
                 dropTarget = finderDropCell,
                 dockKeyAt = dockDropAnchorAt,
@@ -2904,6 +2913,9 @@ internal class DesktopDragSpace {
     var cellH: Float = 1f
     var cols: Int = 4
     var rows: Int = 1
+    /** Last grid size that ran the fit pass, so later callbacks do not redo an undoable fit. */
+    var fitCols: Int = -1
+    var fitRows: Int = -1
     /** Pinned dock slots in root coordinates, keyed by app key. */
     val dockSlots: LinkedHashMap<String, Rect> = LinkedHashMap()
     /** Glass card of the open dock folder popup in root coordinates, or Rect.Zero when closed. */

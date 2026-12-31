@@ -40,11 +40,18 @@ fun cyberContrastRatio(a: Color, b: Color): Float {
     return (hi + 0.05f) / (lo + 0.05f)
 }
 
+/**
+ * Luminance where black and white text give the same contrast on a fill. Panels brighter than this
+ * count as light panels: light base, dark text and darker accents. Darker panels count as dark
+ * panels: dark base, light text and lighter accents. One threshold keeps every color consistent.
+ */
+private const val LIGHT_PANEL_LUMINANCE = 0.179f
+
 /** Moves [color] toward black or white until it has at least [minRatio] contrast on [background]. */
 fun cyberEnsureContrast(color: Color, background: Color, minRatio: Float): Color {
     if (cyberContrastRatio(color, background) >= minRatio) return color
     // Dark panels need lighter colors; light panels need darker colors.
-    val target = if (luminance(background) > 0.179f) Color.Black else Color.White
+    val target = if (luminance(background) > LIGHT_PANEL_LUMINANCE) Color.Black else Color.White
     var t = 0.10f
     while (t <= 1f) {
         val next = lerp(color, target, t)
@@ -107,7 +114,8 @@ fun cyberPalette(
     glassId: String = CyberGlassColors.DEFAULT,
 ): LynPalette {
     val panel = CyberGlassColors.panel(glassId, desktop)
-    val panelLight = luminance(panel) > 0.42f
+    val panelLight = luminance(panel) > LIGHT_PANEL_LUMINANCE
+    // Light panels use a light base too, so chip text on darkened accents stays readable.
     val ink = when {
         panelLight -> Color(0xFFE9EFF7)
         desktop -> Color(0xFF06090E)
@@ -120,7 +128,12 @@ fun cyberPalette(
     val deep = lerp(accent, Color.Black, 0.32f)
     val textBase = if (panelLight) Color(0xFF0B1118) else Color(0xFFEAF6F1)
     val text = cyberEnsureContrast(lerp(textBase, accent, 0.06f), panel, 7f)
-    val secondary = if (panelLight) Color(0xFF5F6B7A) else base.surfaceSecondary
+    // Muted text blends surfaceSecondary toward textOnDark, so keep the secondary readable.
+    val secondary = if (panelLight) {
+        cyberEnsureContrast(Color(0xFF4A5562), panel, 3.2f)
+    } else {
+        base.surfaceSecondary
+    }
     return base.copy(
         bg = ink,
         surfaceSecondary = secondary,

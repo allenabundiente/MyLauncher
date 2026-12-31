@@ -559,6 +559,8 @@ internal fun DesktopSettingsDialog(
                                 } else {
                                     "BORDER OFF"
                                 }
+                                val widgetRadius = (widget.cornerRadiusDp ?: LocalLynGeometry.current.cardRadiusDp)
+                                    .coerceIn(0f, 40f)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -579,7 +581,8 @@ internal fun DesktopSettingsDialog(
                                         )
                                         Text(
                                             text = "CARD ${(cardOpacity * 100).toInt()}% · " +
-                                                "TINT ${WidgetTints.label(widget.tint)} · $borderLabel",
+                                                "TINT ${WidgetTints.label(widget.tint)} · $borderLabel · " +
+                                                "RADIUS ${widgetRadius.toInt()} DP",
                                             color = palette.mutedText,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -1314,7 +1317,7 @@ internal fun DesktopWindowFrame(
                         if (focusRequester != null) {
                             Modifier
                                 .focusRequester(focusRequester)
-                                .navFocus(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                .navFocus(RoundedCornerShape(topStart = radiusDp.dp, topEnd = radiusDp.dp))
                                 .focusable()
                         } else {
                             Modifier

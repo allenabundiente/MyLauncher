@@ -1093,10 +1093,23 @@ internal fun DesktopScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-            // Desktop widgets sit on the desktop surface. In normal mode the icon grid draws
-            // above them, so a widget never hides an icon or blocks its tap, drag or long press.
-            // In widget edit mode the widget layer rises above the grid so drags, the corner
-            // grip and the OPTIONS chip work anywhere. Windows, dock and overlays stay on top.
+            // Empty-desktop right-click layer. It sits under the widgets and the icon grid, so
+            // it never takes a tap or a hold away from a widget or an icon.
+            DesktopBackdropMenu(
+                onMenu = {
+                    gridMenuNote = null
+                    gridMenuOpen = true
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .zIndex(-1f),
+            )
+            // Desktop widgets sit on the desktop surface. The icon grid has no full-area touch
+            // handler, so widgets stay interactive under it and icons stay reachable above it.
+            // On the Cyber desktop the widget layer sits above the grid, and decorations sit
+            // above the widgets: wallpaper -> widgets -> decorations. In widget edit mode the
+            // widget layer rises above the grid so drags, the corner grip and the OPTIONS chip
+            // work anywhere. Windows, dock and overlays stay on top.
             if (desktop.widgets.isNotEmpty()) {
                 DesktopWidgetLayer(
                     widgets = desktop.widgets,
@@ -1131,15 +1144,9 @@ internal fun DesktopScreen(
                     onSeek = onSeek,
                     modifier = Modifier
                         .matchParentSize()
-                        // The grid layer has a full-size right-click handler, so it takes touch
-                        // events over the widgets. On the Cyber desktop the widget layer sits
-                        // above the grid so widget touches work. When this desktop layout has
-                        // decorations, widgets drop below the grid so the layer order stays:
-                        // wallpaper -> widgets -> decorations -> apps/folders.
                         .zIndex(
                             when {
                                 widgetEdit -> 2f
-                                decorItems.isNotEmpty() -> 0.6f
                                 state.cyberGlass.desktopOn -> 1.5f
                                 else -> 0f
                             },
@@ -1147,11 +1154,12 @@ internal fun DesktopScreen(
                 )
             }
             if (decorItems.isNotEmpty() && !state.decorEditMode) {
+                // Locked decorations have no pointer input, so touches pass through to widgets.
                 DecorDisplayLayer(
                     items = decorItems,
                     modifier = Modifier
                         .matchParentSize()
-                        .zIndex(0.8f),
+                        .zIndex(if (state.cyberGlass.desktopOn) 1.6f else 0.8f),
                 )
             }
             DesktopGrid(
@@ -1184,26 +1192,6 @@ internal fun DesktopScreen(
                         launcherViewModel.saveDesktopGrid(
                             liveItems.filterNot { it.kind == from.kind && it.ref == from.ref },
                         )
-                    }
-                },
-                onGridMenu = { point ->
-                    // A right-click over a widget that sits below the grid opens that widget.
-                    val rect = dragSpace.gridRect
-                    val widget = if (rect.width > 0f && rect.height > 0f) {
-                        val fx = point.x / rect.width
-                        val fy = point.y / rect.height
-                        desktop.widgets.lastOrNull { w ->
-                            fx >= w.x && fx <= w.x + w.w && fy >= w.y && fy <= w.y + w.h
-                        }
-                    } else {
-                        null
-                    }
-                    if (widget != null) {
-                        feedback?.dockTap()
-                        widgetOptions = widget.id
-                    } else {
-                        gridMenuNote = null
-                        gridMenuOpen = true
                     }
                 },
                 emptyHint = if (desktop.finder && liveItems.isEmpty()) {

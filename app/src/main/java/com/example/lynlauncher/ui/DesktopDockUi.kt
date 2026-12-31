@@ -506,6 +506,18 @@ internal fun Modifier.onSecondaryClick(enabled: Boolean = true, onClick: (Offset
 
 // ---- desktop grid ----
 
+/**
+ * Empty-desktop surface under the widgets and the grid icons. A right-click on empty space
+ * opens the desktop grid menu. Widgets and icons keep their own touches above it.
+ */
+@Composable
+internal fun DesktopBackdropMenu(
+    onMenu: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.onSecondaryClick { point -> onMenu(point) })
+}
+
 @Composable
 internal fun DesktopGrid(
     items: List<DesktopItem>,
@@ -523,7 +535,6 @@ internal fun DesktopGrid(
     onDockDrop: (DesktopItem, String) -> Unit,
     emptyHint: String?,
     onDrop: (DesktopItem, Int, Int) -> Unit,
-    onGridMenu: (Offset) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalLynPalette.current
@@ -547,7 +558,6 @@ internal fun DesktopGrid(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onSecondaryClick { point -> onGridMenu(point) }
                 .onGloballyPositioned { coords ->
                     gridOrigin.value = coords.positionInRoot()
                     onGridBounds(coords.boundsInRoot(), cellWpx, cellHpx, columns, rows)

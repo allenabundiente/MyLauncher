@@ -86,11 +86,12 @@ internal fun widgetWithControls(widget: DesktopWidget, tiles: List<String>): Des
 /**
  * Desktop (Dex) widget layer. It sits on the desktop surface under the icon grid, windows,
  * dock and overlays. In normal mode the icon grid draws above the widgets, so icons stay
- * visible and reachable. Widgets work like on HOME where no icon covers them. Long press a
- * widget, or right-click it through the grid, for its options. On the Cyber desktop the corner
- * resize grip stays hidden until a widget is long pressed or right-clicked. In edit mode the
- * layer rises above the grid: a drag moves a widget, the corner grip resizes it, and the DONE
- * chip leaves edit mode. Bounds are fractions of the desktop area, so they fit any size.
+ * visible and reachable, and the grid takes touches only on its icons. Widgets stay interactive
+ * where no icon covers them. Long press a widget, or right-click it, for its options. On the
+ * Cyber desktop the corner resize grip stays hidden until a widget is long pressed or
+ * right-clicked. In edit mode the layer rises above the grid: a drag moves a widget, the corner
+ * grip resizes it, and the DONE chip leaves edit mode. Bounds are fractions of the desktop
+ * area, so they fit any size.
  */
 @Composable
 internal fun DesktopWidgetLayer(
